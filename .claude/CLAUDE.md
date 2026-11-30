@@ -139,10 +139,10 @@ Reviewers raised each of these on a pull request. Check every change against the
 -   Don't add file-by-file tables to a README. Describe each type in a short XML `<summary>` instead. (#493)
 -   Where a document describes a flow or a topology, add a Mermaid diagram. Name participants by their role in a service-oriented architecture (sending service, message broker, receiving service), not only by type name. (#514, #493)
 -   Write messages, diagnostics and summaries in short, plain sentences that name the exact operation and object and say how to fix the problem. (#514)
--   Every pull request a person opens has a Jira work item saying, in a human voice, why the change is needed and which problems it prevents. Renovate's dependency-update pull requests don't need one. (#514, #526)
+-   Every pull request has a Jira work item saying, in a human voice, why the change is needed and which problems it prevents. Automated dependency updates, such as Renovate's, don't need one. (#514, #526)
 -   Keep the pull request description short at first glance, with detail in `<details>` blocks. Keep any AI-assisted review section to a line or two: it distracts the reviewer agents that read the description later. (#514, #493)
 
-### Adding a lesson
+### Adding and removing a lesson
 
 When a human reviewer's comment applies beyond the pull request it was made on, record it in its own pull request. If a tool can check it, enforce it in `.editorconfig`, an analyzer or CI, and list it here too when knowing it up front saves a failing CI run. Otherwise, add it to this section.
 
