@@ -119,7 +119,8 @@ Reviewers raised each of these on a pull request. Check every change against the
 -   Don't add a parameter that every caller sets to the same value as another parameter. Use the existing one, and add a new one only when a caller passes something different.
 -   Put each top-level type in its own file, named for it. Nested private types can stay.
 -   Don't give a base type the same name as the type that implements it. If every member of an abstract class is abstract, make it an interface.
--   Leave out comments that only restate the name of the thing they describe.
+-   Write a comment only to say why the code does what it does, or what the code can't show: a constraint, a threat, a runtime behaviour it relies on. Leave out a comment that restates the next line or the name of the thing it describes.
+-   When a change alters what code does, correct or delete every comment and XML doc that described the old behaviour, in src and tests, in the same commit. Search for the old design's names (types, members, terms such as `ConnectCallback`) to find them, and read each comment in the files you touched before committing.
 -   A parser that claims to be strict refuses everything the underlying BCL parser also accepts: whitespace, sign and hex prefixes, braces, leading zeros, legacy forms.
 -   After moving or deleting code, remove any `PackageReference` that is no longer used, in src and tests, and commit the updated lock files.
 
