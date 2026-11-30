@@ -1,4 +1,5 @@
 using System.Net;
+using System.Security.Cryptography.X509Certificates;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Bitwarden.Server.Sdk.Http.Tests;
@@ -720,6 +721,7 @@ public class SsrfProtectionHandlerTests
     [InlineData("redirects")]
     [InlineData("cookies")]
     [InlineData("certificate downloads")]
+    [InlineData("custom root trust")]
     public async Task SendAsync_ASenderChangedAfterItWasSetUp_Throws(string change)
     {
         var network = new FakeNetwork(null);
@@ -734,6 +736,9 @@ public class SsrfProtectionHandlerTests
                 break;
             case "certificate downloads":
                 sender.SslOptions.CertificateChainPolicy!.DisableCertificateDownloads = false;
+                break;
+            case "custom root trust":
+                sender.SslOptions.CertificateChainPolicy!.TrustMode = X509ChainTrustMode.CustomRootTrust;
                 break;
         }
 

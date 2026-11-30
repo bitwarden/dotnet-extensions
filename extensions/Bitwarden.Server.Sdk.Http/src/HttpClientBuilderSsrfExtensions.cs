@@ -22,7 +22,8 @@ public static class HttpClientBuilderSsrfExtensions
     /// <remarks>
     /// <para>
     /// The client's primary handler must be a <see cref="SocketsHttpHandler"/> (the default); creating the client fails
-    /// otherwise. Its automatic redirects, cookies and certificate downloads are turned off, and a synchronous
+    /// otherwise, and when its chain policy trusts only its own roots, as
+    /// <see cref="Bitwarden.Server.Sdk.Http.InternalTls.ChainPolicy"/>'s does. Its automatic redirects, cookies and certificate downloads are turned off, and a synchronous
     /// <see cref="HttpClient.Send(HttpRequestMessage)"/> is refused. The guard runs below every other handler the client
     /// adds, so those run once for each request the caller sends and never for a redirect the guard follows.
     /// </para>
@@ -50,13 +51,18 @@ public static class HttpClientBuilderSsrfExtensions
     /// <remarks>
     /// Suits a client such as an OpenID Connect back-channel: a self-hosted install's identity provider often runs on
     /// the same private network, and the guard has no allowlist.
-    /// Read from <see cref="IBitwardenEnvironment.SelfHosted"/> when the client's handlers are built.
+    /// Read from <see cref="IBitwardenEnvironment.SelfHosted"/> when the client's handlers are built, and registers
+    /// <see cref="IBitwardenEnvironment"/> when nothing has.
     /// </remarks>
     /// <param name="builder">The <see cref="IHttpClientBuilder"/> to configure.</param>
     /// <param name="followRedirects">As <see cref="AddSsrfProtection(IHttpClientBuilder, bool)"/>.</param>
     /// <returns>The <see cref="IHttpClientBuilder"/> so that additional calls can be chained.</returns>
-    public static IHttpClientBuilder AddCloudSsrfProtection(this IHttpClientBuilder builder, bool followRedirects = true) =>
-        builder.AddSsrfProtection(services => !services.GetRequiredService<IBitwardenEnvironment>().SelfHosted, followRedirects);
+    public static IHttpClientBuilder AddCloudSsrfProtection(this IHttpClientBuilder builder, bool followRedirects = true)
+    {
+        builder.Services.AddBitwardenEnvironment();
+        return builder.AddSsrfProtection(
+            services => !services.GetRequiredService<IBitwardenEnvironment>().SelfHosted, followRedirects);
+    }
 
     private static IHttpClientBuilder AddSsrfProtection(
         this IHttpClientBuilder builder, Func<IServiceProvider, bool> applies, bool followRedirects)

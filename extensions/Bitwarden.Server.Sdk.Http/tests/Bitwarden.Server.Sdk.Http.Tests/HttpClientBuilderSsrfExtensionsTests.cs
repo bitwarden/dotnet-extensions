@@ -4,6 +4,8 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using Bitwarden.Server.Sdk.Environment;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
 
 namespace Bitwarden.Server.Sdk.Http.Tests;
 
@@ -261,33 +263,61 @@ public sealed class HttpClientBuilderSsrfExtensionsTests
         Assert.Empty(issuerHost.Requests);
     }
 
+    // A client's own chain policy (its revocation check, say) is the one it sends with, with downloads off.
     [Fact]
-    public async Task AChainPolicyTheClientSet_StillDecidesWhatIsTrusted()
+    public void AChainPolicyTheClientSet_IsKeptWithDownloadsOff()
     {
-        using var authority = Authority("CN=The client's own authority");
-        using var certificate = Issue(authority, "example.test");
-        using var server = new TlsServer(TlsServer.Serving(certificate));
+        var policy = new X509ChainPolicy { RevocationMode = X509RevocationMode.Offline };
+        var primary = new SocketsHttpHandler { SslOptions = { CertificateChainPolicy = policy } };
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddSingleton<SsrfResolver>(new FakeNetwork(null, ("example.test", ["93.184.216.34"])));
         services.AddHttpClient("test")
             .AddSsrfProtection()
-            .ConfigurePrimaryHttpMessageHandler(() =>
+            .ConfigurePrimaryHttpMessageHandler(() => primary);
+
+        using var client = services.BuildServiceProvider().GetRequiredService<IHttpClientFactory>().CreateClient("test");
+
+        Assert.Same(policy, primary.SslOptions.CertificateChainPolicy);
+        Assert.Equal(X509RevocationMode.Offline, policy.RevocationMode);
+        Assert.True(policy.DisableCertificateDownloads);
+    }
+
+    // A client that trusts the internal authorities calls the deployment's own services; guarded too, it would let a
+    // stolen internal authority's key impersonate a webhook or an identity provider.
+    [Fact]
+    public void AGuardedClientTrustingTheInternalAuthorities_IsNotCreated()
+    {
+        using var authority = Authority("CN=Internal authority");
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddHttpClient("test")
+            .AddSsrfProtection()
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
             {
-                var handler = ToLoopback(server.Port);
-                handler.SslOptions.CertificateChainPolicy = new X509ChainPolicy
-                {
-                    TrustMode = X509ChainTrustMode.CustomRootTrust,
-                    CustomTrustStore = { authority },
-                    RevocationMode = X509RevocationMode.NoCheck,
-                };
-                return handler;
+                SslOptions = { CertificateChainPolicy = InternalTls.ChainPolicy([authority]) },
             });
+        var factory = services.BuildServiceProvider().GetRequiredService<IHttpClientFactory>();
+
+        var exception = Assert.Throws<InvalidOperationException>(() => factory.CreateClient("test"));
+
+        Assert.Equal(
+            "SSRF protection on the 'test' client can't use a chain policy that trusts its own roots (CustomRootTrust). Guard a client that calls addresses outside Bitwarden, and give InternalTls.ChainPolicy only to a separate client that calls your own services.",
+            exception.Message);
+    }
+
+    // Nothing but the host need register the environment AddCloudSsrfProtection reads; with no self-host setting, it
+    // reads the cloud.
+    [Fact]
+    public async Task Cloud_WithNoEnvironmentRegistered_IsGuarded()
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton<IHostEnvironment>(new Host());
+        services.AddHttpClient("test").AddCloudSsrfProtection();
         var client = services.BuildServiceProvider().GetRequiredService<IHttpClientFactory>().CreateClient("test");
 
-        using var response = await client.GetAsync("https://example.test/", TestContext.Current.CancellationToken);
-
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        await Assert.ThrowsAsync<SsrfProtectionException>(
+            () => client.GetAsync("https://169.254.169.254/latest/meta-data/", TestContext.Current.CancellationToken));
     }
 
     /// <summary>
@@ -360,6 +390,14 @@ public sealed class HttpClientBuilderSsrfExtensionsTests
             request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", "SECRET-TOKEN");
             return base.SendAsync(request, cancellationToken);
         }
+    }
+
+    private sealed class Host : IHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = Environments.Production;
+        public string ApplicationName { get; set; } = typeof(Host).Assembly.GetName().Name!;
+        public string ContentRootPath { get; set; } = AppContext.BaseDirectory;
+        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
     }
 
     private sealed class Install(bool selfHosted) : IBitwardenEnvironment

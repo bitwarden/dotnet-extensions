@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Sockets;
+using System.Security.Cryptography.X509Certificates;
 using Microsoft.Extensions.Logging;
 
 namespace Bitwarden.Server.Sdk.Http;
@@ -200,7 +201,8 @@ internal class SsrfProtectionHandler : DelegatingHandler
 
         if (!ReferenceEquals(handler, Sender) ||
             Sender is SocketsHttpHandler { AllowAutoRedirect: true } or SocketsHttpHandler { UseCookies: true } ||
-            Sender is SocketsHttpHandler { SslOptions.CertificateChainPolicy: not { DisableCertificateDownloads: true } })
+            Sender is SocketsHttpHandler { SslOptions.CertificateChainPolicy: not { DisableCertificateDownloads: true } } ||
+            Sender is SocketsHttpHandler { SslOptions.CertificateChainPolicy.TrustMode: X509ChainTrustMode.CustomRootTrust })
         {
             throw new InvalidOperationException(
                 "SSRF protection's primary handler was replaced or changed after it was set up.");

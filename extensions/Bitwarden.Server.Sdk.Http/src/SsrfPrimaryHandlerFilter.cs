@@ -24,7 +24,8 @@ namespace Bitwarden.Server.Sdk.Http;
 /// downloads are turned off: cookies would be kept by the address the guard sends each request to, which many hosts
 /// can share, and the runtime downloads a certificate outside the guard. Any other
 /// handler, a <see cref="DelegatingHandler"/> wrapping one among them, fails the client's creation: it would see every
-/// redirect hop.
+/// redirect hop. So does a chain policy with <see cref="X509ChainTrustMode.CustomRootTrust"/>, as
+/// <c>InternalTls.ChainPolicy</c> sets: a client is guarded or calls the deployment's own services, never both.
 /// </para>
 /// </remarks>
 /// <param name="name">The guarded client's name; null when every client is guarded.</param>
@@ -60,6 +61,14 @@ internal sealed class SsrfPrimaryHandlerFilter(string? name, Func<IServiceProvid
         {
             throw new InvalidOperationException(
                 $"SSRF protection on the '{builder.Name}' client needs a SocketsHttpHandler as its primary handler, and found {builder.PrimaryHandler.GetType().Name}. Configure a SocketsHttpHandler with the same settings instead, and add any other handler with AddHttpMessageHandler.");
+        }
+
+        // A client that trusts only its own roots calls the deployment's own services, where the guard would refuse
+        // it; a guarded client that trusted them would let a stolen internal authority's key impersonate any host.
+        if (sender.SslOptions.CertificateChainPolicy is { TrustMode: X509ChainTrustMode.CustomRootTrust })
+        {
+            throw new InvalidOperationException(
+                $"SSRF protection on the '{builder.Name}' client can't use a chain policy that trusts its own roots (CustomRootTrust). Guard a client that calls addresses outside Bitwarden, and give InternalTls.ChainPolicy only to a separate client that calls your own services.");
         }
 
         sender.AllowAutoRedirect = false;
