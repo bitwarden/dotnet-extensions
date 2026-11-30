@@ -1,10 +1,11 @@
+using System.Security.Cryptography.X509Certificates;
 using Microsoft.Extensions.Http;
 
 namespace Bitwarden.Server.Sdk.Http;
 
 /// <summary>
 /// Puts a guarded client's <see cref="SsrfProtectionHandler"/> below every handler the client adds, and turns its
-/// primary handler's automatic redirects and cookies off, after every other configuration of the client has run.
+/// primary handler's automatic redirects, cookies and certificate downloads off, after every other configuration of the client has run.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -61,6 +62,15 @@ internal sealed class SsrfPrimaryHandlerFilter(string? name, Func<IServiceProvid
 
         sender.AllowAutoRedirect = false;
         sender.UseCookies = false;
+
+        // A server's certificate can name an address to download its issuer from, and the runtime fetches it with its
+        // own client, which the guard never sees. A policy set here replaces the handler's revocation setting, so that
+        // setting is carried over.
+        sender.SslOptions.CertificateChainPolicy ??= new X509ChainPolicy
+        {
+            RevocationMode = sender.SslOptions.CertificateRevocationCheckMode,
+        };
+        sender.SslOptions.CertificateChainPolicy.DisableCertificateDownloads = true;
         guard.Sender = sender;
     };
 }

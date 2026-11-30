@@ -212,6 +212,12 @@ public static class InternalCalls
   handler is one. A primary handler you configure must be a `SocketsHttpHandler`: creating the client fails, naming it,
   for an `HttpClientHandler`, a `DelegatingHandler` wrapping a `SocketsHttpHandler`, or any other handler. Set the same
   settings on a `SocketsHttpHandler` instead, and add other handlers with `AddHttpMessageHandler`.
+- **No certificate downloads.** A server's certificate can name an address to download its issuer from, and the
+  runtime would fetch it with its own client, outside the guard. The guard turns those downloads off, so on Linux a
+  server that leaves an intermediate certificate out of its handshake is refused. A chain policy you set is kept, with
+  downloads off.
+- **Send asynchronously.** The guard checks a request only when it is sent asynchronously, so a guarded client's
+  `Send` throws `NotSupportedException`. Use `SendAsync`, or a method built on it such as `GetAsync`.
 - **No HTTP/3.** A server's `Alt-Svc` header can name another host, which the handler would reach over QUIC by
   resolving that name itself, unchecked. The guard refuses a request for HTTP/3 or one whose version policy allows a
   higher version.

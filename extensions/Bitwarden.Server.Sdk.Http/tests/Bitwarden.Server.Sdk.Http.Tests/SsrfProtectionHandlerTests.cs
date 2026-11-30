@@ -84,20 +84,22 @@ public class SsrfProtectionHandlerTests
     }
 
     [Theory]
-    [InlineData("http://0.0.0.0/test")]
-    [InlineData("http://127.0.0.2/test")]
-    [InlineData("http://10.0.0.1/test")]
-    [InlineData("http://169.254.169.254/latest/meta-data/")] // AWS metadata
-    [InlineData("http://100.64.0.1/test")]                   // CGNAT
-    [InlineData("http://[::1]/test")]                         // IPv6 loopback
-    [InlineData("http://[::ffff:0:a00:1]/test")]              // SIIT 10.0.0.1
-    public async Task SendAsync_DirectIpInternal_ThrowsSsrfProtectionException(string url)
+    [InlineData("http://0.0.0.0/test", "0.0.0.0")]
+    [InlineData("http://127.0.0.2/test", "127.0.0.2")]
+    [InlineData("http://10.0.0.1/test", "10.0.0.1")]
+    [InlineData("http://169.254.169.254/latest/meta-data/", "169.254.169.254")] // AWS metadata
+    [InlineData("http://100.64.0.1/test", "100.64.0.1")]                        // CGNAT
+    [InlineData("http://[::1]/test", "[::1]")]                                  // IPv6 loopback
+    [InlineData("http://[::ffff:0:a00:1]/test", "[::ffff:0:10.0.0.1]")]          // SIIT 10.0.0.1
+    public async Task SendAsync_DirectIpInternal_ThrowsSsrfProtectionException(string url, string host)
     {
         // IPAddressExtensionsTests covers every range; these show an address in a URL is checked as written.
         var (client, inner) = CreateClient();
 
-        await Assert.ThrowsAsync<SsrfProtectionException>(
+        var exception = await Assert.ThrowsAsync<SsrfProtectionException>(
             () => client.GetAsync(url, TestContext.Current.CancellationToken));
+
+        Assert.Equal($"Request to '{host}' was blocked because it resolves to an internal IP address.", exception.Message);
         Assert.Empty(inner.AllRequests);
     }
 
@@ -584,8 +586,12 @@ public class SsrfProtectionHandlerTests
     {
         var (invoker, _, _) = Guard(new FakeNetwork(null), new FollowingHandler(new Uri("http://169.254.169.254/latest/meta-data/")));
 
-        await Assert.ThrowsAsync<SsrfProtectionException>(() => invoker.SendAsync(
+        var exception = await Assert.ThrowsAsync<SsrfProtectionException>(() => invoker.SendAsync(
             new HttpRequestMessage(HttpMethod.Get, "http://8.8.8.8/start"), TestContext.Current.CancellationToken));
+
+        Assert.Equal(
+            "The request to '8.8.8.8' was readdressed below SSRF protection, and its response was refused.",
+            exception.Message);
     }
 
     // A handler below that readdresses the request is refused even when the response it gives names the checked
@@ -593,10 +599,14 @@ public class SsrfProtectionHandlerTests
     [Fact]
     public async Task SendAsync_AHandlerBelowReaddressingTheRequest_IsRefused()
     {
-        var (invoker, _, _) = Guard(Names(), new Readdressing(new Uri("http://169.254.169.254/")));
+        var (invoker, _, _) = Guard(Names(("example.test", ["93.184.216.34"])), new Readdressing(new Uri("http://169.254.169.254/")));
 
-        await Assert.ThrowsAsync<SsrfProtectionException>(() => invoker.SendAsync(
+        var exception = await Assert.ThrowsAsync<SsrfProtectionException>(() => invoker.SendAsync(
             new HttpRequestMessage(HttpMethod.Get, "http://example.test/"), TestContext.Current.CancellationToken));
+
+        Assert.Equal(
+            "The request to 'example.test' was readdressed below SSRF protection, and its response was refused.",
+            exception.Message);
     }
 
     // A request with no address is refused rather than handed on.
@@ -623,7 +633,7 @@ public class SsrfProtectionHandlerTests
         var exception = await Assert.ThrowsAsync<SsrfProtectionException>(
             () => client.GetAsync("http://no-such-host.invalid/", TestContext.Current.CancellationToken));
 
-        Assert.Contains("no-such-host.invalid", exception.Message, StringComparison.Ordinal);
+        Assert.Equal("Unable to resolve DNS for host: no-such-host.invalid", exception.Message);
         Assert.Empty(inner.AllRequests);
     }
 
@@ -665,9 +675,13 @@ public class SsrfProtectionHandlerTests
     {
         var (invoker, inner, _) = Guard(Names());
 
-        await Assert.ThrowsAsync<SsrfProtectionException>(() => invoker.SendAsync(
+        var exception = await Assert.ThrowsAsync<SsrfProtectionException>(() => invoker.SendAsync(
             new HttpRequestMessage(HttpMethod.Get, "http://8.8.8.8/") { Version = new Version(major, major == 1 ? 1 : 0), VersionPolicy = policy },
             TestContext.Current.CancellationToken));
+
+        Assert.Equal(
+            "A request that may use HTTP/3 can't be guarded: ask for HTTP/2 or lower, or exactly the version asked for.",
+            exception.Message);
         Assert.Empty(inner.AllRequests);
     }
 
@@ -679,8 +693,10 @@ public class SsrfProtectionHandlerTests
         using var invoker = new HttpMessageInvoker(
             new SsrfProtectionHandler(NullLogger<SsrfProtectionHandler>.Instance, new FakeNetwork(null)) { InnerHandler = inner });
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => invoker.SendAsync(
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => invoker.SendAsync(
             new HttpRequestMessage(HttpMethod.Get, "http://8.8.8.8/"), TestContext.Current.CancellationToken));
+
+        Assert.Equal("SSRF protection has no primary handler set up; add it with AddSsrfProtection.", exception.Message);
         Assert.Empty(inner.AllRequests);
     }
 
@@ -695,14 +711,17 @@ public class SsrfProtectionHandlerTests
                 Sender = new TestInnerHandler(),
             });
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => invoker.SendAsync(
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => invoker.SendAsync(
             new HttpRequestMessage(HttpMethod.Get, "http://8.8.8.8/"), TestContext.Current.CancellationToken));
+
+        Assert.Equal("SSRF protection's primary handler was replaced or changed after it was set up.", exception.Message);
         Assert.Empty(inner.AllRequests);
     }
 
     [Theory]
     [InlineData("redirects")]
     [InlineData("cookies")]
+    [InlineData("certificate downloads")]
     public async Task SendAsync_ASenderChangedAfterItWasSetUp_Throws(string change)
     {
         var network = new FakeNetwork(null);
@@ -715,12 +734,17 @@ public class SsrfProtectionHandlerTests
             case "cookies":
                 sender.UseCookies = true;
                 break;
+            case "certificate downloads":
+                sender.SslOptions.CertificateChainPolicy!.DisableCertificateDownloads = false;
+                break;
         }
 
         var (invoker, _, _) = Guard(network, sender);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => invoker.SendAsync(
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => invoker.SendAsync(
             new HttpRequestMessage(HttpMethod.Get, "http://8.8.8.8/"), TestContext.Current.CancellationToken));
+
+        Assert.Equal("SSRF protection's primary handler was replaced or changed after it was set up.", exception.Message);
         Assert.Empty(network.Opened);
     }
 

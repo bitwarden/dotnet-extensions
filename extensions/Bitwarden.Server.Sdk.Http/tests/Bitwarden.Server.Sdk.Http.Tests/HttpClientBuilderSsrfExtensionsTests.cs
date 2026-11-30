@@ -1,4 +1,7 @@
 using System.Net;
+using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using Bitwarden.Server.Sdk.Environment;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -216,6 +219,121 @@ public sealed class HttpClientBuilderSsrfExtensionsTests
         Assert.Equal(status, response.StatusCode);
         Assert.Equal(sent, server.Requests.Count);
     }
+
+    [Fact]
+    public void ASynchronousSend_IsRefusedBeforeConnecting()
+    {
+        using var server = new ScriptedServer();
+        var network = new FakeNetwork(server);
+        var services = Services(network);
+        services.AddHttpClient("test").AddSsrfProtection();
+        var client = services.BuildServiceProvider().GetRequiredService<IHttpClientFactory>().CreateClient("test");
+
+        var exception = Assert.Throws<NotSupportedException>(() => client.Send(
+            new HttpRequestMessage(HttpMethod.Get, "http://169.254.169.254/latest/meta-data/"),
+            TestContext.Current.CancellationToken));
+
+        Assert.Equal("SSRF protection can't check a synchronous send. Send the request with SendAsync.", exception.Message);
+        Assert.Empty(network.Opened);
+        Assert.Empty(server.Requests);
+    }
+
+    [Fact]
+    public async Task AnIssuerTheServersCertificateSaysToDownload_IsNotDownloaded()
+    {
+        using var issuerHost = new ScriptedServer();
+        using var issuer = Authority("CN=An issuer the server doesn't send");
+        using var certificate = Issue(issuer, "example.test", $"http://127.0.0.1:{issuerHost.Port}/issuer.cer");
+        using var server = new TlsServer(TlsServer.Serving(certificate));
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton<SsrfResolver>(new FakeNetwork(null, ("example.test", ["93.184.216.34"])));
+        services.AddHttpClient("test")
+            .AddSsrfProtection()
+            .ConfigurePrimaryHttpMessageHandler(() => ToLoopback(server.Port));
+        var client = services.BuildServiceProvider().GetRequiredService<IHttpClientFactory>().CreateClient("test");
+
+        // The certificate's issuer is unknown, so the call fails either way; what matters is what was fetched.
+        await Assert.ThrowsAsync<HttpRequestException>(
+            () => client.GetAsync("https://example.test/", TestContext.Current.CancellationToken));
+
+        Assert.Empty(issuerHost.Requests);
+    }
+
+    [Fact]
+    public async Task AChainPolicyTheClientSet_StillDecidesWhatIsTrusted()
+    {
+        using var authority = Authority("CN=The client's own authority");
+        using var certificate = Issue(authority, "example.test");
+        using var server = new TlsServer(TlsServer.Serving(certificate));
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton<SsrfResolver>(new FakeNetwork(null, ("example.test", ["93.184.216.34"])));
+        services.AddHttpClient("test")
+            .AddSsrfProtection()
+            .ConfigurePrimaryHttpMessageHandler(() =>
+            {
+                var handler = ToLoopback(server.Port);
+                handler.SslOptions.CertificateChainPolicy = new X509ChainPolicy
+                {
+                    TrustMode = X509ChainTrustMode.CustomRootTrust,
+                    CustomTrustStore = { authority },
+                    RevocationMode = X509RevocationMode.NoCheck,
+                };
+                return handler;
+            });
+        var client = services.BuildServiceProvider().GetRequiredService<IHttpClientFactory>().CreateClient("test");
+
+        using var response = await client.GetAsync("https://example.test/", TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    /// <summary>
+    /// A self-signed certificate authority named <paramref name="subject"/>.
+    /// </summary>
+    private static X509Certificate2 Authority(string subject)
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var request = new CertificateRequest(subject, key, HashAlgorithmName.SHA256);
+        request.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
+        return request.CreateSelfSigned(DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow.AddHours(12));
+    }
+
+    /// <summary>
+    /// A certificate for <paramref name="name"/>, with its private key, issued by <paramref name="issuer"/> and naming
+    /// <paramref name="issuerUrl"/>, if given, as where to download its issuer.
+    /// </summary>
+    private static X509Certificate2 Issue(X509Certificate2 issuer, string name, string? issuerUrl = null)
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var request = new CertificateRequest($"CN={name}", key, HashAlgorithmName.SHA256);
+        var names = new SubjectAlternativeNameBuilder();
+        names.AddDnsName(name);
+        request.CertificateExtensions.Add(names.Build());
+        if (issuerUrl is not null)
+        {
+            request.CertificateExtensions.Add(new X509AuthorityInformationAccessExtension([], [issuerUrl]));
+        }
+
+        using var issued = request.Create(issuer, DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow.AddHours(6), [1, 2, 3, 4]);
+        using var withKey = issued.CopyWithPrivateKey(key);
+        return X509CertificateLoader.LoadPkcs12(withKey.Export(X509ContentType.Pkcs12), null);
+    }
+
+    /// <summary>
+    /// A <see cref="SocketsHttpHandler"/> that connects to the loopback <paramref name="port"/> whatever address a
+    /// request names.
+    /// </summary>
+    private static SocketsHttpHandler ToLoopback(int port) => new()
+    {
+        ConnectCallback = async (_, cancellationToken) =>
+        {
+            var socket = new Socket(SocketType.Stream, ProtocolType.Tcp);
+            await socket.ConnectAsync(IPAddress.Loopback, port, cancellationToken);
+            return new NetworkStream(socket, ownsSocket: true);
+        },
+    };
 
     /// <summary>
     /// Services whose guards reach the network through <paramref name="network"/>, through <paramref name="proxy"/> or

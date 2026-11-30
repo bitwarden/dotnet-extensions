@@ -64,6 +64,13 @@ internal class SsrfProtectionHandler : DelegatingHandler
         _resolver = resolver;
     }
 
+    /// <summary>
+    /// Refuses a synchronous send. The guard checks a request only in <see cref="SendAsync"/>, and the base class
+    /// would hand this one to the primary handler unchecked.
+    /// </summary>
+    protected override HttpResponseMessage Send(HttpRequestMessage request, CancellationToken cancellationToken) =>
+        throw new NotSupportedException("SSRF protection can't check a synchronous send. Send the request with SendAsync.");
+
     protected override async Task<HttpResponseMessage> SendAsync(
         HttpRequestMessage request,
         CancellationToken cancellationToken)
@@ -199,7 +206,8 @@ internal class SsrfProtectionHandler : DelegatingHandler
         }
 
         if (!ReferenceEquals(handler, Sender) ||
-            Sender is SocketsHttpHandler { AllowAutoRedirect: true } or SocketsHttpHandler { UseCookies: true })
+            Sender is SocketsHttpHandler { AllowAutoRedirect: true } or SocketsHttpHandler { UseCookies: true } ||
+            Sender is SocketsHttpHandler { SslOptions.CertificateChainPolicy: not { DisableCertificateDownloads: true } })
         {
             throw new InvalidOperationException(
                 "SSRF protection's primary handler was replaced or changed after it was set up.");
