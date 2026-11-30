@@ -183,7 +183,7 @@ public static partial class ContextHeader
 
     /// <summary>
     /// Whether a value is a client version as <see cref="System.Version.ToString()"/> writes one: two to four whole
-    /// numbers of up to nine digits, joined by dots.
+    /// numbers of up to nine digits, with no leading zero, joined by dots.
     /// </summary>
     /// <param name="value">The value.</param>
     public static bool IsClientVersion(string? value) => value is not null && ClientVersionPattern().IsMatch(value);
@@ -583,7 +583,7 @@ public static partial class ContextHeader
     [GeneratedRegex(@"^[A-Za-z0-9_]+\z")]
     private static partial Regex MemberNamePattern();
 
-    [GeneratedRegex(@"^[0-9]{1,9}(\.[0-9]{1,9}){1,3}\z")]
+    [GeneratedRegex(@"^(0|[1-9][0-9]{0,8})(\.(0|[1-9][0-9]{0,8})){1,3}\z")]
     private static partial Regex ClientVersionPattern();
 
     private sealed class Members

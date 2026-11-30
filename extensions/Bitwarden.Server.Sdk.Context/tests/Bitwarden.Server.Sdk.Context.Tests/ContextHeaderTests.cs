@@ -145,6 +145,9 @@ public sealed class ContextHeaderTests
     [InlineData("1.2.3-beta", false)]
     [InlineData("1.2\n", false)]
     [InlineData("1234567890.1", false)]
+    [InlineData("01.2", false)]
+    [InlineData("1.02", false)]
+    [InlineData("0.0", true)]
     [InlineData("", false)]
     [InlineData(null, false)]
     public void IsClientVersion_TwoToFourWholeNumbers(string? value, bool expected)
@@ -298,6 +301,8 @@ public sealed class ContextHeaderTests
         { """{"v":1,"clientIp":"::ffff:203.0.113.010"}""", "'clientIp' is not an address." },
         { """{"v":1,"clientVersion":"2026"}""", "'clientVersion' is not a version." },
         { """{"v":1,"clientVersion":"2026.10.0-beta"}""", "'clientVersion' is not a version." },
+        // A leading zero, which System.Version never writes: one version, one spelling.
+        { """{"v":1,"clientVersion":"2026.010.0"}""", "'clientVersion' is not a version." },
         { """{"v":1,"clientVersion":2026.1}""", "'clientVersion' is not a string." },
         { """{"v":1,"clientVersionIsPrerelease":true}""", "'clientVersionIsPrerelease' is carried only alongside 'clientVersion'." },
         { """{"v":1,"clientVersion":"2026.10.0","clientVersionIsPrerelease":false}""", "'clientVersionIsPrerelease' is not true." },
@@ -345,6 +350,7 @@ public sealed class ContextHeaderTests
         new ContextValue { FlagKind = (FlagSubjectKind)99 },
         new ContextValue { FlagKey = Guid.Empty },
         new ContextValue { ClientVersion = "2026.10.0-beta" },
+        new ContextValue { ClientVersion = "2026.010.0" },
         new ContextValue { ClientVersionIsPrerelease = true },
     ];
 
