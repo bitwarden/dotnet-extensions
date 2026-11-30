@@ -14,13 +14,12 @@ namespace Bitwarden.Server.Sdk.Authorization;
 /// <para>
 /// After authentication, because only an internal service token's caller is believed
 /// (<see cref="InternalCaller"/>); from anybody else the headers are ignored and the context is empty.
-/// From a service, a call carrying context must carry one <see cref="BitwardenHeaders.Delegation"/>:
-/// a context token Identity signed for this service and that caller (<see cref="CallerDelegation"/>).
-/// Missing beside a plain header, forged, expired, addressed elsewhere or issued to another caller, and
-/// the call is refused <c>401</c> before the operation runs; a call carrying no context at all
-/// has an empty context. Its context is then the token's: a malformed
-/// <see cref="BitwardenHeaders.Context"/> object in it, or a plain header that disagrees with it, is
-/// refused <c>400</c>, so nothing reading the plain headers can be told something else.
+/// From a service, the context is what its context token says, and <see cref="CallerDelegation"/>
+/// refuses a call whose token or headers can't be believed, before the operation runs.
+/// </para>
+/// <para>
+/// An asserted context naming a person is refused <c>403</c> unless the operation accepts it from
+/// this caller (<see cref="AcceptsAssertedContextAttribute"/>).
 /// </para>
 /// </remarks>
 /// <param name="next">The rest of the pipeline.</param>
