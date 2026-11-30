@@ -91,8 +91,8 @@ public sealed class HttpClientBuilderSsrfExtensionsTests
         Assert.False(primary.AllowAutoRedirect);
     }
 
-    // A client left with the factory's own primary handler sends through it, set up to connect only where the guard
-    // checked.
+    // A client left with the factory's own primary handler sends through it, with its redirects, cookies and
+    // certificate downloads off.
     [Fact]
     public void AClientWithTheFactorysPrimaryHandler_IsSetUp()
     {
@@ -109,6 +109,7 @@ public sealed class HttpClientBuilderSsrfExtensionsTests
         var sender = Assert.IsType<SocketsHttpHandler>(handler);
         Assert.False(sender.AllowAutoRedirect);
         Assert.False(sender.UseCookies);
+        Assert.True(sender.SslOptions.CertificateChainPolicy?.DisableCertificateDownloads);
     }
 
     // An attacker's server redirecting to the metadata address is refused however the client was put together:

@@ -5,7 +5,8 @@ namespace Bitwarden.Server.Sdk.Http;
 
 /// <summary>
 /// Puts a guarded client's <see cref="SsrfProtectionHandler"/> below every handler the client adds, and turns its
-/// primary handler's automatic redirects, cookies and certificate downloads off, after every other configuration of the client has run.
+/// primary handler's automatic redirects, cookies and certificate downloads off, after every other configuration of the
+/// client has run.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -19,8 +20,9 @@ namespace Bitwarden.Server.Sdk.Http;
 /// a handler a filter registered before this one adds afterwards, such as the factory's logging handler, sits below it.
 /// </para>
 /// <para>
-/// The primary handler must be a <see cref="SocketsHttpHandler"/>, whose automatic redirects and cookies are turned
-/// off: cookies would be kept by the address the guard sends each request to, which many hosts can share. Any other
+/// The primary handler must be a <see cref="SocketsHttpHandler"/>, whose automatic redirects, cookies and certificate
+/// downloads are turned off: cookies would be kept by the address the guard sends each request to, which many hosts
+/// can share, and the runtime downloads a certificate outside the guard. Any other
 /// handler, a <see cref="DelegatingHandler"/> wrapping one among them, fails the client's creation: it would see every
 /// redirect hop.
 /// </para>

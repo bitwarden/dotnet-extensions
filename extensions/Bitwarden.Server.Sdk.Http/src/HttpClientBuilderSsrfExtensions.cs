@@ -16,15 +16,14 @@ namespace Microsoft.Extensions.DependencyInjection;
 public static class HttpClientBuilderSsrfExtensions
 {
     /// <summary>
-    /// Adds SSRF protection to an HTTP client by registering the <see cref="SsrfProtectionHandler"/>
-    /// as an additional delegating handler, below every other the client adds, which sends each request to the address
-    /// it checked. This ensures that all requests made by the client resolve DNS before connecting and block
-    /// requests to internal/private IP ranges, including those reached via HTTP redirects.
+    /// Guards an HTTP client against SSRF: each request, and each redirect hop the guard follows, is refused when its
+    /// host resolves to an internal address or doesn't resolve, and is sent to the address that was checked.
     /// </summary>
     /// <remarks>
     /// <para>
     /// The client's primary handler must be a <see cref="SocketsHttpHandler"/> (the default); creating the client fails
-    /// otherwise. Its automatic redirects and cookies are turned off. The guard runs below every other handler the client
+    /// otherwise. Its automatic redirects, cookies and certificate downloads are turned off, and a synchronous
+    /// <see cref="HttpClient.Send(HttpRequestMessage)"/> is refused. The guard runs below every other handler the client
     /// adds, so those run once for each request the caller sends and never for a redirect the guard follows.
     /// </para>
     /// <para>
@@ -76,10 +75,8 @@ public static class HttpClientBuilderSsrfExtensions
             }
         });
 
-        // Put the guard below every handler the client adds, and disable auto-redirect and cookies on the primary
-        // handler. Without this, the inner handler follows redirects internally, bypassing SSRF checks on redirect
-        // targets. A filter runs after every configuration action, so a primary handler the client names after this
-        // call is the one configured.
+        // A filter runs after every configuration action, so it sets up the primary handler the client ends up with,
+        // even one the client names after this call.
         builder.Services.TryAddSingleton<SsrfResolver>();
         builder.Services.AddSingleton<IHttpMessageHandlerBuilderFilter>(
             new SsrfPrimaryHandlerFilter(builder.Name, applies));

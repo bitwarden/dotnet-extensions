@@ -103,11 +103,11 @@ public class SsrfProtectionHandlerTests
         Assert.Empty(inner.AllRequests);
     }
 
-    // A public address in a URL is sent, pinned to itself.
+    // A public address in a URL is sent to that address.
     [Theory]
     [InlineData("http://8.8.8.8/test", "8.8.8.8")]
     [InlineData("http://[2606:4700::1111]/test", "2606:4700::1111")]
-    public async Task SendAsync_DirectIpPublic_IsSentPinnedToIt(string url, string address)
+    public async Task SendAsync_DirectIpPublic_IsSentToIt(string url, string address)
     {
         var (client, inner) = CreateClient();
 
@@ -206,7 +206,6 @@ public class SsrfProtectionHandlerTests
 
         var response = await client.GetAsync("http://8.8.8.8/start", TestContext.Current.CancellationToken);
 
-        // Should return the redirect response itself, not follow it
         Assert.Equal(HttpStatusCode.Found, response.StatusCode);
         Assert.Single(inner.AllRequests);
     }
@@ -444,7 +443,6 @@ public class SsrfProtectionHandlerTests
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(3, inner.AllRequests.Count);
-        // The third request should have resolved /relative-path against 1.1.1.1
         Assert.Equal(new Uri("http://1.1.1.1/relative-path"), inner.SentUris[2]);
     }
 
@@ -666,8 +664,8 @@ public class SsrfProtectionHandlerTests
         Assert.Equal(0, body.Reads);
     }
 
-    // A request that may use HTTP/3 is refused: QUIC connections don't go through the connector, so they couldn't
-    // be pinned to the checked address.
+    // A request that may use HTTP/3 is refused: a server's Alt-Svc header can name another host, which
+    // SocketsHttpHandler would reach over QUIC by resolving that name itself.
     [Theory]
     [InlineData(3, HttpVersionPolicy.RequestVersionOrLower)]
     [InlineData(1, HttpVersionPolicy.RequestVersionOrHigher)]
@@ -748,8 +746,8 @@ public class SsrfProtectionHandlerTests
         Assert.Empty(network.Opened);
     }
 
-    // The request keeps its host, for TLS, cookies and telemetry; the guard records the address it checked, and the
-    // connection is made to that address, never to the name, which could resolve elsewhere by then.
+    // A name is sent to the address it was checked at, with the name in the Host header, so nothing below the guard
+    // resolves it again; once the response arrives, the request names the host again.
     [Fact]
     public async Task SendAsync_AName_IsConnectedToTheAddressItWasCheckedAt()
     {
@@ -900,18 +898,18 @@ public class SsrfProtectionHandlerTests
         Assert.Empty(inner.AllRequests);
     }
 
-    // IPv4 is preferred when a name resolves to both families; a name resolving to IPv6 only is pinned to it.
+    // IPv4 is preferred when a name resolves to both families; a name resolving to IPv6 only is sent to it.
     [Theory]
     [InlineData(new[] { "2606:4700::1111", "1.1.1.1" }, "1.1.1.1")]
     [InlineData(new[] { "2606:4700::1111" }, "2606:4700::1111")]
-    public async Task SendAsync_AName_IsPinnedToIPv4WhenItHasOne(string[] addresses, string pinned)
+    public async Task SendAsync_AName_IsSentToIPv4WhenItHasOne(string[] addresses, string sentTo)
     {
         var (invoker, inner, _) = Guard(Names(("example.test", addresses)));
 
         using var response = await invoker.SendAsync(
             new HttpRequestMessage(HttpMethod.Get, "http://example.test/"), TestContext.Current.CancellationToken);
 
-        Assert.Equal(IPAddress.Parse(pinned), SentTo(inner.SentUris[^1]));
+        Assert.Equal(IPAddress.Parse(sentTo), SentTo(inner.SentUris[^1]));
     }
 
     // An internationalized name is resolved, and sent in the Host header, in its ASCII form, which is all a connection
