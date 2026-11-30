@@ -120,8 +120,9 @@ Reviewers raised each of these on a pull request. Check every change against the
 -   Put each top-level type in its own file, named for it. Nested private types can stay. (#493)
 -   Don't give a base type the same name as the type that implements it. If every member of an abstract class is abstract, make it an interface. (#493)
 -   Leave out comments that only restate the name of the thing they describe. (#493)
--   A parser that claims to be strict refuses everything the underlying BCL parser also accepts: whitespace, sign and hex prefixes, braces, leading zeros, legacy forms. (#380)
+-   A parser that claims to be strict refuses everything the underlying BCL parser also accepts: whitespace, sign and hex prefixes, braces, leading zeros, legacy forms. When a reviewer finds one parser too loose, check every parser in the change for the same thing, not only the one named. (#380)
 -   After moving or deleting code, remove any `PackageReference` that is no longer used, in src and tests, and commit the updated lock files. (#380)
+-   Keep state that belongs to one async flow in an `AsyncLocal`, never in a field of an object that flows share. A task started inside a scope holds the same object as its parent, so a write on one flow moves them all. (#380)
 
 ### Tests
 
