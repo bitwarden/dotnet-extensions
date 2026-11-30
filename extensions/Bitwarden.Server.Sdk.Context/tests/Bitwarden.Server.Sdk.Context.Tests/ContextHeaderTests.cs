@@ -215,101 +215,108 @@ public sealed class ContextHeaderTests
         Assert.DoesNotContain("987654", problem, StringComparison.Ordinal);
     }
 
+    public static TheoryData<string, string> Malformed => new()
+    {
+        // Not an object, or not one.
+        { "", "It is empty." },
+        { "1", "It is not a JSON object." },
+        { "[]", "It is not a JSON object." },
+        { "\"v\"", "It is not a JSON object." },
+        { """{"v":1}{"v":1}""", "It is not well-formed JSON." },
+        { """{"v":1""", "It is not well-formed JSON." },
+        // The version: required, a number, and 1.
+        { """{}""", "'v' is required." },
+        { """{"v":"1"}""", "'v' is not a whole number." },
+        { """{"v":2}""", "'v' is not a version this service reads." },
+        { """{"v":1.5}""", "'v' is not a whole number." },
+        // A closed object: nothing unknown, nothing twice.
+        { """{"v":1,"organization":"a0000000-0000-4000-8000-000000000001"}""", "'organization' is not a member of version 1." },
+        { """{"v":1,"clientIp":"203.0.113.9","clientIp":"198.51.100.1"}""", "'clientIp' appears more than once." },
+        { """{"v":1,"v":1}""", "'v' appears more than once." },
+        { """{"v":1,"clientip":"203.0.113.9"}""", "'clientip' is not a member of version 1." },
+        // Each member's kind and shape.
+        { """{"v":1,"clientIp":null}""", "'clientIp' is not a string." },
+        { """{"v":1,"clientIp":12}""", "'clientIp' is not a string." },
+        { """{"v":1,"clientIp":"not an address"}""", "'clientIp' is not an address." },
+        { """{"v":1,"clientIp":"fe80::1%2"}""", "'clientIp' is not an address." },
+        { """{"v":1,"clientIp":"fe80::1%eth0"}""", "'clientIp' is not an address." },
+        { """{"v":1,"clientIp":"[2001:db8::1]"}""", "'clientIp' is not an address." },
+        { """{"v":1,"clientIp":"1"}""", "'clientIp' is not an address." },
+        { """{"v":1,"clientIp":"4294967295"}""", "'clientIp' is not an address." },
+        { """{"v":1,"clientIp":"127.1"}""", "'clientIp' is not an address." },
+        { """{"v":1,"clientIp":"017.0.0.1"}""", "'clientIp' is not an address." },
+        { """{"v":1,"clientIp":"0x7f.0.0.1"}""", "'clientIp' is not an address." },
+        { """{"v":1,"clientIp":"::203.0.113.9"}""", "'clientIp' is not an address." },
+        { """{"v":1,"clientIp":"::cb00:7109"}""", "'clientIp' is not an address." },
+        // The unspecified address names no client.
+        { """{"v":1,"clientIp":"0.0.0.0"}""", "'clientIp' is not an address." },
+        { """{"v":1,"clientIp":"::"}""", "'clientIp' is not an address." },
+        { """{"v":1,"clientIp":"0:0:0:0:0:0:0:0"}""", "'clientIp' is not an address." },
+        { """{"v":1,"clientIp":"::ffff:0.0.0.0"}""", "'clientIp' is not an address." },
+        { """{"v":1,"deviceType":"a device; with prose"}""", "'deviceType' is not a short name." },
+        { """{"v":1,"deviceType":"10\n"}""", "'deviceType' is not a short name." },
+        { """{"v":1,"deviceIdentifier":"device-1\n"}""", "'deviceIdentifier' is not a device identifier." },
+        { """{"v":1,"deviceIdentifier":"has spaces in it"}""", "'deviceIdentifier' is not a device identifier." },
+        { """{"v":1,"deviceIdentifier":{"nested":1}}""", "'deviceIdentifier' is not a string." },
+        { """{"v":1,"credential":"user"}""", "'credential' is not USER, ORGANIZATION, MACHINE or SYSTEM." },
+        { """{"v":1,"credential":"ADMIN"}""", "'credential' is not USER, ORGANIZATION, MACHINE or SYSTEM." },
+        // recordedUser: an identifier, on a SYSTEM call alone.
+        { """{"v":1,"recordedUser":"b0000000-0000-4000-8000-000000000001"}""", "'recordedUser' is carried only on a SYSTEM call, naming a person." },
+        { """{"v":1,"credential":"USER","recordedUser":"b0000000-0000-4000-8000-000000000001"}""", "'recordedUser' is carried only on a SYSTEM call, naming a person." },
+        { """{"v":1,"credential":"SYSTEM","recordedUser":"not-an-identifier"}""", "'recordedUser' is not an identifier." },
+        { """{"v":1,"credential":"SYSTEM","recordedUser":"00000000-0000-0000-0000-000000000000"}""", "'recordedUser' is not an identifier." },
+        // recordedProvider: an identifier.
+        { """{"v":1,"recordedProvider":"not-an-identifier"}""", "'recordedProvider' is not an identifier." },
+        { """{"v":1,"recordedProvider":"00000000-0000-0000-0000-000000000000"}""", "'recordedProvider' is not an identifier." },
+        // organizations: an array of distinct identifiers.
+        { """{"v":1,"organizations":"a0000000-0000-4000-8000-000000000001"}""", "'organizations' is not an array." },
+        { """{"v":1,"organizations":["not-an-identifier"]}""", "'organizations' holds something that is not an identifier." },
+        { """{"v":1,"organizations":[1]}""", "'organizations' holds something that is not an identifier." },
+        { """{"v":1,"organizations":[null]}""", "'organizations' holds something that is not an identifier." },
+        { """{"v":1,"organizations":["00000000-0000-0000-0000-000000000000"]}""", "'organizations' holds something that is not an identifier." },
+        { """{"v":1,"organizations":["a0000000-0000-4000-8000-000000000001","a0000000-0000-4000-8000-000000000001"]}""", "'organizations' names an empty or repeated organization." },
+        // Nested deeper than a flat object of strings and one array, which the reader stops at as it reads.
+        { """{"v":1,"organizations":[["a0000000-0000-4000-8000-000000000001"]]}""", "It is not well-formed JSON." },
+        { """{"v":1,"organizations":[{"id":"a0000000-0000-4000-8000-000000000001"}]}""", "It is not well-formed JSON." },
+        // The flag subject: a kind and an identifier.
+        { """{"v":1,"flagKind":"PERSON"}""", "'flagKind' is not USER, ORGANIZATION, SERVICE_ACCOUNT or ACCESS_CONNECTOR." },
+        { """{"v":1,"flagKind":"user"}""", "'flagKind' is not USER, ORGANIZATION, SERVICE_ACCOUNT or ACCESS_CONNECTOR." },
+        { """{"v":1,"flagKind":1}""", "'flagKind' is not a string." },
+        { """{"v":1,"flagKey":"not-an-identifier"}""", "'flagKey' is not an identifier." },
+        { """{"v":1,"flagKey":"00000000-0000-0000-0000-000000000000"}""", "'flagKey' is not an identifier." },
+        { """{"v":1,"flagKey":"{c0000000-0000-4000-8000-000000000001}"}""", "'flagKey' is not an identifier." },
+        // An identifier padded with whitespace, which Guid.TryParseExact would take.
+        { """{"v":1,"flagKey":" c0000000-0000-4000-8000-000000000001"}""", "'flagKey' is not an identifier." },
+        { """{"v":1,"flagKey":"c0000000-0000-4000-8000-000000000001 "}""", "'flagKey' is not an identifier." },
+        { """{"v":1,"credential":"SYSTEM","recordedUser":" b0000000-0000-4000-8000-000000000001 "}""", "'recordedUser' is not an identifier." },
+        { """{"v":1,"recordedProvider":"\td0000000-0000-4000-8000-000000000001"}""", "'recordedProvider' is not an identifier." },
+        { """{"v":1,"organizations":["a0000000-0000-4000-8000-000000000001\n"]}""", "'organizations' holds something that is not an identifier." },
+        // An identifier with a '+' or '0x' before a group, which Guid.TryParseExact would take.
+        { """{"v":1,"flagKey":"+0000001-0000-4000-8000-000000000001"}""", "'flagKey' is not an identifier." },
+        { """{"v":1,"organizations":["0x000001-0000-4000-8000-000000000001"]}""", "'organizations' holds something that is not an identifier." },
+        // A leading zero in the IPv4 tail of an IPv6 address, which another reader could take as octal.
+        { """{"v":1,"clientIp":"::ffff:203.0.113.010"}""", "'clientIp' is not an address." },
+        { """{"v":1,"clientVersion":"2026"}""", "'clientVersion' is not a version." },
+        { """{"v":1,"clientVersion":"2026.10.0-beta"}""", "'clientVersion' is not a version." },
+        { """{"v":1,"clientVersion":2026.1}""", "'clientVersion' is not a string." },
+        { """{"v":1,"clientVersionIsPrerelease":true}""", "'clientVersionIsPrerelease' is carried only alongside 'clientVersion'." },
+        { """{"v":1,"clientVersion":"2026.10.0","clientVersionIsPrerelease":false}""", "'clientVersionIsPrerelease' is not true." },
+        { """{"v":1,"clientVersion":"2026.10.0","clientVersionIsPrerelease":"true"}""", "'clientVersionIsPrerelease' is not true." },
+        { """{"v":1,"organizations":[""", "It is not well-formed JSON." },
+        { "{\"v\":1,\"clientIp\"", "It is not well-formed JSON." },
+        { "{\"v\":1,\"organizations\":[\"a0000000-0000-4000-8000-000000000001\"", "It is not well-formed JSON." },
+        // A lone surrogate in any string.
+        { """{"v":1,"\uD800":1}""", "It is not well-formed JSON." },
+        { """{"v":1,"deviceType":"\uD800"}""", "It is not well-formed JSON." },
+        { """{"v":1,"organizations":["\uD800"]}""", "It is not well-formed JSON." },
+    };
+
     [Theory]
-    // Not an object, or not one.
-    [InlineData("")]
-    [InlineData("1")]
-    [InlineData("[]")]
-    [InlineData("\"v\"")]
-    [InlineData("""{"v":1}{"v":1}""")]
-    [InlineData("""{"v":1""")]
-    // The version: required, a number, and 1.
-    [InlineData("""{}""")]
-    [InlineData("""{"v":"1"}""")]
-    [InlineData("""{"v":2}""")]
-    [InlineData("""{"v":1.5}""")]
-    // A closed object: nothing unknown, nothing twice.
-    [InlineData("""{"v":1,"organization":"a0000000-0000-4000-8000-000000000001"}""")]
-    [InlineData("""{"v":1,"clientIp":"203.0.113.9","clientIp":"198.51.100.1"}""")]
-    [InlineData("""{"v":1,"v":1}""")]
-    [InlineData("""{"v":1,"clientip":"203.0.113.9"}""")]
-    // Each member's kind and shape.
-    [InlineData("""{"v":1,"clientIp":null}""")]
-    [InlineData("""{"v":1,"clientIp":12}""")]
-    [InlineData("""{"v":1,"clientIp":"not an address"}""")]
-    [InlineData("""{"v":1,"clientIp":"fe80::1%2"}""")]
-    [InlineData("""{"v":1,"clientIp":"fe80::1%eth0"}""")]
-    [InlineData("""{"v":1,"clientIp":"[2001:db8::1]"}""")]
-    [InlineData("""{"v":1,"clientIp":"1"}""")]
-    [InlineData("""{"v":1,"clientIp":"4294967295"}""")]
-    [InlineData("""{"v":1,"clientIp":"127.1"}""")]
-    [InlineData("""{"v":1,"clientIp":"017.0.0.1"}""")]
-    [InlineData("""{"v":1,"clientIp":"0x7f.0.0.1"}""")]
-    [InlineData("""{"v":1,"clientIp":"::203.0.113.9"}""")]
-    [InlineData("""{"v":1,"clientIp":"::cb00:7109"}""")]
-    // The unspecified address names no client.
-    [InlineData("""{"v":1,"clientIp":"0.0.0.0"}""")]
-    [InlineData("""{"v":1,"clientIp":"::"}""")]
-    [InlineData("""{"v":1,"clientIp":"0:0:0:0:0:0:0:0"}""")]
-    [InlineData("""{"v":1,"clientIp":"::ffff:0.0.0.0"}""")]
-    [InlineData("""{"v":1,"deviceType":"a device; with prose"}""")]
-    [InlineData("""{"v":1,"deviceType":"10\n"}""")]
-    [InlineData("""{"v":1,"deviceIdentifier":"device-1\n"}""")]
-    [InlineData("""{"v":1,"deviceIdentifier":"has spaces in it"}""")]
-    [InlineData("""{"v":1,"deviceIdentifier":{"nested":1}}""")]
-    [InlineData("""{"v":1,"credential":"user"}""")]
-    [InlineData("""{"v":1,"credential":"ADMIN"}""")]
-    // recordedUser: an identifier, on a SYSTEM call alone.
-    [InlineData("""{"v":1,"recordedUser":"b0000000-0000-4000-8000-000000000001"}""")]
-    [InlineData("""{"v":1,"credential":"USER","recordedUser":"b0000000-0000-4000-8000-000000000001"}""")]
-    [InlineData("""{"v":1,"credential":"SYSTEM","recordedUser":"not-an-identifier"}""")]
-    [InlineData("""{"v":1,"credential":"SYSTEM","recordedUser":"00000000-0000-0000-0000-000000000000"}""")]
-    // recordedProvider: an identifier.
-    [InlineData("""{"v":1,"recordedProvider":"not-an-identifier"}""")]
-    [InlineData("""{"v":1,"recordedProvider":"00000000-0000-0000-0000-000000000000"}""")]
-    // organizations: an array of distinct identifiers.
-    [InlineData("""{"v":1,"organizations":"a0000000-0000-4000-8000-000000000001"}""")]
-    [InlineData("""{"v":1,"organizations":["not-an-identifier"]}""")]
-    [InlineData("""{"v":1,"organizations":[1]}""")]
-    [InlineData("""{"v":1,"organizations":[null]}""")]
-    [InlineData("""{"v":1,"organizations":[["a0000000-0000-4000-8000-000000000001"]]}""")]
-    [InlineData("""{"v":1,"organizations":[{"id":"a0000000-0000-4000-8000-000000000001"}]}""")]
-    [InlineData("""{"v":1,"organizations":["00000000-0000-0000-0000-000000000000"]}""")]
-    [InlineData("""{"v":1,"organizations":["a0000000-0000-4000-8000-000000000001","a0000000-0000-4000-8000-000000000001"]}""")]
-    [InlineData("""{"v":1,"flagKind":"PERSON"}""")]
-    [InlineData("""{"v":1,"flagKind":"user"}""")]
-    [InlineData("""{"v":1,"flagKind":1}""")]
-    [InlineData("""{"v":1,"flagKey":"not-an-identifier"}""")]
-    [InlineData("""{"v":1,"flagKey":"00000000-0000-0000-0000-000000000000"}""")]
-    [InlineData("""{"v":1,"flagKey":"{c0000000-0000-4000-8000-000000000001}"}""")]
-    // An identifier padded with whitespace, which Guid.TryParseExact would take.
-    [InlineData("""{"v":1,"flagKey":" c0000000-0000-4000-8000-000000000001"}""")]
-    [InlineData("""{"v":1,"flagKey":"c0000000-0000-4000-8000-000000000001 "}""")]
-    [InlineData("""{"v":1,"credential":"SYSTEM","recordedUser":" b0000000-0000-4000-8000-000000000001 "}""")]
-    [InlineData("""{"v":1,"recordedProvider":"\td0000000-0000-4000-8000-000000000001"}""")]
-    [InlineData("""{"v":1,"organizations":["a0000000-0000-4000-8000-000000000001\n"]}""")]
-    // An identifier with a '+' or '0x' before a group, which Guid.TryParseExact would take.
-    [InlineData("""{"v":1,"flagKey":"+0000001-0000-4000-8000-000000000001"}""")]
-    [InlineData("""{"v":1,"organizations":["0x000001-0000-4000-8000-000000000001"]}""")]
-    // A leading zero in the IPv4 tail of an IPv6 address, which another reader could take as octal.
-    [InlineData("""{"v":1,"clientIp":"::ffff:203.0.113.010"}""")]
-    [InlineData("""{"v":1,"clientVersion":"2026"}""")]
-    [InlineData("""{"v":1,"clientVersion":"2026.10.0-beta"}""")]
-    [InlineData("""{"v":1,"clientVersion":2026.1}""")]
-    [InlineData("""{"v":1,"clientVersionIsPrerelease":true}""")]
-    [InlineData("""{"v":1,"clientVersion":"2026.10.0","clientVersionIsPrerelease":false}""")]
-    [InlineData("""{"v":1,"clientVersion":"2026.10.0","clientVersionIsPrerelease":"true"}""")]
-    [InlineData("""{"v":1,"organizations":[""")]
-    [InlineData("{\"v\":1,\"clientIp\"")]
-    [InlineData("{\"v\":1,\"organizations\":[\"a0000000-0000-4000-8000-000000000001\"")]
-    // A lone surrogate in any string.
-    [InlineData("""{"v":1,"\uD800":1}""")]
-    [InlineData("""{"v":1,"deviceType":"\uD800"}""")]
-    [InlineData("""{"v":1,"organizations":["\uD800"]}""")]
-    public void TryParse_Malformed_IsRefused(string header)
+    [MemberData(nameof(Malformed))]
+    public void TryParse_Malformed_IsRefused(string header, string expected)
     {
         Assert.False(ContextHeader.TryParse(header, out _, out var problem));
-        Assert.False(string.IsNullOrWhiteSpace(problem));
+        Assert.Equal(expected, problem);
     }
 
     public static TheoryData<ContextValue> Unsendable =>
