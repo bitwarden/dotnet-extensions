@@ -314,6 +314,24 @@ public sealed class RequestMemoTests
         Assert.Equal((3, RequestMemoOutcome.Hit), kept);
     }
 
+    // The bound on bytes is on the answers kept together: once they fill it, a further answer that would fit alone is
+    // answered but not kept, and the ones kept stay.
+    [Fact]
+    public async Task RememberAsync_KeptAnswersFillMaxBytes_AFurtherAnswerNotKept()
+    {
+        using var memo = RequestMemo.Begin(maxEntries: 10, maxBytes: 4);
+        var reads = 0;
+
+        await memo.RememberAsync("a", false, Counting(() => ++reads), Token);
+        var further = await memo.RememberAsync("b", false, Counting(() => ++reads), Token);
+        var again = await memo.RememberAsync("b", false, Counting(() => ++reads), Token);
+        var kept = await memo.RememberAsync("a", false, Counting(() => ++reads), Token);
+
+        Assert.Equal((2, RequestMemoOutcome.Miss), further);
+        Assert.Equal((3, RequestMemoOutcome.Miss), again);
+        Assert.Equal((1, RequestMemoOutcome.Hit), kept);
+    }
+
     // A fresh read that replaces a kept answer gives that answer's bytes back, so the memo can keep as much again.
     [Fact]
     public async Task RememberAsync_FreshReplacesAKeptAnswer_ItsBytesAreGivenBack()
