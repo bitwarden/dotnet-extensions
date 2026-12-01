@@ -119,13 +119,14 @@ Reviewers raised each of these on a pull request. Check every change against the
 -   Don't add a parameter that every caller sets to the same value as another parameter. Use the existing one, and add a new one only when a caller passes something different.
 -   Put each top-level type in its own file, named for it. Nested private types can stay.
 -   Don't give a base type the same name as the type that implements it. If every member of an abstract class is abstract, make it an interface.
--   Leave out comments that only restate the name of the thing they describe.
+-   Write a code comment only to say why the code does what it does, or what the code can't show: a constraint, a threat, a runtime behaviour it relies on. Leave a code comment out when it only restates the next line or the name of the thing it describes. An XML doc says what a member does for its caller, and every public API needs one, even when the name already says it.
+-   When a change alters what code does, correct or delete every comment and XML doc that described the old behaviour, in src and tests, in the same commit. Search for the types, members and terms the change renamed or removed to find them, and read each comment in the files you touched before committing.
 -   A parser that claims to be strict refuses everything the underlying BCL parser also accepts: whitespace, sign and hex prefixes, braces, leading zeros, legacy forms.
 -   After moving or deleting code, remove any `PackageReference` that is no longer used, in src and tests, and commit the updated lock files.
 
 ### Tests
 
--   For theory cases holding code, SQL or other long strings, use a `TheoryData` class with `[ClassData]`, not `[InlineData]`. Name each case with a `TheoryDataRow` whose `TestDisplayName` says what it is, and lay out long code in a raw string literal. A description passed as a value becomes an unused parameter (xUnit1026), which this repo builds as an error. Keep `[InlineData]` for short values such as numbers, names or one-word strings.
+-   For theory cases holding code, SQL or other long strings, use a `TheoryData` class with `[ClassData]`, not `[InlineData]`. Name each case with a `TheoryDataRow` whose `TestDisplayName` says what it is, and lay out long code in a raw string literal. Prefer `TestDisplayName` over a description passed as a value: a value the test never uses is xUnit1026, which this repo builds as an error. Keep `[InlineData]` for short values such as numbers, names or one-word strings.
 
     ```csharp
     public sealed class DroppedColumns : TheoryData<string, int>
