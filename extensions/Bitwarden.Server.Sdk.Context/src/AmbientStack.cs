@@ -1,3 +1,5 @@
+using System.Collections.Immutable;
+
 namespace Bitwarden.Server.Sdk.Context;
 
 /// <summary>
@@ -12,8 +14,8 @@ namespace Bitwarden.Server.Sdk.Context;
 /// </para>
 /// <para>
 /// Disposing entries out of order never brings back one already disposed. An entry disposed while an entry pushed
-/// inside it is still current is passed over when that inner entry restores, so disposing an outer entry and then the
-/// inner one leaves none of them current. An entry disposed while it was current is not passed over: a forked flow
+/// inside it is still current is passed over when that inner entry restores, on the flow that disposed it, so disposing
+/// an outer entry and then the inner one leaves none of them current. Another flow holding the same entry is not moved. An entry disposed while it was current is not passed over: a forked flow
 /// that pushes and disposes an entry of its own returns to the value it started with.
 /// </para>
 /// </remarks>
@@ -21,6 +23,10 @@ namespace Bitwarden.Server.Sdk.Context;
 internal sealed class AmbientStack<T>
 {
     private readonly AsyncLocal<Entry?> _ambient = new();
+
+    // The entries this flow disposed while an entry pushed inside them was current. Kept per flow, not on the entry:
+    // forked flows share the entry, and one flow disposing it must not move another.
+    private readonly AsyncLocal<ImmutableHashSet<Entry>?> _disposedOutOfOrder = new();
 
     /// <summary>
     /// The innermost entry's value on this flow, or the default when there is none.
@@ -42,40 +48,53 @@ internal sealed class AmbientStack<T>
 
     private sealed class Entry(AmbientStack<T> stack, T value, Entry? outer) : IDisposable
     {
-        private bool _ended;
-
-        // Disposed while an entry pushed inside it was current, on the flow disposing it.
-        private bool _disposedOutOfOrder;
-
         public T Value { get; } = value;
 
         public Entry? Outer { get; } = outer;
 
         public void Dispose()
         {
-            if (_ended)
+            // Only the flow disposing it moves, so whichever flow disposes it first, every other flow holding it still
+            // restores on its own dispose. An inner entry still current here stays current until it is disposed itself.
+            var current = stack._ambient.Value;
+            if (!ReferenceEquals(current, this))
             {
-                return;
-            }
+                if (Encloses(current))
+                {
+                    stack._disposedOutOfOrder.Value = (stack._disposedOutOfOrder.Value ?? []).Add(this);
+                }
 
-            _ended = true;
-
-            // Only the flow this entry is current on moves. Another flow holding it, forked inside it, keeps it, and an
-            // inner entry still current here stays current until it is disposed itself.
-            if (!ReferenceEquals(stack._ambient.Value, this))
-            {
-                _disposedOutOfOrder = true;
+                // Otherwise this flow has disposed it already.
                 return;
             }
 
             var restored = Outer;
 
-            while (restored is { _disposedOutOfOrder: true })
+            if (stack._disposedOutOfOrder.Value is { } passedOver)
             {
-                restored = restored.Outer;
+                while (restored is not null && passedOver.Contains(restored))
+                {
+                    passedOver = passedOver.Remove(restored);
+                    restored = restored.Outer;
+                }
+
+                stack._disposedOutOfOrder.Value = passedOver.IsEmpty ? null : passedOver;
             }
 
             stack._ambient.Value = restored;
+        }
+
+        private bool Encloses(Entry? entry)
+        {
+            for (var outer = entry?.Outer; outer is not null; outer = outer.Outer)
+            {
+                if (ReferenceEquals(outer, this))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
     }
 }
