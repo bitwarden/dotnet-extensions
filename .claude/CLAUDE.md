@@ -123,7 +123,7 @@ Reviewers raised each of these on a pull request. Check every change against the
 -   When a change alters what code does, correct or delete every comment and XML doc that described the old behaviour, in src and tests, in the same commit. Search for the types, members and terms the change renamed or removed to find them, and read each comment in the files you touched before committing. (#388)
 -   A parser that claims to be strict refuses everything the underlying BCL parser also accepts: whitespace, sign and hex prefixes, braces, leading zeros, legacy forms. When a reviewer finds one parser too loose, check every parser in the change for the same thing, not only the one named. (#380)
 -   After moving or deleting code, remove any `PackageReference` that is no longer used, in src and tests, and commit the updated lock files. (#380)
--   Keep state that belongs to one async flow in an `AsyncLocal`, never in a field of an object that flows share. A task started inside a scope holds the same object as its parent, so a write on one flow moves them all. (#380)
+-   Keep state that belongs to one async flow in an `AsyncLocal`, never in a field of an object that flows share. A task started inside a scope holds the same object as its parent, so a write on one flow moves them all. Hold an immutable value and replace `.Value`: mutating an object the `AsyncLocal` points at shares it just as widely. (#380)
 
 ### Tests
 
