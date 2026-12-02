@@ -43,7 +43,7 @@ public class AzureServiceBusConfigurationTests
         await using var provider = BuildProvider(new() { ["AzureServiceBusFullyQualifiedNamespace"] = Namespace });
 
         var refused = Assert.Throws<OptionsValidationException>(() => provider.GetRequiredService<IOptions<MessagingOptions>>().Value);
-        Assert.Contains(nameof(MessageBrokerKeys.Credential), refused.Message);
+        Assert.Equal([MessagingCredentialValidator.Missing], refused.Failures);
     }
 
     [Fact]
@@ -54,7 +54,8 @@ public class AzureServiceBusConfigurationTests
             new() { ["AzureServiceBusFullyQualifiedNamespace"] = Namespace },
             services => services.AddSingleton<TokenCredential>(credential));
 
-        Assert.Throws<OptionsValidationException>(() => provider.GetRequiredService<IOptions<MessagingOptions>>().Value);
+        var refused = Assert.Throws<OptionsValidationException>(() => provider.GetRequiredService<IOptions<MessagingOptions>>().Value);
+        Assert.Equal([MessagingCredentialValidator.Missing], refused.Failures);
     }
 
     [Fact]
@@ -80,7 +81,9 @@ public class AzureServiceBusConfigurationTests
             AzureServiceBusFullyQualifiedNamespace = Namespace,
         });
 
-        Assert.True(result.Failed);
+        Assert.Equal(
+            ["Both AzureServiceBusConnectionString and AzureServiceBusFullyQualifiedNamespace are configured; set the connection string for a shared access key or the namespace for a token credential, not both."],
+            result.Failures);
     }
 
     [Fact]
@@ -92,7 +95,9 @@ public class AzureServiceBusConfigurationTests
             RabbitUri = "amqp://localhost/",
         });
 
-        Assert.True(result.Failed);
+        Assert.Equal(
+            ["Both Azure Service Bus and RabbitUri are configured; only one messaging backend can be active at a time."],
+            result.Failures);
     }
 
     private sealed class RecordingCredential : TokenCredential
