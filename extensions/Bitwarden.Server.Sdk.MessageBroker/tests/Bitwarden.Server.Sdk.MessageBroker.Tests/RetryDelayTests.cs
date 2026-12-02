@@ -33,10 +33,8 @@ public class RetryDelayTests
     }
 
     [Theory]
-    [InlineData(0, 0, 30)]
-    [InlineData(2, -1, 30)]
-    [InlineData(2, 10, 5)]
-    public void InvalidRetrySettingsAreRefused(int maxDeliveries, int retryDelaySeconds, int maxRetryDelaySeconds)
+    [ClassData(typeof(InvalidRetrySettings))]
+    public void InvalidRetrySettingsAreRefused(int maxDeliveries, int retryDelaySeconds, int maxRetryDelaySeconds, string expectedFailure)
     {
         var result = new ConsumerRetryOptionsValidator().Validate("retry/retry", new ConsumerRetryOptions
         {
@@ -45,7 +43,33 @@ public class RetryDelayTests
             MaxRetryDelay = TimeSpan.FromSeconds(maxRetryDelaySeconds),
         });
 
-        Assert.True(result.Failed);
+        Assert.Equal([expectedFailure], result.Failures);
+    }
+
+    /// <summary>
+    /// One case for each way <see cref="ConsumerRetryOptionsValidator"/> refuses settings, with the message it gives.
+    /// </summary>
+    public sealed class InvalidRetrySettings : TheoryData<int, int, int, string>
+    {
+        public InvalidRetrySettings()
+        {
+            Add(new TheoryDataRow<int, int, int, string>(
+                0, 0, 30,
+                "MaxDeliveries for 'retry/retry' must be at least one.")
+            { TestDisplayName = "No deliveries" });
+            Add(new TheoryDataRow<int, int, int, string>(
+                2, -1, 30,
+                "RetryDelay and MaxRetryDelay for 'retry/retry' cannot be negative.")
+            { TestDisplayName = "A negative retry delay" });
+            Add(new TheoryDataRow<int, int, int, string>(
+                2, 0, -1,
+                "RetryDelay and MaxRetryDelay for 'retry/retry' cannot be negative.")
+            { TestDisplayName = "A negative maximum retry delay" });
+            Add(new TheoryDataRow<int, int, int, string>(
+                2, 10, 5,
+                "MaxRetryDelay for 'retry/retry' cannot be shorter than RetryDelay.")
+            { TestDisplayName = "A maximum shorter than the first delay" });
+        }
     }
 
     [Fact(Timeout = 60 * 1000)]
