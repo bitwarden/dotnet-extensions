@@ -182,20 +182,20 @@ jobs:
             --jq '"base=\(.baseRefOid)\nhead=\(.headRefOid)"' >> "$GITHUB_OUTPUT"
 
       - name: Check out base
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ steps.pr.outputs.base }}
           path: base
           persist-credentials: false
 
       - name: Check out head
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ steps.pr.outputs.head }}
           path: head
           persist-credentials: false
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
         with:
           dotnet-version: 10.0.x
 
@@ -218,7 +218,7 @@ jobs:
           done
           exit $status
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         if: always()
         with:
           name: migration-test-comment
@@ -232,7 +232,7 @@ jobs:
     permissions:
       pull-requests: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: migration-test-comment
 
@@ -261,6 +261,9 @@ both:
   write access, so a separate job does it, and that job runs none of the pull request's code.
 - **Where the comment goes.** The comment body reaches `parse` through an environment variable, never
   pasted into the script, so it can't inject shell commands.
+
+Actions are pinned by commit SHA, with the version in a comment, so a moved tag can't change what runs
+in a job that holds a write token.
 
 `issue_comment` workflows always run the version in the default branch, so a pull request can't change
 these guards for its own run.

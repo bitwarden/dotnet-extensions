@@ -199,9 +199,16 @@ public sealed class TestDatabaseTarget
     {
         foreach (var key in keys)
         {
-            await (cacheKey is null
-                ? SchemaMigrations.MigrateAsync(serviceProvider, key)
-                : s_migrations.GetOrAdd((cacheKey, key), _ => new Lazy<Task>(() => SchemaMigrations.MigrateAsync(serviceProvider, key))).Value);
+            if (cacheKey is null)
+            {
+                await SchemaMigrations.MigrateAsync(serviceProvider, key);
+                continue;
+            }
+
+            var migration = s_migrations.GetOrAdd(
+                (cacheKey, key),
+                _ => new Lazy<Task>(() => SchemaMigrations.MigrateAsync(serviceProvider, key)));
+            await migration.Value;
         }
     }
 }
