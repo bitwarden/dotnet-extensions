@@ -207,7 +207,7 @@ public sealed class TestDatabaseTarget
 
             var migration = s_migrations.GetOrAdd(
                 (cacheKey, key),
-                _ => new Lazy<Task>(() => SchemaMigrations.MigrateAsync(serviceProvider, key)));
+                new Lazy<Task>(() => SchemaMigrations.MigrateAsync(serviceProvider, key)));
             await migration.Value;
         }
     }
