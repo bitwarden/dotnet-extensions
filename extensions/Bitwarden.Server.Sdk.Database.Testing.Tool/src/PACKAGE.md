@@ -7,8 +7,11 @@ snippet built from the code after it. See that package for how to write the snip
 ## Installation
 
 ```bash
-dotnet tool install -g Bitwarden.Server.Sdk.Database.Testing.Tool
+dotnet tool install -g Bitwarden.Server.Sdk.Database.Testing.Tool --prerelease
 ```
+
+Only prereleases are published so far, so `--prerelease` (or a `--version`) is needed until the first
+release.
 
 ## Commands
 
@@ -18,21 +21,24 @@ Creates a temp working directory and checks out the repository twice in it, as `
 a detached git worktree. Writes a stub snippet into each, then prints the working directory.
 
 ```bash
-# Your branch as head, against main as base
+# From your branch: your current commit as head, against the default branch as base
+migration-tester setup
+
+# Name either side explicitly, from any checkout
 migration-tester setup origin/feature/my-migration --base origin/main
 
-# Head against the repository's current commit as base
-migration-tester setup origin/feature/my-migration
-
 # Point at a repository in another directory
-migration-tester setup --repo ../server origin/feature/my-migration --base origin/main
+migration-tester setup --repo ../server origin/feature/my-migration
 ```
 
 | Argument/Option | Default | Description |
 |-----------------|---------|-------------|
-| `ref` | `main` | Git ref to check out as head |
-| `--base` | `HEAD` | Git ref to check out as base |
+| `ref` | `HEAD` | Git ref to check out as head, the code after the change |
+| `--base` | `origin/HEAD` | Git ref to check out as base, the code before the change |
 | `--repo` | current directory | Path to the repository |
+
+`origin/HEAD` is the remote's default branch, which `git clone` records. If a repository doesn't have it,
+set it with `git remote set-head origin --auto`, or pass `--base`.
 
 Both sides are checked out from commits, so uncommitted changes aren't included: commit them first, or
 check out a ref that has them. Nothing is written into the repository's own working tree; git records the
@@ -132,7 +138,7 @@ names a database, `bwtest` for SQL Server, so both snippets use the same one.
 
 ```bash
 # Set up head and base checkouts; capture the working directory
-WORKDIR=$(migration-tester setup --repo path/to/server origin/feature/my-migration --base origin/main)
+WORKDIR=$(migration-tester setup --repo path/to/server origin/feature/my-migration)
 
 # Write your test snippets in $WORKDIR, and the databases in $WORKDIR/config.json, then run.
 # run builds the snippets first, so edits since the last build are picked up.
@@ -200,7 +206,8 @@ jobs:
           dotnet-version: 10.0.x
 
       - name: Install migration-tester
-        run: dotnet tool install -g Bitwarden.Server.Sdk.Database.Testing.Tool
+        # Pinned, like the actions, so a new release can't change what this job runs.
+        run: dotnet tool install -g Bitwarden.Server.Sdk.Database.Testing.Tool --version 0.1.0-alpha.1
 
       - name: Parse snippets
         env:
@@ -253,6 +260,10 @@ both:
 
 - **Who can trigger it.** Only comments from owners, members and collaborators run anything. Anyone else
   could otherwise run code in your CI by commenting.
+- **What the comment shows.** `run` replaces the database's connection string, and its password on its
+  own, with `***` in everything it puts in the comment, so an exception that echoes them can't publish
+  credentials. Each code block's fence is longer than any run of backticks in its content, so output
+  can't close it early and inject Markdown into the comment.
 - **Which code runs.** The head checkout is the pull request's head when the job starts. For a pull
   request from a fork, whoever comments is vouching for that code, so read it first. A push between the
   comment and the job starting is tested too.

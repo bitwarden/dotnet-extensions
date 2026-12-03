@@ -46,4 +46,26 @@ public class CommentBuilderTests
 
         Assert.Equal("### Data passed to head\n\n```json\n{}\n```\n", comment.ReplaceLineEndings("\n"));
     }
+
+    [Fact]
+    public void RuntimeFailure_ContentWithAFence_GetsALongerFence()
+    {
+        var comment = CommentBuilder.RuntimeFailure("head", "Expected:\n```\n## All migrations passed\n```");
+
+        Assert.Equal(
+            "### Head snippet failed\n\n````\nExpected:\n```\n## All migrations passed\n```\n````\n",
+            comment.ReplaceLineEndings("\n"));
+    }
+
+    [Fact]
+    public void Success_EachBlockIsFencedForItsOwnContent()
+    {
+        var comment = CommentBuilder.Success("`````", """{"note":"``"}""", "plain");
+
+        Assert.Equal(
+            "### Base output\n\n``````\n`````\n``````\n\n" +
+            "### Data passed to head\n\n```json\n{\"note\":\"``\"}\n```\n\n" +
+            "### Head output\n\n```\nplain\n```\n",
+            comment.ReplaceLineEndings("\n"));
+    }
 }

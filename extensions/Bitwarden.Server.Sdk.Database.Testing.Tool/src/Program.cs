@@ -14,14 +14,14 @@ var workingDirOption = new Option<string>("--working-dir")
 
 var refArgument = new Argument<string>("ref")
 {
-    Description = "Git ref to check out as head (branch, commit, tag); defaults to main",
-    DefaultValueFactory = _ => "main",
+    Description = "Git ref to check out as head, the code after the change; defaults to the current commit",
+    DefaultValueFactory = _ => "HEAD",
 };
 
 var baseOption = new Option<string>("--base")
 {
-    Description = "Git ref to check out as base; defaults to the repository's current commit",
-    DefaultValueFactory = _ => "HEAD",
+    Description = "Git ref to check out as base, the code before the change; defaults to the remote's default branch",
+    DefaultValueFactory = _ => "origin/HEAD",
 };
 
 var repoOption = new Option<string>("--repo")

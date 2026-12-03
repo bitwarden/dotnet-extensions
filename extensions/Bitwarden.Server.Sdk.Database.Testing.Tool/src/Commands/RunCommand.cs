@@ -33,6 +33,9 @@ internal static class RunCommand
         Console.Error.WriteLine($"Using {target.Provider}...");
         var database = await target.GetDatabaseAsync();
 
+        // Everything published in the comment, so no output can carry the database's credentials.
+        string Redact(string text) => ConnectionStringRedactor.Redact(text, database.ConnectionString);
+
         // A fresh file each run, so head can't read what an earlier run's base wrote.
         var dataFile = Path.Combine(tempDir, "migration-test-data.json");
         File.Delete(dataFile);
@@ -41,7 +44,7 @@ internal static class RunCommand
         var baseRun = await SnippetRunner.RunAsync(baseFile, database, dataFile, tempDir);
         if (baseRun.ExitCode != 0)
         {
-            Console.Write(CommentBuilder.RuntimeFailure("base", baseRun.Stderr));
+            Console.Write(CommentBuilder.RuntimeFailure("base", Redact(baseRun.Stderr)));
             return 1;
         }
 
@@ -57,11 +60,14 @@ internal static class RunCommand
         var headRun = await SnippetRunner.RunAsync(headFile, database, dataFile, tempDir);
         if (headRun.ExitCode != 0)
         {
-            Console.Write(CommentBuilder.RuntimeFailure("head", headRun.Stderr));
+            Console.Write(CommentBuilder.RuntimeFailure("head", Redact(headRun.Stderr)));
             return 1;
         }
 
-        Console.Write(CommentBuilder.Success(baseRun.Stdout, File.ReadAllText(dataFile), headRun.Stdout));
+        Console.Write(CommentBuilder.Success(
+            Redact(baseRun.Stdout),
+            Redact(File.ReadAllText(dataFile)),
+            Redact(headRun.Stdout)));
         return 0;
     }
 }

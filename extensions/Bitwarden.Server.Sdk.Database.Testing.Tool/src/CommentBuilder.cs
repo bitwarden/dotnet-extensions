@@ -13,9 +13,7 @@ internal static class CommentBuilder
         var sb = new StringBuilder();
         sb.AppendLine($"### {Capitalise(side)} snippet failed to compile");
         sb.AppendLine();
-        sb.AppendLine("```");
-        sb.AppendLine(buildOutput.Trim());
-        sb.AppendLine("```");
+        AppendBlock(sb, buildOutput);
         return sb.ToString();
     }
 
@@ -24,9 +22,7 @@ internal static class CommentBuilder
         var sb = new StringBuilder();
         sb.AppendLine($"### {Capitalise(side)} snippet failed");
         sb.AppendLine();
-        sb.AppendLine("```");
-        sb.AppendLine(stderr.Trim());
-        sb.AppendLine("```");
+        AppendBlock(sb, stderr);
         return sb.ToString();
     }
 
@@ -38,9 +34,7 @@ internal static class CommentBuilder
 
         sb.AppendLine("### Data passed to head");
         sb.AppendLine();
-        sb.AppendLine("```json");
-        sb.AppendLine(data.Trim());
-        sb.AppendLine("```");
+        AppendBlock(sb, data, "json");
         sb.AppendLine();
 
         AppendOutput(sb, "Head output", headOutput);
@@ -57,10 +51,34 @@ internal static class CommentBuilder
 
         sb.AppendLine($"### {title}");
         sb.AppendLine();
-        sb.AppendLine("```");
-        sb.AppendLine(output.Trim());
-        sb.AppendLine("```");
+        AppendBlock(sb, output);
         sb.AppendLine();
+    }
+
+    /// <summary>
+    /// Fences <paramref name="content"/> with one backtick more than its longest run of backticks, so
+    /// nothing in it can close the block early and render the rest of the comment as Markdown.
+    /// </summary>
+    private static void AppendBlock(StringBuilder sb, string content, string language = "")
+    {
+        content = content.Trim();
+        var fence = new string('`', Math.Max(3, LongestBacktickRun(content) + 1));
+
+        sb.AppendLine(fence + language);
+        sb.AppendLine(content);
+        sb.AppendLine(fence);
+    }
+
+    private static int LongestBacktickRun(string content)
+    {
+        int longest = 0, current = 0;
+        foreach (var c in content)
+        {
+            current = c == '`' ? current + 1 : 0;
+            longest = Math.Max(longest, current);
+        }
+
+        return longest;
     }
 
     private static string Capitalise(string s) =>

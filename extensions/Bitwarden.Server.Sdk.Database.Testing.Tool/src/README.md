@@ -28,6 +28,9 @@ environment variable names and the `BW_TEST_` prefix are shared through `Interna
    - Snippets get `BW_MIGRATION_TEST_WORKING_DIR`, so both read the working directory's `config.json`,
      wherever their checkouts really live. In CI the checkouts are plain directories, and could be links.
    - Snippets get an empty stdin. The tool's stdout carries only the comment.
+   - Everything put in the comment goes through `ConnectionStringRedactor`, which replaces the database's
+     connection string, and its password on its own, with `***`. Each block is fenced one backtick longer
+     than the longest run in its content.
 5. `cleanup` removes both worktrees through git, then the working directory.
 
 ```mermaid
@@ -38,7 +41,7 @@ sequenceDiagram
     participant Base as Base snippet process
     participant Head as Head snippet process
 
-    Dev->>Tester: setup <head> --base <base>
+    Dev->>Tester: setup [head, default HEAD] [--base, default origin/HEAD]
     Tester->>Repo: Add base/ and head/ worktrees
     Dev->>Tester: run --provider <provider>
     Tester->>Tester: Build both snippets, pick or create the database

@@ -67,6 +67,36 @@ public class SetupCommandTests
     }
 
     [Fact]
+    public async Task RunAsync_DefaultRefs_TestTheCurrentCommitAgainstTheDefaultBranch()
+    {
+        // A clone has origin/HEAD, as a developer's checkout does.
+        var upstream = Repository(commits: 1);
+        var clone = Directory.CreateTempSubdirectory("migration-tester-tests-repo-").FullName;
+        string? tempDir = null;
+        try
+        {
+            Git(clone, "clone", "-q", upstream, ".");
+            Git(clone, "checkout", "-q", "-b", "feature");
+            Git(clone, "-c", "user.email=test@example.com", "-c", "user.name=test", "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "feature");
+
+            tempDir = await SetupCommand.RunAsync("HEAD", "origin/HEAD", clone);
+
+            Assert.Equal(Git(clone, "rev-parse", "origin/HEAD"), Git(Path.Combine(tempDir, "base"), "rev-parse", "HEAD"));
+            Assert.Equal(Git(clone, "rev-parse", "feature"), Git(Path.Combine(tempDir, "head"), "rev-parse", "HEAD"));
+        }
+        finally
+        {
+            if (tempDir is not null)
+            {
+                await CleanupCommand.ExecuteAsync(tempDir);
+            }
+
+            Directory.Delete(clone, recursive: true);
+            Directory.Delete(upstream, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task Cleanup_RemovesTheWorkingDirectoryAndItsWorktrees()
     {
         var repo = Repository(commits: 1);

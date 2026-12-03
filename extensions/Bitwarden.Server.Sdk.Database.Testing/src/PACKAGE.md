@@ -254,7 +254,7 @@ sequenceDiagram
 ```
 
 ```csharp
-#:package Bitwarden.Server.Sdk.Database.Testing@0.1.0
+#:package Bitwarden.Server.Sdk.Database.Testing@0.1.0-alpha.1
 #:project src/OrderDatabase/OrderDatabase.csproj
 
 var context = Create(services => services.AddOrderDatabase());
@@ -269,7 +269,7 @@ context.Output["orderId"] = order.Id;
 ```
 
 ```csharp
-#:package Bitwarden.Server.Sdk.Database.Testing@0.1.0
+#:package Bitwarden.Server.Sdk.Database.Testing@0.1.0-alpha.1
 #:project src/OrderDatabase/OrderDatabase.csproj
 
 var context = Create(services => services.AddOrderDatabase());
@@ -282,7 +282,8 @@ var order = await db.Orders.FindAsync(orderId);
 Console.WriteLine($"Total: {order?.Total}");
 ```
 
-`#:project` paths are relative to the snippet, which the tool places at the root of each side's checkout.
+`#:project` paths are relative to the snippet, which the tool places at the root of each side's checkout. Use the
+same version of this package as the tool, which `setup`'s stubs already do.
 
 In a repository using central package management, a `#:package` directive can't carry a version. Leave it
 off, as `#:package Bitwarden.Server.Sdk.Database.Testing`, and pin the version with a `PackageVersion`
