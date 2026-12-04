@@ -103,7 +103,6 @@ public sealed class CallerDelegationTests
         Assert.Equal(ContextToken.Asserted, Assert.IsType<VerifiedContext>(verified.Context).Mode);
     }
 
-    // Owners a token doesn't name are absent, not empty identifiers.
     [Fact]
     public async Task Verify_ATokenNamingNoOwner_HasNone()
     {
@@ -126,7 +125,6 @@ public sealed class CallerDelegationTests
         Assert.Equal(hops, context.Hops);
     }
 
-    // No act chain, or one that isn't an object, still counts as the first hop.
     [Theory]
     [InlineData("none")]
     [InlineData("text")]
@@ -140,7 +138,6 @@ public sealed class CallerDelegationTests
         Assert.Equal(1, Assert.IsType<VerifiedContext>((await Verify(token)).Context).Hops);
     }
 
-    // A call asserting nothing needs nothing signed: its context is empty.
     [Fact]
     public async Task Verify_NoContextAtAll_NeitherContextNorRefusal()
     {
@@ -218,14 +215,12 @@ public sealed class CallerDelegationTests
         AssertUnsigned(await Verify(token), NotAccepted);
     }
 
-    // A token addressed to another callee is useless here.
     [Fact]
     public async Task Verify_AddressedToAnotherService_Unauthenticated()
     {
         AssertUnsigned(await Verify(ContextTokens.Sign(user: User, audience: "gadget-service")), NotAccepted);
     }
 
-    // The audience is this service's own name, not whatever else the Bearer scheme accepts for access tokens.
     [Fact]
     public async Task Verify_AddressedToAnAudienceOnlyTheSchemeAccepts_Unauthenticated()
     {
@@ -244,7 +239,6 @@ public sealed class CallerDelegationTests
         AssertUnsigned(await Verify(ContextTokens.Sign(user: User, issuer: "https://elsewhere.example.test")), NotAccepted);
     }
 
-    // An access token, or any other token signed by the same keys, is not a context token.
     [Theory]
     [InlineData("at+jwt")]
     [InlineData("JWT")]
@@ -253,7 +247,6 @@ public sealed class CallerDelegationTests
         AssertUnsigned(await Verify(ContextTokens.Sign(user: User, type: type)), NotAccepted);
     }
 
-    // One taken from another caller's call is useless from this one.
     [Fact]
     public async Task Verify_IssuedToAnotherCaller_Unauthenticated()
     {
@@ -270,7 +263,6 @@ public sealed class CallerDelegationTests
         AssertUnsigned(await Verify(token), AnotherCaller);
     }
 
-    // The match is exact, so a caller whose name differs only in case is another caller.
     [Fact]
     public async Task Verify_IssuedToACallerDifferingInCase_Unauthenticated()
     {
@@ -308,7 +300,6 @@ public sealed class CallerDelegationTests
         { ContextToken.ProviderClaim, "empty" },
     };
 
-    // An owner is an identifier: not any other text, not the empty one, not a number or a list.
     [Theory]
     [MemberData(nameof(OwnerClaims))]
     public async Task Verify_AnOwnerThatIsNotAnIdentifier_Unauthenticated(string claim, string kind)
@@ -324,7 +315,6 @@ public sealed class CallerDelegationTests
         AssertUnsigned(await Verify(ContextTokens.Sign(claims: new Dictionary<string, object?> { [claim] = owner })), NotAnIdentifier);
     }
 
-    // Signed, but its context object is not one: the caller's mistake, answered against the context header.
     [Theory]
     [InlineData("not-json")]
     [InlineData("""{"v":2}""")]
@@ -348,7 +338,6 @@ public sealed class CallerDelegationTests
         AssertMalformed(await Verify(token), BitwardenHeaders.Context, MalformedContext("It is empty."));
     }
 
-    // The plain headers stay the readable copy: present, they say what the token says.
     [Fact]
     public async Task Verify_PlainHeadersAgreeingWithTheToken_Accepted()
     {
@@ -382,7 +371,6 @@ public sealed class CallerDelegationTests
         AssertMalformed(verified, header, Disagrees(header));
     }
 
-    // A header naming an owner the token names none of says something the token doesn't.
     [Theory]
     [InlineData(BitwardenHeaders.Organization)]
     [InlineData(BitwardenHeaders.User)]
@@ -437,7 +425,6 @@ public sealed class CallerDelegationTests
         Assert.Equal(0, keys.Refreshes);
     }
 
-    // Identity rotated its key: one this service hasn't seen is looked up once, and the token accepted with it.
     [Fact]
     public async Task Verify_SignedWithARotatedKey_AcceptedAfterOneRefresh()
     {

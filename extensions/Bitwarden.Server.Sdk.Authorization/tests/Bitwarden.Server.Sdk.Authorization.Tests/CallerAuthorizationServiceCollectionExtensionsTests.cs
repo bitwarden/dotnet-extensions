@@ -43,7 +43,6 @@ public sealed class CallerAuthorizationServiceCollectionExtensionsTests
         Assert.Equal(typeof(AuthorizationResultHandler), Single<IAuthorizationMiddlewareResultHandler>(services).ImplementationType);
     }
 
-    // A token is accepted only where it is addressed, always; only a product service's must name a person.
     [Theory]
     [InlineData(true, new[] { typeof(ServiceAudience), typeof(PersonSessionTokens) })]
     [InlineData(false, new[] { typeof(ServiceAudience) })]
@@ -69,8 +68,6 @@ public sealed class CallerAuthorizationServiceCollectionExtensionsTests
             services.Where(d => d.ServiceType == typeof(IRequestNamedOwner)).Select(d => d.ImplementationType));
     }
 
-    // A product service's context is its person's session; a domain service's is its caller's signed word, never a
-    // session's subject.
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -90,7 +87,6 @@ public sealed class CallerAuthorizationServiceCollectionExtensionsTests
         Assert.Equal(isProductService ? person : null, context.UserId);
     }
 
-    // Every registration but the handlers and the fallback policy is tried, so a service's own comes first and stays.
     [Fact]
     public void AddCallerAuthorization_AServicesOwnRegistrations_AreKept()
     {
@@ -105,8 +101,6 @@ public sealed class CallerAuthorizationServiceCollectionExtensionsTests
         Assert.Same(role, Single<ICallerRole>(services).ImplementationInstance);
     }
 
-    // Every registration but the handlers and the fallback policy is tried, the organization creation and the result
-    // handler included, so a service that registers its own first keeps it.
     [Fact]
     public void AddCallerAuthorization_AServicesOwnCreationAndResultHandler_AreKept()
     {
@@ -133,7 +127,6 @@ public sealed class CallerAuthorizationServiceCollectionExtensionsTests
         Assert.Equal(typeof(AuthorizationResultHandler), Single<IAuthorizationMiddlewareResultHandler>(services).ImplementationType);
     }
 
-    // A service's own handler registered after AddAuthorization's is the one resolved, and is kept.
     [Fact]
     public void AddCallerAuthorization_AServicesOwnResultHandlerAfterAddAuthorization_IsKept()
     {
@@ -146,7 +139,6 @@ public sealed class CallerAuthorizationServiceCollectionExtensionsTests
         Assert.IsType<PassingResultHandler>(provider.GetRequiredService<IAuthorizationMiddlewareResultHandler>());
     }
 
-    // Added twice, the token checks and the authorization handlers are not doubled.
     [Fact]
     public void AddCallerAuthorization_Twice_AddsEachTokenCheckOnce()
     {
@@ -172,8 +164,6 @@ public sealed class CallerAuthorizationServiceCollectionExtensionsTests
         Assert.False(requirement.Options.Anonymous);
     }
 
-    // A new endpoint is closed until someone opens it: the fallback refuses a caller who is not authenticated, and
-    // admits one who is.
     [Theory]
     [InlineData(false, false)]
     [InlineData(true, true)]

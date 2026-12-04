@@ -163,7 +163,6 @@ public sealed class ContextHeadersTests
         Assert.Equal(User, ContextHeaders.Verified(http)?.User);
     }
 
-    // A named exception for one service is no exception for another.
     [Fact]
     public async Task Invoke_AnAssertedContextNamingAPerson_ForbiddenWhereTheOperationAdmitsOnlyOthers()
     {
@@ -176,7 +175,6 @@ public sealed class ContextHeadersTests
         Assert.Equal(AssertedForAPerson, (await Error(http)).GetProperty("detail").GetString());
     }
 
-    // A further hop of an asserted context was admitted where it was first asserted.
     [Theory]
     [InlineData(2)]
     [InlineData(3)]

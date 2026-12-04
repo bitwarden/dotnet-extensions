@@ -33,8 +33,6 @@ internal sealed class ContextRequirementsHandler(IContext context, ICallerRole c
             return Task.CompletedTask;
         }
 
-        // An organization credential to an operation that accepts one (product services only):
-        // the scope it must hold is the one the operation declares for it, and it names no person.
         var credential = identity.IsProductService && authorization.Resource is HttpContext http
             && OrganizationCredential.Accepted(http) is not null
                 ? OrganizationCredential.DeclaredBy(http)
