@@ -111,8 +111,8 @@ public abstract class BehaviorTests : IAsyncLifetime
     /// <summary>
     /// Whether disposing the <see cref="IAsyncEnumerator{T}"/> returned by
     /// <see cref="ISubscriber{T}.SubscribeAsync"/> immediately requeues any unsettled message
-    /// held by that enumerator. True for broker backends (ASB releases the lock on receiver
-    /// close; Rabbit requeues unacked messages on channel close). False for the in-memory channel
+    /// held by that enumerator. True for broker backends (the ASB receiver abandons the message it
+    /// holds before closing; Rabbit requeues unacked messages on channel close). False for the in-memory channel
     /// backend, which simply discards the message.
     /// </summary>
     protected virtual bool SupportsDisposalRequeue => true;
@@ -460,14 +460,24 @@ public abstract class BehaviorTests : IAsyncLifetime
         Assert.Equal(1, enumerator.Current.DeliveryCount);
         await enumerator.DisposeAsync(); // unsettled — broker must requeue immediately
 
-        // The message must be immediately available with an incremented DeliveryCount.
-        await foreach (var envelope in subscriber.SubscribeAsync(ct))
+        // The message must be immediately available with an incremented DeliveryCount. The deadline is
+        // shorter than any broker lock, so a message that only comes back once its lock expires fails.
+        using var redeliveryDeadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        redeliveryDeadline.CancelAfter(TimeSpan.FromSeconds(10));
+        try
         {
-            Assert.Equal(1, envelope.Payload.Id);
-            Assert.True(envelope.DeliveryCount > 1,
-                $"Expected DeliveryCount > 1 after enumerator disposal but got {envelope.DeliveryCount}.");
-            await envelope.CompleteAsync(ct);
-            break;
+            await foreach (var envelope in subscriber.SubscribeAsync(redeliveryDeadline.Token))
+            {
+                Assert.Equal(1, envelope.Payload.Id);
+                Assert.True(envelope.DeliveryCount > 1,
+                    $"Expected DeliveryCount > 1 after enumerator disposal but got {envelope.DeliveryCount}.");
+                await envelope.CompleteAsync(ct);
+                break;
+            }
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            Assert.Fail("The unsettled message was not requeued within 10 seconds of disposing the enumerator.");
         }
     }
 

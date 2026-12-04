@@ -122,8 +122,8 @@ public class AzureServiceBusBehaviorTests : BehaviorTests
 
     /// <summary>
     /// Verifies that calling <see cref="Envelope{T}.RequeueAsync"/> after the iterator has been
-    /// disposed (receiver closed) completes without error, covering the
-    /// <c>_receiver.IsClosed ? Task.CompletedTask : ...</c> branch.
+    /// disposed (receiver closed, and the message abandoned with it) completes without error, covering
+    /// the <c>receiver.IsClosed</c> branch.
     /// </summary>
     [Fact(Timeout = 60 * 1000)]
     public async Task AbandonOnClosedReceiverCompletesCleanly()
@@ -149,7 +149,7 @@ public class AzureServiceBusBehaviorTests : BehaviorTests
         Assert.NotNull(captured!.MessageId);
         _ = captured.TraceId; // null when no tracing active; exercises the getter
 
-        // Receiver is now closed; RequeueAsync must short-circuit with Task.CompletedTask.
+        // Receiver is now closed and has already abandoned the message; RequeueAsync must not touch it.
         await captured.RequeueAsync(cancellationToken: TestContext.Current.CancellationToken);
     }
 

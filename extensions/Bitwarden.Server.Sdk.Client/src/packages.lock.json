@@ -2,6 +2,32 @@
   "version": 1,
   "dependencies": {
     "net10.0": {
+      "Bitwarden.Server.Sdk.Context": {
+        "type": "Direct",
+        "requested": "[0.1.0, )",
+        "resolved": "0.1.0",
+        "contentHash": "abVwb8LU0nZ+E+MvSLna5JHAYA5n3IczsdDcF4plQ41Y4hPih1TuGopaol3J308lwLdw+BtXIVlMOpmubS7M0g=="
+      },
+      "Bitwarden.Server.Sdk.Http": {
+        "type": "Direct",
+        "requested": "[0.1.0, )",
+        "resolved": "0.1.0",
+        "contentHash": "D8FIDLD6ZmpQIGKkq+8boOr0Pu5teuUxdji6ORwP94kxp91jK4TCpKrfZBPXLT1iaHSolwbzD/M+hou7U0HYzg==",
+        "dependencies": {
+          "Bitwarden.Server.Sdk.Environment": "0.1.0",
+          "Microsoft.Extensions.Http": "10.0.14"
+        }
+      },
+      "Bitwarden.Server.Sdk.Resources.Caching.Abstractions": {
+        "type": "Direct",
+        "requested": "[0.1.0, )",
+        "resolved": "0.1.0",
+        "contentHash": "NT8HCbEpIIashuIoLuSW4xngShuQu6O4aGIhR53nuXc7c9yQtI7PcKhHShSkCJRqGGMCWBmpYI5Jkbd4zN9UiQ==",
+        "dependencies": {
+          "Bitwarden.Server.Sdk.CryptoPrimitives": "0.1.0",
+          "Microsoft.Extensions.Configuration.Abstractions": "10.0.14"
+        }
+      },
       "Bitwarden.Server.Sdk.Sagas": {
         "type": "Direct",
         "requested": "[0.1.0, )",
@@ -231,31 +257,14 @@
         "resolved": "10.0.2",
         "contentHash": "AKJknIFi9O3+rGExxTry188JPvUoZAPcCtS2qdqyFhIzsxQ1Ap94BeGDG0VzVEHakhmRxmJtVih6TsHoghIt/g=="
       },
-      "bitwarden.server.sdk.context": {
-        "type": "Project"
-      },
       "bitwarden.server.sdk.errors": {
         "type": "Project"
-      },
-      "bitwarden.server.sdk.http": {
-        "type": "Project",
-        "dependencies": {
-          "Bitwarden.Server.Sdk.Environment": "[0.1.0, )",
-          "Microsoft.Extensions.Http": "[10.0.14, )"
-        }
       },
       "bitwarden.server.sdk.idempotency.abstractions": {
         "type": "Project",
         "dependencies": {
           "Bitwarden.Server.Sdk.CryptoPrimitives": "[0.1.0, )",
           "Microsoft.Extensions.Hosting.Abstractions": "[10.0.14, )"
-        }
-      },
-      "bitwarden.server.sdk.resources.caching.abstractions": {
-        "type": "Project",
-        "dependencies": {
-          "Bitwarden.Server.Sdk.CryptoPrimitives": "[0.1.0, )",
-          "Microsoft.Extensions.Configuration.Abstractions": "[10.0.14, )"
         }
       }
     }
