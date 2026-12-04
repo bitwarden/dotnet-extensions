@@ -53,6 +53,7 @@ public sealed class BulkCreateTests
             """{ "data": [ { "type": "widget", "lid": "x", "attributes": { "name": "a" } }, { "type": "widget", "lid": "x", "attributes": { "name": "b" } } ] }""",
             Options));
 
+        Assert.Equal("Two items carry the \"lid\" \"x\". Each item's local identifier must be its own.", actual.Message);
         Assert.Equal("$.data[1].lid", actual.Path);
     }
 

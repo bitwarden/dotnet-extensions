@@ -22,7 +22,9 @@ public sealed class BulkRoutesTests
     [InlineData("  ")]
     public void For_BlankCollection_Refused(string? collection)
     {
-        Assert.ThrowsAny<ArgumentException>(() => BulkRoutes.For(collection!, "search"));
+        var actual = Assert.ThrowsAny<ArgumentException>(() => BulkRoutes.For(collection!, "search"));
+
+        Assert.Equal("collection", actual.ParamName);
     }
 
     [Fact]
@@ -61,6 +63,8 @@ public sealed class BulkRoutesTests
     [InlineData(" ")]
     public void ForAction_BlankAction_Refused(string? action)
     {
-        Assert.ThrowsAny<ArgumentException>(() => BulkRoutes.ForAction("api/v1/members", action!));
+        var actual = Assert.ThrowsAny<ArgumentException>(() => BulkRoutes.ForAction("api/v1/members", action!));
+
+        Assert.Equal("action", actual.ParamName);
     }
 }

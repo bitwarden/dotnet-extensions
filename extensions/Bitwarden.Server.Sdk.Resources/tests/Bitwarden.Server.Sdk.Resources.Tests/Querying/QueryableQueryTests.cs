@@ -27,7 +27,7 @@ public sealed class QueryableQueryTests
 
         var actual = Assert.Throws<InvalidOperationException>(() => Rows.Matching(query).ToList());
 
-        Assert.Contains("never checked", actual.Message, StringComparison.Ordinal);
+        Assert.Equal("This expression was read from a request but never checked against the fields its resource marks filterable. Take it as a Search<T> on a [StandardSearch] operation, or as a bulk request on a [StandardBulkUpdate], [StandardBulkDelete] or [StandardBulkAction] one.", actual.Message);
     }
 
     [Fact]
@@ -36,7 +36,9 @@ public sealed class QueryableQueryTests
         using var document = JsonDocument.Parse("""{ "==": [{ "var": "secret" }, "s1"] }""");
         var query = Query.Parse(document.RootElement.Clone());
 
-        Assert.Throws<InvalidOperationException>(() => Rows.Matching(query).ToList());
+        var actual = Assert.Throws<InvalidOperationException>(() => Rows.Matching(query).ToList());
+
+        Assert.Equal("This expression was read from a request but never checked against the fields its resource marks filterable. Take it as a Search<T> on a [StandardSearch] operation, or as a bulk request on a [StandardBulkUpdate], [StandardBulkDelete] or [StandardBulkAction] one.", actual.Message);
     }
 
     // Built from terms in code rather than read from text, it names the entity's own properties.
@@ -76,6 +78,7 @@ public sealed class QueryableQueryTests
     {
         var actual = Assert.Throws<InvalidRequestException>(() => Read(filter));
 
+        Assert.Equal("A filter here must be a condition: a comparison such as '==' or 'in' between a field and a value, or 'and', 'or' or '!' over conditions.", actual.Message);
         Assert.Equal(pointer, actual.Pointer);
     }
 
@@ -84,17 +87,19 @@ public sealed class QueryableQueryTests
     {
         var actual = Assert.Throws<InvalidRequestException>(() => Read("""{ "==": [{ "var": "" }, "a"] }"""));
 
+        Assert.Equal("'var' must name a field as a string.", actual.Message);
         Assert.Equal("/filter/==/0", actual.Pointer);
     }
 
     [Theory]
-    [InlineData("""{ ">": [{ "var": "name" }, "a"] }""")]
-    [InlineData("""{ "<=": [{ "var": "active" }, true] }""")]
-    public void Matching_OrderingAFieldThatHasNoOrder_IsRefused(string filter)
+    [InlineData("""{ ">": [{ "var": "name" }, "a"] }""", "name")]
+    [InlineData("""{ "<=": [{ "var": "active" }, true] }""", "active")]
+    public void Matching_OrderingAFieldThatHasNoOrder_IsRefused(string filter, string field)
     {
         var actual = Assert.Throws<InvalidRequestException>(() => Rows.Matching(Checked(filter)).ToList());
 
         Assert.Equal("/filter", actual.Pointer);
+        Assert.Equal($"'{field}' cannot be ordered, so it can be compared only with '==', '!=' or 'in'.", actual.Message);
     }
 
     [Fact]
@@ -109,7 +114,9 @@ public sealed class QueryableQueryTests
     [InlineData("""{ "==": [{ "var": "count" }, null] }""")]
     public void Matching_NullAgainstAFieldThatCannotBeNull_IsRefused(string filter)
     {
-        Assert.Throws<InvalidRequestException>(() => Rows.Matching(Checked(filter)).ToList());
+        var actual = Assert.Throws<InvalidRequestException>(() => Rows.Matching(Checked(filter)).ToList());
+
+        Assert.Equal("null is not a value this field can hold, so nothing can be compared against it.", actual.Message);
     }
 
     [Fact]
@@ -123,7 +130,9 @@ public sealed class QueryableQueryTests
     [Fact]
     public void Matching_SubstringThatIsNotText_IsRefused()
     {
-        Assert.Throws<InvalidRequestException>(() => Rows.Matching(Checked("""{ "in": [{ "var": "name" }, 5] }""")).ToList());
+        var actual = Assert.Throws<InvalidRequestException>(() => Rows.Matching(Checked("""{ "in": [{ "var": "name" }, 5] }""")).ToList());
+
+        Assert.Equal("'in' looks for text in a text field, or for a field's value in a list.", actual.Message);
     }
 
     // A substring is looked for only in text: a string literal does not make a number one.
@@ -133,6 +142,7 @@ public sealed class QueryableQueryTests
         var actual = Assert.Throws<InvalidRequestException>(() =>
             Rows.Matching(Checked("""{ "in": [{ "var": "count" }, "1"] }""")).ToList());
 
+        Assert.Equal("'in' looks for text in a text field, or for a field's value in a list.", actual.Message);
         Assert.Equal("/filter", actual.Pointer);
     }
 
@@ -146,6 +156,7 @@ public sealed class QueryableQueryTests
     {
         var actual = Assert.Throws<InvalidRequestException>(() => Rows.Matching(Checked(filter)).ToList());
 
+        Assert.Equal("\"\\uD800\" is not a value this field can be compared against.", actual.Message);
         Assert.Equal("/filter", actual.Pointer);
     }
 
@@ -214,18 +225,18 @@ public sealed class QueryableQueryTests
     }
 
     [Theory]
-    [InlineData("""{ "==": [{ "var": "shade" }, "DarkBlue"] }""")]
-    [InlineData("""{ "==": [{ "var": "count" }, "x"] }""")]
-    [InlineData("""{ "in": [{ "var": "count" }, ["x"]] }""")]
-    [InlineData("""{ "==": [{ "var": "shade" }, 1] }""")]
-    [InlineData("""{ "==": [{ "var": "shade" }, true] }""")]
-    [InlineData("""{ "in": [{ "var": "shade" }, [1]] }""")]
-    public void Matching_LiteralTheFieldCannotHold_IsRefused(string filter)
+    [InlineData("""{ "==": [{ "var": "shade" }, "DarkBlue"] }""", "\"DarkBlue\"")]
+    [InlineData("""{ "==": [{ "var": "count" }, "x"] }""", "\"x\"")]
+    [InlineData("""{ "in": [{ "var": "count" }, ["x"]] }""", "\"x\"")]
+    [InlineData("""{ "==": [{ "var": "shade" }, 1] }""", "1")]
+    [InlineData("""{ "==": [{ "var": "shade" }, true] }""", "true")]
+    [InlineData("""{ "in": [{ "var": "shade" }, [1]] }""", "1")]
+    public void Matching_LiteralTheFieldCannotHold_IsRefused(string filter, string literal)
     {
         var actual = Assert.Throws<InvalidRequestException>(() => Rows.Matching(Checked(filter)).ToList());
 
         Assert.Equal("/filter", actual.Pointer);
-        Assert.Contains("is not a value this field can be compared against", actual.Message, StringComparison.Ordinal);
+        Assert.Equal($"{literal} is not a value this field can be compared against.", actual.Message);
     }
 
     // A field whose type no converter reads is the service's choice, but no literal can match it.
@@ -236,23 +247,23 @@ public sealed class QueryableQueryTests
             Rows.Matching(Checked("""{ "==": [{ "var": "handle" }, 1] }""")).ToList());
 
         Assert.Equal("/filter", actual.Pointer);
-        Assert.Contains("is not a value this field can be compared against", actual.Message, StringComparison.Ordinal);
+        Assert.Equal("1 is not a value this field can be compared against.", actual.Message);
     }
 
     [Theory]
-    [InlineData("""{ "and": { "==": [{ "var": "name" }, "a"] } }""", "combines two or more terms")]
-    [InlineData("""{ "or": [] }""", "combines two or more terms")]
-    [InlineData("""{ "!": [{ "==": [{ "var": "name" }, "a"] }, { "==": [{ "var": "name" }, "b"] }] }""", "negates exactly one term")]
-    [InlineData("""{ "==": [{ "var": "name" }] }""", "compares exactly two operands")]
-    [InlineData("""{ "==": [{ "var": "name" }, "a", "b"] }""", "compares exactly two operands")]
-    [InlineData("""{ "==": [{ "var": "name" }, { "var": "name" }] }""", "between one field and one value")]
-    [InlineData("""{ "==": [1, 2] }""", "between one field and one value")]
+    [InlineData("""{ "and": { "==": [{ "var": "name" }, "a"] } }""", "'And' combines two or more terms, and was given 1.")]
+    [InlineData("""{ "or": [] }""", "'Or' combines two or more terms, and was given 0.")]
+    [InlineData("""{ "!": [{ "==": [{ "var": "name" }, "a"] }, { "==": [{ "var": "name" }, "b"] }] }""", "'!' negates exactly one term, and was given 2.")]
+    [InlineData("""{ "==": [{ "var": "name" }] }""", "'Equal' compares exactly two operands, and was given 1.")]
+    [InlineData("""{ "==": [{ "var": "name" }, "a", "b"] }""", "'Equal' compares exactly two operands, and was given 3.")]
+    [InlineData("""{ "==": [{ "var": "name" }, { "var": "name" }] }""", "A comparison must be between one field and one value.")]
+    [InlineData("""{ "==": [1, 2] }""", "A comparison must be between one field and one value.")]
     public void Matching_OperatorGivenTheWrongNumberOrKindOfOperands_IsRefused(string filter, string expected)
     {
         var actual = Assert.Throws<InvalidRequestException>(() => Rows.Matching(Checked(filter)).ToList());
 
         Assert.Equal("/filter", actual.Pointer);
-        Assert.Contains(expected, actual.Message, StringComparison.Ordinal);
+        Assert.Equal(expected, actual.Message);
     }
 
     // A query built in code is the service's own; a mistake in it is a wiring error, not a 422.
@@ -271,7 +282,7 @@ public sealed class QueryableQueryTests
 
         var actual = Assert.Throws<InvalidOperationException>(() => Rows.Matching(query).ToList());
 
-        Assert.Contains("has no property 'nope'", actual.Message, StringComparison.Ordinal);
+        Assert.Equal("Row has no property 'nope' to filter on. A query built by hand names the entity's own properties.", actual.Message);
     }
 
     [Fact]
@@ -290,7 +301,7 @@ public sealed class QueryableQueryTests
 
         var actual = Assert.Throws<InvalidOperationException>(() => Rows.Matching(query).ToList());
 
-        Assert.Contains("'secret' is not a filterable field", actual.Message, StringComparison.Ordinal);
+        Assert.Equal("'secret' is not a filterable field of the resource this query was validated for.", actual.Message);
     }
 
     [Theory]
@@ -300,14 +311,21 @@ public sealed class QueryableQueryTests
     {
         var query = new Query { Root = new QueryTerm { Operator = root, Field = "name" } };
 
-        Assert.Throws<InvalidOperationException>(() => Rows.Matching(query).ToList());
+        var actual = Assert.Throws<InvalidOperationException>(() => Rows.Matching(query).ToList());
+
+        Assert.Equal($"'{root}' is not something a query can be narrowed by on its own.", actual.Message);
     }
 
     [Fact]
     public void Matching_NoSourceOrQuery_Throws()
     {
-        Assert.Throws<ArgumentNullException>(() => ((IQueryable<Row>)null!).Matching(Checked("""{ "==": [{ "var": "count" }, 2] }""")));
-        Assert.Throws<ArgumentNullException>(() => Rows.Matching(null!));
+        var noSource = Assert.Throws<ArgumentNullException>(() => ((IQueryable<Row>)null!).Matching(Checked("""{ "==": [{ "var": "count" }, 2] }""")));
+
+        Assert.Equal("source", noSource.ParamName);
+
+        var noQuery = Assert.Throws<ArgumentNullException>(() => Rows.Matching(null!));
+
+        Assert.Equal("query", noQuery.ParamName);
     }
 
     private static Query Read(string filter) => JsonSerializer.Deserialize<Query>(filter)!;

@@ -39,8 +39,7 @@ public sealed class StoredFieldsTests
         var actual = Assert.Throws<InvalidOperationException>(() =>
             Rows.SortedBy(Sort.For(typeof(Unmapped), [SortBy.Ascending("name")])).ToList());
 
-        Assert.Contains("'owner' (looked for 'Row.Owner')", actual.Message, StringComparison.Ordinal);
-        Assert.Contains("MappedTo", actual.Message, StringComparison.Ordinal);
+        Assert.Equal("'Unmapped' declares sortable fields that 'Row' has no property for: 'owner' (looked for 'Row.Owner'). Where a field is stored under another name, say so on the resource: [Sortable(MappedTo = nameof(Row.ThePropertyName))].", actual.Message);
     }
 
     // A sort built by hand names the entity's own properties.
@@ -74,15 +73,35 @@ public sealed class StoredFieldsTests
     }
 
     [Theory]
-    [InlineData(typeof(PropertyNamingAField), "only the resource may name a field")]
-    [InlineData(typeof(ResourceNamingNoField), "without naming one of its properties")]
-    [InlineData(typeof(ResourceNamingNoSuchProperty), "without naming one of its properties")]
-    [InlineData(typeof(FilterableTwice), "declares 'name' filterable more than once")]
+    [ClassData(typeof(DeclarationsThatCannotMeanAnything))]
     public void FilterableOf_DeclarationThatCannotMeanAnything_Throws(Type resource, string expected)
     {
         var actual = Assert.Throws<InvalidOperationException>(() => StoredFields.FilterableOf(resource));
 
-        Assert.Contains(expected, actual.Message, StringComparison.Ordinal);
+        Assert.Equal(expected, actual.Message);
+    }
+
+    public sealed class DeclarationsThatCannotMeanAnything : TheoryData<Type, string>
+    {
+        public DeclarationsThatCannotMeanAnything()
+        {
+            Add(new TheoryDataRow<Type, string>(
+                typeof(PropertyNamingAField),
+                "'PropertyNamingAField.Name' is marked [Filterable(\"name\")]. A property marks itself filterable; only the resource may name a field.")
+            { TestDisplayName = "A property naming a field" });
+            Add(new TheoryDataRow<Type, string>(
+                typeof(ResourceNamingNoField),
+                "'ResourceNamingNoField' is marked [Filterable] without naming one of its properties. On a resource the attribute names an inherited property, as in [Filterable(nameof(CreatedAt))].")
+            { TestDisplayName = "A resource naming no field" });
+            Add(new TheoryDataRow<Type, string>(
+                typeof(ResourceNamingNoSuchProperty),
+                "'ResourceNamingNoSuchProperty' is marked [Filterable] without naming one of its properties. On a resource the attribute names an inherited property, as in [Filterable(nameof(CreatedAt))].")
+            { TestDisplayName = "A resource naming a property it does not have" });
+            Add(new TheoryDataRow<Type, string>(
+                typeof(FilterableTwice),
+                "'FilterableTwice' declares 'name' filterable more than once.")
+            { TestDisplayName = "A field declared filterable twice" });
+        }
     }
 
     [Fact]
@@ -90,8 +109,7 @@ public sealed class StoredFieldsTests
     {
         var actual = Assert.Throws<InvalidOperationException>(() => StoredFields.FilterableOn(typeof(FilterableUnmapped), typeof(Row)));
 
-        Assert.Contains("'label' (looked for 'Row.Label')", actual.Message, StringComparison.Ordinal);
-        Assert.Contains("[Filterable(MappedTo", actual.Message, StringComparison.Ordinal);
+        Assert.Equal("'FilterableUnmapped' declares filterable fields that 'Row' has no property for: 'label' (looked for 'Row.Label'). Where a field is stored under another name, say so on the resource: [Filterable(MappedTo = nameof(Row.ThePropertyName))].", actual.Message);
     }
 
     [Fact]

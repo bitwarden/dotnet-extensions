@@ -260,8 +260,10 @@ public sealed class RequestParametersTests
     [Fact]
     public void BindQueryType_SortOnNothingSortable_ThrowsWhatBindingWould()
     {
-        Assert.Throws<InvalidSortException>(
+        var actual = Assert.Throws<InvalidSortException>(
             () => RequestParameters.BindQueryType(Parameter(nameof(Handlers.Queried), "sort"), Request("?sort=name")));
+
+        Assert.Equal("'sort' cannot be applied: 'name' is not a field this collection sorts by.", actual.Message);
     }
 
     [Fact]
@@ -278,7 +280,9 @@ public sealed class RequestParametersTests
         var number = Parameter(nameof(Handlers.QueriedLarge), "number");
 
         Assert.Equal(int.MaxValue / 1000, Assert.IsType<PageNumber>(RequestParameters.BindQueryType(number, Request($"?page[number]={int.MaxValue / 1000}"))).Value);
-        Assert.Throws<InvalidQueryException>(() => RequestParameters.BindQueryType(number, Request($"?page[number]={(int.MaxValue / 1000) + 1}")));
+        var actual = Assert.Throws<InvalidQueryException>(() => RequestParameters.BindQueryType(number, Request($"?page[number]={(int.MaxValue / 1000) + 1}")));
+
+        Assert.Equal($"The 'page[number]' parameter must be a whole number from 1 to {int.MaxValue / 1000}.", actual.Message);
     }
 
     [Fact]

@@ -51,7 +51,7 @@ public sealed class FieldsBindingTests
     {
         var actual = Assert.Throws<InvalidFieldsException>(() => FieldsBinding.Bind(typeof(Fields<Widget>), Query("name,nope")));
 
-        Assert.Contains("'nope'", actual.Message, StringComparison.Ordinal);
+        Assert.Equal("The 'fields[widget]' parameter names 'nope', which is not one of the resource's attributes.", actual.Message);
     }
 
     private static QueryCollection Query(params string[] values) =>

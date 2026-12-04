@@ -65,7 +65,9 @@ public sealed class StandardEndpointExtensionsTests
     [Fact]
     public void WithStandards_NoBuilder_Refused()
     {
-        Assert.Throws<ArgumentNullException>(() => ((Recording)null!).WithStandards());
+        var actual = Assert.Throws<ArgumentNullException>(() => ((Recording)null!).WithStandards());
+
+        Assert.Equal("builder", actual.ParamName);
     }
 
     private static string Handler() => string.Empty;

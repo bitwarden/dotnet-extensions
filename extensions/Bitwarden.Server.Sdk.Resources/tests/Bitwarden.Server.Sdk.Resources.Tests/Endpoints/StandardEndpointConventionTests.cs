@@ -318,7 +318,9 @@ public sealed class StandardEndpointConventionTests
     {
         var services = new ServiceCollection().AddOptions().BuildServiceProvider();
 
-        Assert.Throws<InvalidOperationException>(() => StandardEndpointConvention.Apply(Endpoint(nameof(Handlers.Mine), services: services)));
+        var actual = Assert.Throws<InvalidOperationException>(() => StandardEndpointConvention.Apply(Endpoint(nameof(Handlers.Mine), services: services)));
+
+        Assert.Equal("'Handlers.Mine' takes the Person, so it must require one: declare User = ContextRequirement.Required on it or its class.", actual.Message);
     }
 
     [Fact]

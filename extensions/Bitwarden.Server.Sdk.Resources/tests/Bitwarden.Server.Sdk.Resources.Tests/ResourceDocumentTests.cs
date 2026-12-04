@@ -121,7 +121,9 @@ public sealed class ResourceDocumentTests
     [Fact]
     public async Task BindAsync_NoContext_Throws()
     {
-        await Assert.ThrowsAsync<ArgumentNullException>(async () => await ResourceDocument<Widget>.BindAsync(null!, null!));
+        var actual = await Assert.ThrowsAsync<ArgumentNullException>(async () => await ResourceDocument<Widget>.BindAsync(null!, null!));
+
+        Assert.Equal("context", actual.ParamName);
     }
 
     [Fact]
@@ -140,7 +142,9 @@ public sealed class ResourceDocumentTests
     [Fact]
     public void PopulateMetadata_NoBuilder_Throws()
     {
-        Assert.Throws<ArgumentNullException>(() => ResourceDocument<Widget>.PopulateMetadata(null!, null!));
+        var actual = Assert.Throws<ArgumentNullException>(() => ResourceDocument<Widget>.PopulateMetadata(null!, null!));
+
+        Assert.Equal("builder", actual.ParamName);
     }
 
     private static DefaultHttpContext Request(string body)

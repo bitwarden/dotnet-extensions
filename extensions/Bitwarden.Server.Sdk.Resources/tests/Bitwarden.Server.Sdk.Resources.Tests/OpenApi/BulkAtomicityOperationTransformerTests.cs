@@ -109,10 +109,15 @@ public sealed class BulkAtomicityOperationTransformerTests
     {
         var transformer = new BulkAtomicityOperationTransformer();
 
-        await Assert.ThrowsAsync<ArgumentNullException>(() =>
+        var noOperation = await Assert.ThrowsAsync<ArgumentNullException>(() =>
             transformer.TransformAsync(null!, Context(handler: null), TestContext.Current.CancellationToken));
-        await Assert.ThrowsAsync<ArgumentNullException>(() =>
+
+        Assert.Equal("operation", noOperation.ParamName);
+
+        var noContext = await Assert.ThrowsAsync<ArgumentNullException>(() =>
             transformer.TransformAsync(new OpenApiOperation(), null!, TestContext.Current.CancellationToken));
+
+        Assert.Equal("context", noContext.ParamName);
     }
 
     private static Task Transform(OpenApiOperation operation, string? handler) =>

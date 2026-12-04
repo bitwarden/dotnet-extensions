@@ -76,7 +76,9 @@ public sealed class StandardResponsesTests
     [Fact]
     public void ReadManyResponse_OffsetWithoutTheRequest_Refused()
     {
-        Assert.Throws<ArgumentNullException>(() => StandardResponses.ReadManyResponse(new Paged<Answered>([], 0), null!));
+        var actual = Assert.Throws<ArgumentNullException>(() => StandardResponses.ReadManyResponse(new Paged<Answered>([], 0), null!));
+
+        Assert.Equal("requested", actual.ParamName);
     }
 
     [Fact]
@@ -107,7 +109,9 @@ public sealed class StandardResponsesTests
     [Fact]
     public void ReadManyResponse_CursorWithoutTheRequest_Refused()
     {
-        Assert.Throws<ArgumentNullException>(() => StandardResponses.ReadManyResponse(new CursorPaged<Answered>([], null), null!));
+        var actual = Assert.Throws<ArgumentNullException>(() => StandardResponses.ReadManyResponse(new CursorPaged<Answered>([], null), null!));
+
+        Assert.Equal("requested", actual.ParamName);
     }
 
     [Fact]

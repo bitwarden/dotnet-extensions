@@ -28,6 +28,8 @@ public sealed class BulkFailureTests
 
         Assert.Equal("422", actual.Status);
         Assert.Equal("too-long", actual.Code);
+        Assert.Equal("A field has an invalid value.", actual.Title);
+        Assert.Equal("Too long.", actual.Detail);
         Assert.Equal("/data/1", actual.Source?.Pointer);
     }
 
@@ -39,7 +41,9 @@ public sealed class BulkFailureTests
 
         Assert.Equal("500", actual.Status);
         Assert.Equal(ErrorCodes.InternalError, actual.Code);
+        Assert.Equal("The request could not be completed.", actual.Title);
         Assert.DoesNotContain("leaked", actual.Detail, StringComparison.Ordinal);
+        Assert.Equal("An unexpected error occurred. Quote the error id when reporting this.", actual.Detail);
         Assert.Null(actual.Id);
     }
 
@@ -63,6 +67,8 @@ public sealed class BulkFailureTests
 
         Assert.Equal("409", actual.Status);
         Assert.Equal(ErrorCodes.Conflict, actual.Code);
+        Assert.Equal("The request conflicts with the current state.", actual.Title);
+        Assert.Equal("lock wait", actual.Detail);
         Assert.Equal("/ids/1", actual.Source?.Pointer);
     }
 
@@ -74,13 +80,16 @@ public sealed class BulkFailureTests
 
         Assert.Equal("422", actual.Status);
         Assert.Equal("refused", actual.Code);
+        Assert.Equal("Refused.", actual.Detail);
         Assert.Equal("/ids/0", actual.Source?.Pointer);
     }
 
     [Fact]
     public void At_NoFailure_Throws()
     {
-        Assert.Throws<ArgumentNullException>(() => BulkFailure.At(null!, "/ids/0"));
+        var actual = Assert.Throws<ArgumentNullException>(() => BulkFailure.At(null!, "/ids/0"));
+
+        Assert.Equal("failure", actual.ParamName);
     }
 
     private sealed class Refused(int status, string code, string detail) : Exception(detail), IProvideErrors

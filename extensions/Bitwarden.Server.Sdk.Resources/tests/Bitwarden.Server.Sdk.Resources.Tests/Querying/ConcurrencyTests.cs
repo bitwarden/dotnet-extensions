@@ -24,6 +24,8 @@ public sealed class ConcurrencyTests
     [InlineData("")]
     public void Require_AnotherVersion_Conflicts(string sent)
     {
-        Assert.Throws<ConflictException>(() => Concurrency.Require(sent, 3));
+        var actual = Assert.Throws<ConflictException>(() => Concurrency.Require(sent, 3));
+
+        Assert.Equal("The resource has changed since it was last read. Read it again and retry.", actual.Message);
     }
 }

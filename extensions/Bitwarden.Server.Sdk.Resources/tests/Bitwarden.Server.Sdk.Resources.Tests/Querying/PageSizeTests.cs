@@ -84,19 +84,25 @@ public sealed class PageSizeTests
         var actual = await Assert.ThrowsAsync<InvalidQueryException>(async () =>
             await PageNumber.BindAsync(Request($"?page[number]={(int.MaxValue / 1000) + 1}"), number));
 
-        Assert.Contains($"from 1 to {int.MaxValue / 1000}", Assert.Single(actual.Errors).Detail, StringComparison.Ordinal);
+        Assert.Equal(
+            $"The 'page[number]' parameter must be a whole number from 1 to {int.MaxValue / 1000}, not '{(int.MaxValue / 1000) + 1}'.",
+            Assert.Single(actual.Errors).Detail);
     }
 
     [Fact]
     public void Constructor_MaximumLessThanOne_IsRefused()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => new PageSize(5, 0));
+        var actual = Assert.Throws<ArgumentOutOfRangeException>(() => new PageSize(5, 0));
+
+        Assert.Equal("maximum", actual.ParamName);
     }
 
     [Fact]
     public async Task BindAsync_NotAWholeNumber_IsRefused()
     {
-        await Assert.ThrowsAsync<InvalidQueryException>(async () => await PageSize.BindAsync(Request("?page[size]=1.5"), Parameter(nameof(Undeclared))));
+        var actual = await Assert.ThrowsAsync<InvalidQueryException>(async () => await PageSize.BindAsync(Request("?page[size]=1.5"), Parameter(nameof(Undeclared))));
+
+        Assert.Equal("The 'page[size]' parameter must be a whole number of 1 or more.", actual.Message);
     }
 
     private static DefaultHttpContext Request(string query)

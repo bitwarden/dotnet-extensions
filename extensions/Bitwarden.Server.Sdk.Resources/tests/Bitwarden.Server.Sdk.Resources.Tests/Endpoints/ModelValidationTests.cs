@@ -94,8 +94,10 @@ public sealed class ModelValidationTests
     {
         var errors = new List<ModelError>();
 
-        Assert.Throws<InvalidOperationException>(
+        var actual = Assert.Throws<InvalidOperationException>(
             () => ModelValidation.Validate(new Unbounded { Name = new string('a', 256) }, string.Empty, Services, errors));
+
+        Assert.Equal("[Encrypted] needs an explicit, positive MaxLength; 0 is not one.", actual.Message);
         Assert.Empty(errors);
     }
 
@@ -151,7 +153,12 @@ public sealed class ModelValidationTests
         var chain = Chain(31);
         Last(chain).Number = "1";
 
-        Assert.Throws<InvalidOperationException>(() => Validate(chain));
+        var actual = Assert.Throws<InvalidOperationException>(() => Validate(chain));
+
+        Assert.Equal(
+            $"Validation exceeded the maximum depth of 32 at '{string.Join('.', Enumerable.Repeat("Next", 31))}.Number'. "
+            + "The model is nested too deeply.",
+            actual.Message);
     }
 
     // A list's objects sit a level below it, as a member does; its text does not count, as a
@@ -164,7 +171,12 @@ public sealed class ModelValidationTests
         last.Number = "1";
         last.Links = [new Link { Number = "1" }];
 
-        Assert.Throws<InvalidOperationException>(() => Validate(chain));
+        var actual = Assert.Throws<InvalidOperationException>(() => Validate(chain));
+
+        Assert.Equal(
+            $"Validation exceeded the maximum depth of 32 at '{string.Join('.', Enumerable.Repeat("Next", 30))}.Links[0]'. "
+            + "The model is nested too deeply.",
+            actual.Message);
     }
 
     // A value made only of lists, or of dictionaries and lists, has no member to stop at: each way
@@ -175,7 +187,10 @@ public sealed class ModelValidationTests
     {
         var actual = Assert.Throws<InvalidOperationException>(() => Validate(new Nest { Lists = Nested<Lists>(40) }));
 
-        Assert.StartsWith("Validation exceeded the maximum depth of 32 at 'Lists[0]", actual.Message, StringComparison.Ordinal);
+        Assert.Equal(
+            $"Validation exceeded the maximum depth of 32 at 'Lists{string.Concat(Enumerable.Repeat("[0]", 31))}'. "
+            + "The model is nested too deeply.",
+            actual.Message);
     }
 
     [Fact]
