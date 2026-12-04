@@ -34,7 +34,6 @@ internal static class ConsumerInvocation
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
-                // The host is stopping and the handler gave up because of it: not a failure.
                 stopped = true;
             }
             catch (Exception ex)
@@ -46,7 +45,6 @@ internal static class ConsumerInvocation
             {
                 if (stopped)
                 {
-                    // Return the message at once, without the retry delay or the dead-letter decision.
                     if (!envelope.IsSettled)
                     {
                         await envelope.RequeueAsync("The consumer stopped.", CancellationToken.None);
