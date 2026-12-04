@@ -6,8 +6,8 @@ namespace Bitwarden.Server.Sdk.Resources.Caching;
 /// </summary>
 /// <remarks>
 /// <para>
-/// One Redis hash per resource, under <c>{service}:{resource type}:{identifier or key}</c>. Only the
-/// owning service writes under its own prefix. The fields:
+/// One Redis hash per resource, under <c>{service}:{resource type}:{identifier or key}</c>. A host writes
+/// only under its own service's prefix. The fields:
 /// </para>
 /// <list type="table">
 ///   <item>
@@ -22,7 +22,7 @@ namespace Bitwarden.Server.Sdk.Resources.Caching;
 ///     <term><c>d</c></term>
 ///     <description>
 ///     The resource object as the service serves it to a caller holding the read scope: every attribute but those
-///     worked out per caller.
+///     worked out per caller. For a cached read-many (<see cref="ReadManyTemplate"/>), the array of them, in its order.
 ///     </description>
 ///   </item>
 ///   <item>
@@ -42,9 +42,9 @@ namespace Bitwarden.Server.Sdk.Resources.Caching;
 ///   </item>
 /// </list>
 /// <para>
-/// The owner sits beside the data, so a reader checks it without trusting the payload. A tombstone
-/// is a miss to a reader and refuses a fill of any older version, so a slow read can't put back a
-/// value that a later change replaced.
+/// The owner sits beside the data, so a reader checks it without trusting the payload. A reader
+/// treats a tombstone as a miss, and a host refuses a fill of any older version, so a slow read can't
+/// put back a value that a later change replaced.
 /// </para>
 /// <para>
 /// This cache needs Redis itself, not any <c>IDistributedCache</c>: a fill reads the stored version and
@@ -58,7 +58,7 @@ public static class OwnedCacheEntry
     /// The configuration key of the service cache's Redis connection.
     /// </summary>
     /// <remarks>
-    /// When unset there is no service cache: owners fill nothing and clients always ask the service.
+    /// When unset there is no service cache: a host fills nothing and a client always asks the service.
     /// </remarks>
     public const string ConnectionKey = "Caching:Owned:Redis:Configuration";
 
@@ -66,7 +66,7 @@ public static class OwnedCacheEntry
     /// The section a resource's switch lives in: <c>Caching:Owned:Resources:{service}:{type}:Enabled</c>.
     /// </summary>
     /// <remarks>
-    /// <c>false</c> stops the owner filling that resource and its clients reading it,
+    /// <c>false</c> tells the owner's host not to fill that resource and its clients not to read it,
     /// so they ask the owner. Unset: it is cached.
     /// </remarks>
     public const string ResourcesSection = "Caching:Owned:Resources";
@@ -133,9 +133,8 @@ public static class OwnedCacheEntry
     /// </summary>
     public const string ProviderPlaceholder = "{provider}";
 
-    // Segments kept for a service's other keys under the same prefix (idempotency records, and the index, generation
-    // and answer segments of cached list reads and answers): a resource type taking one would mix its entries with
-    // them in a scan of that segment.
+    // Segments kept for a service's other keys under the same prefix: a resource type taking one would mix its
+    // entries with them in a scan of that segment.
     private static readonly string[] ReservedResourceTypes = ["answer", "index", "gen", "idempotency"];
 
     /// <summary>
@@ -193,11 +192,53 @@ public static class OwnedCacheEntry
     }
 
     /// <summary>
+    /// The key template of a cached read-many: every row of a resource under the party a call carries, as one entry.
+    /// <c>{service}:{type}:read-many:{party}</c>, the party's placeholder (<c>{organization}</c>, <c>{user}</c> or
+    /// <c>{provider}</c>) standing for the key. A read-many's resource is its own, so its type alone keeps its entries
+    /// apart from every other read's.
+    /// </summary>
+    /// <param name="service">The owning service's name.</param>
+    /// <param name="resourceType">The resource's type.</param>
+    /// <param name="partyAxis">The party the key is: <c>organization</c>, <c>user</c> or <c>provider</c>.</param>
+    /// <exception cref="ArgumentException">
+    /// A name is empty, contains <c>:</c>, <c>{</c> or <c>}</c>, or is reserved; or the party is none of the three.
+    /// </exception>
+    public static string ReadManyTemplate(string service, string resourceType, string partyAxis)
+    {
+        if (partyAxis is not ("organization" or "user" or "provider"))
+        {
+            throw new ArgumentException("A party is an organization, a user or a provider.", nameof(partyAxis));
+        }
+
+        var resource = Template(service, resourceType)[..^KeyPlaceholder.Length];
+
+        return $"{resource}read-many:{{{partyAxis}}}";
+    }
+
+    /// <summary>
     /// The key of one entry.
     /// </summary>
-    /// <param name="template">The resource's key template.</param>
+    /// <param name="template">The resource's key template, naming no party.</param>
     /// <param name="key">The identifier or key.</param>
-    public static string Key(string template, Guid key) => template.Replace(KeyPlaceholder, key.ToString("D"), StringComparison.Ordinal);
+    /// <exception cref="ArgumentException">
+    /// <paramref name="template"/> names a party, which only
+    /// <see cref="Key(string, Guid?, Guid?, Guid?, Guid?)"/> fills.
+    /// </exception>
+    public static string Key(string template, Guid key)
+    {
+        ArgumentNullException.ThrowIfNull(template);
+
+        var filled = template.Replace(KeyPlaceholder, key.ToString("D"), StringComparison.Ordinal);
+
+        // Left in place, a party's placeholder would be one key that every party shares.
+        if (filled.Contains('{', StringComparison.Ordinal))
+        {
+            throw new ArgumentException(
+                "The template names a party. Use the Key overload that takes the parties a call carries.", nameof(template));
+        }
+
+        return filled;
+    }
 
     /// <summary>
     /// The key of one entry from a template whose placeholders name the key and the parties a call carries, or null

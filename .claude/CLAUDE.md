@@ -107,6 +107,63 @@ See the [README.md](README.md) for detailed information about each package. Main
 
 -   Pin exact versions using bracket notation: `[X.Y.Z]` in test projects
 -   Do not pin exact versions in packable projects
+-   A new dependency needs a Dependency Review and team agreement before the pull request. See [Dependencies](#dependencies) under Lessons from Code Review.
+
+## Lessons from Code Review
+
+Reviewers raised each of these on a pull request. Check every change against them before opening or updating a pull request, so no reviewer has to raise one twice.
+
+### Code
+
+-   Brace every `if`, `else`, `for`, `foreach`, `while`, `do`, `using`, `lock` and `fixed` body, even a single `return` or `continue`. `.editorconfig` enforces this, and CI's `dotnet format --verify-no-changes` fails without it. (#493)
+-   Don't add a parameter that every caller sets to the same value as another parameter. Use the existing one, and add a new one only when a caller passes something different. (#493)
+-   Put each top-level type in its own file, named for it. Nested private types can stay. (#493)
+-   Don't give a base type the same name as the type that implements it. If every member of an abstract class is abstract, make it an interface. (#493)
+-   Write a code comment only to say why the code does what it does, or what the code can't show: a constraint, a threat, a runtime behaviour it relies on. Leave a code comment out when it only restates the next line or the name of the thing it describes. An XML doc says what a member does for its caller, and every public API needs one, even when the name already says it. (#493, #388)
+-   When a change alters what code does, correct or delete every comment and XML doc that described the old behaviour, in src and tests, in the same commit. Search for the types, members and terms the change renamed or removed to find them, and read each comment in the files you touched before committing. (#388)
+-   A parser that claims to be strict refuses everything the underlying BCL parser also accepts: whitespace, sign and hex prefixes, braces, leading zeros, legacy forms. When a reviewer finds one parser too loose, check every parser in the change for the same thing, not only the one named. (#380)
+-   After moving or deleting code, remove any `PackageReference` that is no longer used, in src and tests, and commit the updated lock files. (#380)
+-   Keep state that belongs to one async flow in an `AsyncLocal`, never in a field of an object that flows share. A task started inside a scope holds the same object as its parent, so a write on one flow moves them all. Hold an immutable value and replace `.Value`: mutating an object the `AsyncLocal` points at shares it just as widely. (#380)
+
+### Tests
+
+-   For theory cases holding code, SQL or other long strings, use a `TheoryData` class with `[ClassData]`, not `[InlineData]`. Name each case with a `TheoryDataRow` whose `TestDisplayName` says what it is, and lay out long code in a raw string literal. Prefer `TestDisplayName` over a description passed as a value: a value the test never uses is xUnit1026, which this repo builds as an error. Keep `[InlineData]` for short values such as numbers, names or one-word strings. (#514)
+
+    ```csharp
+    public sealed class DroppedColumns : TheoryData<string, int>
+    {
+        public DroppedColumns()
+        {
+            Add(new TheoryDataRow<string, int>(
+                """
+                ALTER TABLE [Items]
+                    DROP COLUMN [Legacy];
+                """,
+                1) { TestDisplayName = "Dropping a column" });
+        }
+    }
+    ```
+
+-   Give each branch and each lookup-table row a case where only that branch decides the outcome, and assert the full message text, not only an id. Check that each test actually reaches the state its name claims. (#514, #380)
+-   Pin every test container image by digest, with its version in a comment: `"rabbitmq@sha256:…"; // 4.4.1`. When a package has a shared definition of an image, use it. (#493)
+
+### Dependencies
+
+-   A new dependency of any kind, including a container image or a broker used only in CI, needs a Dependency Review (a VULN ticket with AppSec sign-off) and team agreement before the pull request. Keep it in its own pull request, with nothing else depending on it. (#489)
+
+### Documentation and pull requests
+
+-   Don't add file-by-file tables to a README. Describe each type in a short XML `<summary>` instead. (#493)
+-   Where a document describes a flow or a topology, add a Mermaid diagram. Name participants by their role in a service-oriented architecture (sending service, message broker, receiving service), not only by type name. (#514, #493)
+-   Write messages, diagnostics and summaries in short, plain sentences that name the exact operation and object and say how to fix the problem. (#514)
+-   Every pull request has a Jira work item saying, in a human voice, why the change is needed and which problems it prevents. Automated dependency updates, such as Renovate's, don't need one. (#514, #526)
+-   Keep the pull request description short at first glance, with detail in `<details>` blocks. Keep any AI-assisted review section to a line or two: it distracts the reviewer agents that read the description later. (#514, #493)
+
+### Adding and removing a lesson
+
+When a human reviewer's comment applies beyond the pull request it was made on, record it in its own pull request. If a tool can check it, enforce it in `.editorconfig`, an analyzer or CI, and list it here too when knowing it up front saves a failing CI run. Otherwise, add it to this section.
+
+End each lesson with the pull requests it came from, such as `(#514)`. This section loads into every session, so remove a lesson when the code it guards is gone or a newer lesson replaces it. Remove a lesson a tool enforces once knowing it up front no longer saves a failing CI run.
 
 ## Important Notes
 
@@ -119,8 +176,9 @@ See the [README.md](README.md) for detailed information about each package. Main
 ### No hand-built crypto
 
 -   Make and check tokens, signatures, key formats and encrypted formats (JWT, JWS, JWE, JWK, COSE, EncString) with the library this repository already uses: `Microsoft.IdentityModel` for JWTs and JWKs, `Bitwarden.Core` for EncStrings. Never compose one by hand from `System.Security.Cryptography` primitives, even when the result would be correct and the library would add a dependency, unless the owning team agrees (below).
--   HMAC used as a keyed digest or for key derivation is not hand-built crypto, and neither is `Bitwarden.Core`'s own implementation of the EncString format. A token signed with HMAC by hand is. Tests may build malformed tokens by hand.
--   Hand-building one anyway needs the owning team's agreement first (team-auth for authentication and tokens). Record it in a comment on the code that says what it does, why no library serves it, and which team agreed where (an ADR, a decision or a pull request).
+-   Hashing, keyed digests (HMAC) and key derivation are crypto too. Use the Key Management packages that provide them: `Bitwarden.Server.Sdk.CryptoPrimitives` for keyed digests such as cache keys, and `Bitwarden.Server.Sdk.PasswordHashing` for password hashes. Anything they don't cover needs the owning team's agreement, like any other hand-built crypto. `Bitwarden.Core`'s own implementation of the EncString format is not hand-built crypto. Tests may build malformed tokens by hand.
+-   Key Management (`@bitwarden/team-key-management-dev`) owns cryptography in this repository; team-auth owns authentication and tokens.
+-   Hand-building one anyway needs the owning team's agreement first. Record it in a comment on the code that says what it does, why no library serves it, and which team agreed where (an ADR, a decision or a pull request).
 -   A pull request that adds or changes hand-built crypto is blocked until a human has reviewed that code and commented on the pull request about it, even when the code carries an agreement comment. A Claude review that finds it reports it as a critical finding, and does not count as that human review.
 -   For work on authentication, tokens or crypto, agree the design and the library with the owning team before writing code.
 -   When code deliberately avoids a library the repository already has, say why in one line in the pull request description.

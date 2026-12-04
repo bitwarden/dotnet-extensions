@@ -17,18 +17,6 @@ dotnet add package Bitwarden.Server.Sdk.Common
 
 ## Usage
 
-### Remember a lookup for the rest of a request
-
-If several parts of one request need the same fact, look it up once:
-
-```csharp
-services.AddRequestMemo();
-
-var grants = await memo.RememberAsync("grants", organizationId, userId, () => LoadGrantsAsync(userId));
-```
-
-The remembered value is thrown away when the request ends, and is never shared between callers.
-
 ### Mark a field that holds encrypted data
 
 Bitwarden servers only store encrypted data and never decrypt it. An encrypted string is longer
@@ -51,32 +39,8 @@ public required string Notes { get; init; }
 A value that is too long as well is refused as malformed, and so is a value that isn't a string. The
 value is never decrypted. `EncryptedStringFormat.IsWellFormed` makes the same check in code.
 
-### Trust an internal certificate authority
-
-If your services' certificates come from an internal authority, name its root certificate under
-`Tls:CertificateAuthorities` and check each server's certificate with `InternalTls.Trusts`:
-
-```csharp
-var tls = configuration.GetSection(InternalTls.Section).Get<InternalTls>() ?? new InternalTls();
-var authorities = tls.LoadAuthorities();
-
-var handler = new SocketsHttpHandler
-{
-    SslOptions =
-    {
-        RemoteCertificateValidationCallback = (_, certificate, chain, errors) =>
-            InternalTls.Trusts(authorities, certificate, chain, errors),
-    },
-};
-```
-
-A certificate is trusted if the system trusts it, or if it chains to a named authority, is valid
-now and is allowed for server authentication. A name that doesn't match is never trusted.
-
 ## Types
 
-| Type                                          | Purpose                                                                   |
-| --------------------------------------------- | ------------------------------------------------------------------------- |
-| `RequestMemo`                                 | Facts read once in a request and remembered until it ends                 |
-| `EncryptedAttribute`, `PersonalDataAttribute` | Mark a field as Protected Data or as personal data                        |
-| `InternalTls`                                 | Which certificate authorities a service trusts for calls between services |
+| Type                                          | Purpose                                            |
+| --------------------------------------------- | -------------------------------------------------- |
+| `EncryptedAttribute`, `PersonalDataAttribute` | Mark a field as Protected Data or as personal data |

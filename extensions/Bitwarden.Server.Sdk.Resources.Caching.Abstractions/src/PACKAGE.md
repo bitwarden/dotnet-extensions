@@ -18,28 +18,28 @@ dotnet add package Bitwarden.Server.Sdk.Resources.Caching.Abstractions
 
 ## Configuration
 
-| Setting                                            | Read by                     | Default | What it does                                                                                                                  |
-| -------------------------------------------------- | --------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `Caching:Owned:Redis:Configuration`                | A service host and a client | None    | The service cache's Redis connection. Unset, there is no service cache: owners fill nothing and clients always ask the owner. |
-| `Caching:Owned:Resources:{service}:{name}:Enabled` | A service host and a client | `true`  | `false` stops the owner filling that resource, and its clients reading it, so they ask the owner.                             |
+| Setting                                            | Read by                     | Default | What it does                                                                                                                     |
+| -------------------------------------------------- | --------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `Caching:Owned:Redis:Configuration`                | A service host and a client | None    | The service cache's Redis connection. Unset, there is no service cache: a host fills nothing and a client always asks the owner. |
+| `Caching:Owned:Resources:{service}:{type}:Enabled` | A service host and a client | `true`  | `false` tells the owner's host not to fill that resource, and its clients not to read it, so they ask the owner.                 |
 
 The keys are public constants: `OwnedCacheEntry.ConnectionKey` and `OwnedCacheEntry.ResourcesSection`.
 
 ## Key concepts
 
 - **The owner fills, its callers read.** The service that owns the data fills entries under its own prefix,
-  `OwnedCacheEntry.Prefix(service)`, and only it writes there. `OwnedCacheEntry` holds the key layout, the hash fields
+  `OwnedCacheEntry.Prefix(service)`, and a host writes only there. `OwnedCacheEntry` holds the key layout, the hash fields
   and the settings.
 - **Each resource is one Redis hash:**
 
-| Field  | Holds                                                                        |
-| ------ | ---------------------------------------------------------------------------- |
-| `v`    | The row's version when it was read, or when it changed                       |
-| `o`    | The row's owner, as `{"organization":"..."}`; absent for a row nobody owns   |
-| `d`    | The resource as the service serves it, less what it works out per caller     |
-| `f`    | The format a resource's entry is written in, `OwnedCacheEntry.CurrentFormat` |
-| `none` | Nothing is recorded under the key                                            |
-| `gone` | A tombstone: the row changed or was deleted at version `v`                   |
+| Field  | Holds                                                                                                       |
+| ------ | ----------------------------------------------------------------------------------------------------------- |
+| `v`    | The row's version when it was read, or when it changed                                                      |
+| `o`    | The row's owner, as `{"organization":"..."}`; absent for a row nobody owns                                  |
+| `d`    | The resource as the service serves it, less what it works out per caller; a cached read-many's, their array |
+| `f`    | The format a resource's entry is written in, `OwnedCacheEntry.CurrentFormat`                                |
+| `none` | Nothing is recorded under the key                                                                           |
+| `gone` | A tombstone: the row changed or was deleted at version `v`                                                  |
 
 ## Usage
 
@@ -84,7 +84,30 @@ public static class WidgetByMakerCacheKeys
 
 The template is `widget-service:widget:by-maker:{organization}:{key}`. The owner's kind is `organization`, `user` or
 `provider`, filled from `{organization}`, `{user}` or `{provider}`. `Key` returns null when the template names a party
-that isn't given, or is given as `Guid.Empty`: there is then no entry to read, so ask the owner.
+that isn't given, or is given as `Guid.Empty`: there is then no entry to read, so ask the owner. The overload that
+takes only a key throws `ArgumentException` for a template that names a party, since a key with its party unfilled
+would be one entry every party shares.
+
+### Key a cached read-many
+
+A cached read-many is one entry holding every resource of the party a call carries, in one order. Its resource is its
+own, so the template names only the resource and the party, which a reader fills from its call.
+
+`OwnWidgetCacheKeys.cs`:
+
+```csharp
+using Bitwarden.Server.Sdk.Resources.Caching;
+
+public static class OwnWidgetCacheKeys
+{
+    private static readonly string Template = OwnedCacheEntry.ReadManyTemplate("widget-service", "own-widget", "user");
+
+    public static string? For(Guid user) => OwnedCacheEntry.Key(Template, null, null, user, null);
+}
+```
+
+The template is `widget-service:own-widget:read-many:{user}`, and the entry's `d` is the array of resources in the
+read's order.
 
 ### Read a secret that derives keys
 
@@ -113,8 +136,8 @@ base64 of 32 bytes throws everywhere. Each message names the setting, never its 
 ## Gotchas and constraints
 
 - **Check the owner beside the data.** A reader checks `o` itself and never trusts the payload for whose row it is.
-- **A tombstone is a miss.** It also refuses a fill of any older version, so a slow read can't put back a value a later
-  change replaced.
+- **A tombstone is a miss.** A host also refuses a fill of any older version under it, so a slow read can't put back a
+  value a later change replaced.
 - **What an entry holds is the owner's choice.** This package names the fields, not what goes in `d`. An owner fills an
   entry only with attributes every reader of the cache may see: it is Data at Rest in Redis, readable by anyone with
   read access to the owner's prefix.

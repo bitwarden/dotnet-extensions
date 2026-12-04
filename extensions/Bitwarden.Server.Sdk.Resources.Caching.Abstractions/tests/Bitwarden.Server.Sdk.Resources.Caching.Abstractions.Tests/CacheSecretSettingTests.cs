@@ -5,7 +5,7 @@ using Microsoft.Extensions.Primitives;
 namespace Bitwarden.Server.Sdk.Resources.Caching.Abstractions.Tests;
 
 /// <summary>
-/// The one rule every derived-key secret is read by: required outside Development, never the public development
+/// The rule a derived-key secret is read by: required outside Development, never the public development
 /// secret where required, and never quoted.
 /// </summary>
 public sealed class CacheSecretSettingTests
@@ -52,7 +52,7 @@ public sealed class CacheSecretSettingTests
         var unset = Assert.Throws<InvalidOperationException>(() =>
             CacheSecretSetting.Read(Configuration(null), Key, "Production", "when counts are shared in Redis"));
         var development = Assert.Throws<InvalidOperationException>(() =>
-            CacheSecretSetting.Read(Configuration(CacheSecret.Development.ToString()), Key, "Production", "when counts are shared in Redis"));
+            CacheSecretSetting.Read(Configuration(Base64(CacheSecret.Development)), Key, "Production", "when counts are shared in Redis"));
 
         Assert.Equal($"{Key} must be set when counts are shared in Redis outside Development.", unset.Message);
         Assert.Equal(
@@ -63,12 +63,12 @@ public sealed class CacheSecretSettingTests
     [Fact]
     public void Read_TheDevelopmentSecretOutsideDevelopment_Throws()
     {
-        var value = CacheSecret.Development.ToString();
+        var value = Base64(CacheSecret.Development);
 
         var exception = Assert.Throws<InvalidOperationException>(() =>
             CacheSecretSetting.Read(Configuration(value), Key, "Production"));
 
-        Assert.Contains(Key, exception.Message);
+        Assert.Equal($"{Key} may not be the development secret outside Development.", exception.Message);
         Assert.DoesNotContain(value, exception.Message);
     }
 
@@ -77,7 +77,7 @@ public sealed class CacheSecretSettingTests
     {
         Assert.Equal(
             CacheSecret.Development,
-            CacheSecretSetting.Read(Configuration(CacheSecret.Development.ToString()), Key, "Development"));
+            CacheSecretSetting.Read(Configuration(Base64(CacheSecret.Development)), Key, "Development"));
     }
 
     // A caller may narrow when it is required: not required, an unset or development secret is allowed anywhere.
@@ -85,7 +85,7 @@ public sealed class CacheSecretSettingTests
     public void Read_NotRequired_AllowsUnsetAndTheDevelopmentSecret()
     {
         Assert.Equal(CacheSecret.Development, CacheSecretSetting.Read(null, Key, required: false));
-        Assert.Equal(CacheSecret.Development, CacheSecretSetting.Read(CacheSecret.Development.ToString(), Key, required: false));
+        Assert.Equal(CacheSecret.Development, CacheSecretSetting.Read(Base64(CacheSecret.Development), Key, required: false));
     }
 
     [Theory]
@@ -93,7 +93,7 @@ public sealed class CacheSecretSettingTests
     [InlineData("Production")]
     public void Read_ReadsBase64(string environment)
     {
-        Assert.Equal(Secret, CacheSecretSetting.Read(Configuration(Secret.ToString()), Key, environment));
+        Assert.Equal(Secret, CacheSecretSetting.Read(Configuration(Base64(Secret)), Key, environment));
     }
 
     // Neither the message nor an inner exception quotes what was configured.
@@ -112,13 +112,51 @@ public sealed class CacheSecretSettingTests
     }
 
     [Fact]
-    public void Read_NullOrEmptyArguments_Throw()
+    public void Read_NullConfiguration_Throws()
     {
-        Assert.Throws<ArgumentNullException>(() => CacheSecretSetting.Read(null!, Key, "Production"));
-        Assert.Throws<ArgumentNullException>(() => CacheSecretSetting.Read(Configuration(null), Key, null!));
-        Assert.ThrowsAny<ArgumentException>(() => CacheSecretSetting.Read(Configuration(null), " ", "Production"));
-        Assert.ThrowsAny<ArgumentException>(() => CacheSecretSetting.Read(null, "", required: true));
+        var exception = Assert.Throws<ArgumentNullException>(() => CacheSecretSetting.Read(null!, Key, "Production"));
+
+        Assert.Equal("configuration", exception.ParamName);
     }
+
+    [Fact]
+    public void Read_NullEnvironment_Throws()
+    {
+        var exception = Assert.Throws<ArgumentNullException>(() => CacheSecretSetting.Read(Configuration(null), Key, null!));
+
+        Assert.Equal("environmentName", exception.ParamName);
+    }
+
+    [Fact]
+    public void Read_BlankKey_Throws()
+    {
+        var exception = Assert.Throws<ArgumentException>(() => CacheSecretSetting.Read(Configuration(null), " ", "Production"));
+
+        Assert.Equal("key", exception.ParamName);
+    }
+
+    [Fact]
+    public void Read_EmptyKeyForAValue_Throws()
+    {
+        var exception = Assert.Throws<ArgumentException>(() => CacheSecretSetting.Read(null, "", required: true));
+
+        Assert.Equal("key", exception.ParamName);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData(" ")]
+    public void Read_NoWhatMakesItRequired_NamesNothingElse(string? requiredWhen)
+    {
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            CacheSecretSetting.Read(Configuration(null), Key, "Production", requiredWhen));
+
+        Assert.Equal($"{Key} must be set outside Development.", exception.Message);
+    }
+
+    // Built from the bytes, not CacheSecret.ToString, which need not write the secret out.
+    private static string Base64(CacheSecret secret) => Convert.ToBase64String(secret.AsSpan());
 
     private static IConfiguration Configuration(string? secret) => new SecretOnly(secret);
 
