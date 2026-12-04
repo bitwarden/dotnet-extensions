@@ -60,7 +60,6 @@ public sealed class ServiceTokenProviderTests
         Assert.Equal(1, identity.Issued);
     }
 
-    // Many calls at the renewal time share one fetch.
     [Fact]
     public async Task GetAsync_ManyCallsPastTheRenewalTime_FetchOnce()
     {
@@ -93,8 +92,6 @@ public sealed class ServiceTokenProviderTests
         Assert.Equal("callee.read", identity.Form["scope"]);
     }
 
-    // The callee is the name its client package registers it under, which is the service's own name, unless
-    // Services:<name>:Audience says otherwise.
     [Theory]
     [InlineData(null, "callee-service")]
     [InlineData("renamed-service", "renamed-service")]
@@ -110,12 +107,9 @@ public sealed class ServiceTokenProviderTests
         Assert.Equal(expected, options.Audience);
     }
 
-    // --- Context tokens --------------------------------------------------------------------
-
     private static readonly Bitwarden.Server.Sdk.Context.ContextAssertion Assertion =
         new(new Guid("a0000000-0000-4000-8000-0000000000a1"), new Guid("b0000000-0000-4000-8000-0000000000b1"), null, """{"v":1,"credential":"USER"}""");
 
-    // RFC 8693 at Identity, as this service, for its callee, with the person's token as the subject.
     [Fact]
     public async Task GetContextTokenAsync_ExchangesTheSubjectForTheCallee()
     {
@@ -138,7 +132,6 @@ public sealed class ServiceTokenProviderTests
         Assert.Equal(Assertion.Context, form["context"]);
     }
 
-    // The service's own word: its own token for the callee is the subject.
     [Fact]
     public async Task GetContextTokenAsync_WithNoSubject_PresentsItsOwnToken()
     {
@@ -151,7 +144,6 @@ public sealed class ServiceTokenProviderTests
         Assert.Equal(2, identity.Issued);
     }
 
-    // A context token the service was called with is passed on as one.
     [Fact]
     public async Task GetContextTokenAsync_WithAContextTokenAsTheSubject_SaysSo()
     {
@@ -164,7 +156,6 @@ public sealed class ServiceTokenProviderTests
         Assert.Equal("urn:bitwarden:params:oauth:token-type:caller-context", identity.Form!["subject_token_type"]);
     }
 
-    // Kept for the same subject and context until its renewal time; another context is another token.
     [Fact]
     public async Task GetContextTokenAsync_KeepsEachUntilItsRenewalTime()
     {
@@ -201,7 +192,6 @@ public sealed class ServiceTokenProviderTests
         Assert.NotEqual(other, own);
     }
 
-    // Refused: the call fails rather than going without.
     [Fact]
     public async Task GetContextTokenAsync_Refused_Throws()
     {

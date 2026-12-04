@@ -34,7 +34,6 @@ public sealed class ClientPipelineTests
         Assert.Equal("The identity service did not issue a token for calls to callee-service within 0.5 seconds.", unavailable.Detail);
     }
 
-    // The call's own token is held; the RFC 8693 exchange for its context is what hangs.
     [Fact]
     public async Task Call_IdentityNeverAnswersTheContextExchange_IsUnavailableNamingIdentity()
     {
@@ -50,7 +49,6 @@ public sealed class ClientPipelineTests
         Assert.Null(callee.Authorization);
     }
 
-    // Identity slower than the token client's own bound, inside a longer deadline: still Identity, not the callee.
     [Fact]
     public async Task Call_IdentityPastTheTokenClientsBound_IsUnavailableNamingIdentity()
     {

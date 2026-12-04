@@ -19,8 +19,6 @@ public sealed class OutgoingCallTests
         + "OutgoingCall may not name others, but for the organization an operation declared to create one has just "
         + "created, or leave its provider behind (WithoutProvider).";
 
-    // A domain service names the person one call is about, inside a request that names someone
-    // else or nobody.
     [Fact]
     public async Task Send_InsideOutgoingCall_CarriesTheStatedUserInsteadOfTheContexts()
     {
@@ -79,8 +77,6 @@ public sealed class OutgoingCallTests
         }
     }
 
-    // A read made as several calls, page by page: the statement held before the first is stated again for each later
-    // call, which carries exactly what the first did.
     [Fact]
     public async Task Send_HeldStatementStatedAgain_EachCallCarriesWhatTheFirstDid()
     {
@@ -120,7 +116,6 @@ public sealed class OutgoingCallTests
         Assert.Equal(person.ToString(), first.Headers.GetValues(BitwardenHeaders.User).Single());
     }
 
-    // The service's own word about one person stays exactly that on each later call: never more, never the request's.
     [Fact]
     public async Task Send_HeldSystemStatementStatedAgain_EachCallIsTheServicesOwnAboutThePerson()
     {
@@ -146,7 +141,6 @@ public sealed class OutgoingCallTests
         Assert.Equal(CallerCredential.System, Carried(second).Credential);
     }
 
-    // Nothing stated, nothing held: each later call carries the request's context, as the first did.
     [Fact]
     public async Task Send_NothingHeld_StatedAgainStatesNothing()
     {
@@ -225,8 +219,6 @@ public sealed class OutgoingCallTests
         Assert.Equal(EmptyIdentifier("organization"), Assert.Throws<ArgumentException>(() => OutgoingCall.AsSystem(Guid.Empty)).Message);
     }
 
-    // A service listing a person's items across organizations asks about each in turn; the request
-    // itself names none.
     [Fact]
     public async Task Send_InsideOutgoingCallAboutAnOrganization_CarriesItAndKeepsTheContextsUser()
     {
@@ -261,8 +253,6 @@ public sealed class OutgoingCallTests
         Assert.Equal(provider.ToString(), sent.Headers.GetValues(BitwardenHeaders.Provider).Single());
     }
 
-    // A service removing a grantor after a takeover, inside the grantee's request: the call is the
-    // service's own, so neither the grantee nor any provider goes with it.
     [Fact]
     public async Task Send_AsSystem_CarriesTheOrganizationAndNoUserOrProvider()
     {
@@ -283,8 +273,6 @@ public sealed class OutgoingCallTests
         Assert.Null(Carried(sent).RecordedUser);
     }
 
-    // Where the record names a person although the call is the system's: the call names nobody
-    // acting, and the record names them.
     [Fact]
     public async Task Send_AsSystemRecordedAsAPerson_CarriesThePersonOnlyForTheRecord()
     {
@@ -307,8 +295,6 @@ public sealed class OutgoingCallTests
         Assert.Equal("203.0.113.9", carried.ClientIp);
     }
 
-    // A service revoking a person wherever two-step login is required of them: nothing the request
-    // named narrows the call to one organization.
     [Fact]
     public async Task Send_AsSystemAboutAPerson_CarriesThePersonAndNoOrganizationOrProvider()
     {
@@ -328,9 +314,6 @@ public sealed class OutgoingCallTests
         Assert.Equal(CallerCredential.System, Carried(sent).Credential);
     }
 
-    // A service asking whether an organization's single sign-on is enabled, inside an
-    // administrator's invitation: the operation names the organization in its path and
-    // refuses a caller naming an owner, so nothing the request names goes with the call.
     [Fact]
     public async Task Send_AsSystemAboutNobody_CarriesNoUserOrganizationOrProvider()
     {
@@ -360,8 +343,6 @@ public sealed class OutgoingCallTests
         Assert.Equal("203.0.113.9", carried.ClientIp);
     }
 
-    // A service recording a provider's invoice lines when a payment processor's webhook arrives: the
-    // call is the service's own, about the provider the invoice's subscription belongs to, and names nobody else.
     [Fact]
     public async Task Send_AsSystemForAProvider_CarriesTheProviderAndNoUserOrOrganization()
     {
@@ -445,8 +426,6 @@ public sealed class OutgoingCallTests
         Assert.Equal(CallerCredential.User, Carried(sent).Credential);
     }
 
-    // A service asking the acting person's membership in an organization inside a provider's session:
-    // the organization stated, the person and the credential carried, the provider left behind.
     [Fact]
     public async Task Send_AboutOrganizationWithoutProvider_CarriesTheOrganizationAndPersonButNoProvider()
     {
@@ -467,7 +446,6 @@ public sealed class OutgoingCallTests
         Assert.Equal(CallerCredential.User, Carried(sent).Credential);
     }
 
-    // It names an organization, so a product service may not make it.
     [Fact]
     public async Task Send_AboutOrganizationWithoutProviderInAProductService_ThrowsAndSendsNothing()
     {

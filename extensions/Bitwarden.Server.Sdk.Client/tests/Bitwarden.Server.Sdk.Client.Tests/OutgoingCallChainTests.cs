@@ -28,7 +28,6 @@ public sealed class OutgoingCallChainTests
             sent.Headers.GetValues(BitwardenHeaders.CallChain).Single());
     }
 
-    // A request from no service (a person, a job, a message) starts a chain with this service.
     [Fact]
     public async Task Send_InARequestWithNoChain_StartsOneWithThisService()
     {
@@ -37,7 +36,6 @@ public sealed class OutgoingCallChainTests
         Assert.Equal("some-service", sent.Headers.GetValues(BitwardenHeaders.CallChain).Single());
     }
 
-    // The header is this handler's: whatever a call site put there goes, and a process that isn't a service sends none.
     [Fact]
     public async Task Send_WithAChainTheCallSiteSet_ReplacesIt()
     {

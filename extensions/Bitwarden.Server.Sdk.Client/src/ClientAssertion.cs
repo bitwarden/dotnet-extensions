@@ -89,7 +89,6 @@ public sealed class ClientAssertion : IDisposable
             throw new FormatException("The client key is not base64.");
         }
 
-        // Decoded once and zeroed once, whichever kind of key it turns out to be.
         try
         {
             return FromPkcs8(bytes);

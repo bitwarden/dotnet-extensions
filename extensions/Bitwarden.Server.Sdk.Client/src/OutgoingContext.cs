@@ -53,8 +53,6 @@ internal static class OutgoingContext
                 misuse);
         }
 
-        // A system call carries a person only when it is about one, and a provider only when it is
-        // about one (OutgoingCall.AsSystem, OutgoingCall.AsSystemAbout, OutgoingCall.AsSystemForProvider).
         if (stated is { System: true } system)
         {
             return (system.Organization, system.User, system.Provider);

@@ -154,7 +154,6 @@ public sealed class CachedReadsTests(RedisFixture redis) : IClassFixture<RedisFi
         Assert.Contains("Children of Dune", (await reads.ReadAsync("getBook", _book, ["title"], Token)).Resource, StringComparison.Ordinal);
     }
 
-    // No fieldset asks for every attribute: a hit, whole, where nothing is worked out per caller.
     [Fact]
     public async Task ReadAsync_NoFieldsetNothingPerCaller_HitWhole()
     {
@@ -176,7 +175,6 @@ public sealed class CachedReadsTests(RedisFixture redis) : IClassFixture<RedisFi
         Assert.Equal(CachedAnswerKind.Miss, (await Reads().ReadAsync("getBook", _book, [], Token)).Kind);
     }
 
-    // An entry or a contract in a format this client doesn't know is a miss.
     [Theory]
     [InlineData("getBook", "2")]
     [InlineData("getBook", null)]
@@ -270,7 +268,6 @@ public sealed class CachedReadsTests(RedisFixture redis) : IClassFixture<RedisFi
         Assert.Equal(CachedAnswerKind.Miss, (await Reads().ReadAsync("listQuotas", Ours, ["limit"], Token)).Kind);
     }
 
-    // Data the client can't shape is a miss too: not JSON, not an object, or an object naming an attribute twice.
     [Theory]
     [InlineData("not json")]
     [InlineData("[1]")]
@@ -292,7 +289,6 @@ public sealed class CachedReadsTests(RedisFixture redis) : IClassFixture<RedisFi
         Assert.Equal(CachedAnswerKind.Miss, (await Reads().ReadAsync("listPermits", key, ["limit"], Token)).Kind);
     }
 
-    // A contract that doesn't say a resource is read across owners keeps the owner check.
     [Fact]
     public async Task ReadAsync_OwnedResourceAnotherOrganization_Miss()
     {
@@ -375,7 +371,6 @@ public sealed class CachedReadsTests(RedisFixture redis) : IClassFixture<RedisFi
         {
             Assert.Equal(CachedAnswerKind.Hit, (await Reads().ReadAsync("getBook", _book, ["title"], Token)).Kind);
 
-            // Used up, as the call it replaced would have used it.
             var refusal = Assert.Throws<InvalidOperationException>(() => OutgoingCall.Take());
             Assert.Equal(
                 "OutgoingCall states the context of one outgoing call, and a second call was made inside the same statement. "
@@ -413,7 +408,6 @@ public sealed class CachedReadsTests(RedisFixture redis) : IClassFixture<RedisFi
         Assert.True(DateTime.UtcNow - started < TimeSpan.FromSeconds(2));
     }
 
-    // Redis refusing the read (here, the key holds a string rather than an entry) is a miss, and the cache rests.
     [Fact]
     public async Task ReadAsync_RedisRefusesTheRead_MissAndRests()
     {
@@ -425,7 +419,6 @@ public sealed class CachedReadsTests(RedisFixture redis) : IClassFixture<RedisFi
         Assert.Null(await _connection.DatabaseAsync());
     }
 
-    // A connection string StackExchange.Redis can't parse fails every read: each is a miss, never a failed call.
     [Fact]
     public async Task ReadAsync_ConnectionStringRedisCannotParse_Miss()
     {
@@ -469,8 +462,6 @@ public sealed class CachedReadsTests(RedisFixture redis) : IClassFixture<RedisFi
         Assert.Equal(["title", "version"], reads["getBook"].Fields.Order());
     }
 
-    // A cached read-many: the page asked for, sliced in the entry's order, each resource shaped to the fields asked for,
-    // with the person's whole count, for the person the call carries.
     [Theory]
     [InlineData(1, 1, new[] { "Anathem" })]
     [InlineData(2, 1, new[] { "Cryptonomicon" })]
@@ -493,7 +484,6 @@ public sealed class CachedReadsTests(RedisFixture redis) : IClassFixture<RedisFi
         Assert.Equal(person, _context.UserId);
     }
 
-    // With no fieldset, every attribute the entry holds, which is every attribute a read-many has.
     [Fact]
     public async Task ReadManyAsync_NoFieldset_EveryAttribute()
     {
@@ -505,9 +495,6 @@ public sealed class CachedReadsTests(RedisFixture redis) : IClassFixture<RedisFi
         Assert.True(page.RootElement[0].GetProperty("attributes").TryGetProperty("organization", out _));
     }
 
-    // The read-many answers only a page of itself: a read of one, a page of an operation caching one resource, a call
-    // carrying an organization, a field the entry doesn't hold, or an asserting caller the operation doesn't admit, all
-    // miss.
     [Fact]
     public async Task ReadManyAsync_AnythingButAPageOfTheReadMany_Misses()
     {
@@ -522,7 +509,6 @@ public sealed class CachedReadsTests(RedisFixture redis) : IClassFixture<RedisFi
         Assert.Equal(CachedAnswerKind.Miss, (await reads.ReadManyAsync("listOpenLoans", 1, 10, ["title"], Token)).Kind);
     }
 
-    // Another person's entry is never this person's: the owner is checked as for any read.
     [Fact]
     public async Task ReadManyAsync_AnEntryOwnedBySomebodyElse_Misses()
     {
@@ -568,7 +554,6 @@ public sealed class CachedReadsTests(RedisFixture redis) : IClassFixture<RedisFi
         Assert.Equal(3, answer.AsList<Loan>()!.Count);
     }
 
-    // An operation the contract publishes as no read-many, or doesn't publish, has no whole entry to read.
     [Theory]
     [InlineData("getLoan")]
     [InlineData("listNothing")]
@@ -634,7 +619,6 @@ public sealed class CachedReadsTests(RedisFixture redis) : IClassFixture<RedisFi
         var database = _redis.GetDatabase();
         await database.KeyDeleteAsync(key);
 
-        // An entry carries its format, as the owner writes it, unless the test says otherwise.
         if (!fields.Any(field => field.Name == OwnedCacheEntry.Format))
         {
             fields = [.. fields, (OwnedCacheEntry.Format, "1")];

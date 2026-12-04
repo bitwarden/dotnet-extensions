@@ -127,7 +127,6 @@ public sealed class ServiceFaultHandlerTests
         Assert.Equal("Only.", actual.Message);
     }
 
-    // A service's own codes are left for its client to interpret.
     [Fact]
     public async Task Send_ServiceRefusesWithCodesOfItsOwn_LeftForItsClient()
     {
@@ -140,8 +139,6 @@ public sealed class ServiceFaultHandlerTests
         Assert.Equal("The service answered 422 UnprocessableEntity.", actual.Message);
     }
 
-    // Each code the handler knows is the exception it means, with the callee's detail, or that exception's own wording
-    // where the callee gave none.
     [Theory]
     [ClassData(typeof(KnownCodes))]
     public async Task Send_ServiceRefusesWithAKnownCode_TheExceptionItMeans(
@@ -195,7 +192,6 @@ public sealed class ServiceFaultHandlerTests
         }
     }
 
-    // A conflict is the platform's conflict.
     [Fact]
     public async Task Send_AnotherConflict_StillAConflict()
     {
