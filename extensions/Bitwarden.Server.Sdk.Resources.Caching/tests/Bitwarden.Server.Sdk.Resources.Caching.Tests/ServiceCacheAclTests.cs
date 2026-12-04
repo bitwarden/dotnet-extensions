@@ -83,7 +83,11 @@ public sealed class ServiceCacheAclTests
 
         // Refused, naming the setting and never echoing the connection string.
         var refusal = Assert.Throws<InvalidOperationException>(() => ServiceCacheAcl.RequireUser(configuration, Setting, environment));
-        Assert.Contains(Setting, refusal.Message);
+        Assert.Equal(
+            $"{Setting} must name a Redis user of this service's own (user=...) outside Development: "
+            + "without one the connection is Redis's default user, which access control can't confine to the service's prefix. "
+            + "Give each service its own user (ServiceCacheAcl).",
+            refusal.Message);
         Assert.DoesNotContain("secret-value", refusal.Message);
         Assert.DoesNotContain("localhost", refusal.Message);
         Assert.DoesNotContain("shelf-service", refusal.Message);
@@ -93,12 +97,20 @@ public sealed class ServiceCacheAclTests
     [InlineData(null)]
     [InlineData("")]
     [InlineData(" ")]
-    public void RequireUser_WithoutASettingName_Refused(string? setting) =>
-        Assert.ThrowsAny<ArgumentException>(() => ServiceCacheAcl.RequireUser("localhost:6379", setting!, "Production"));
+    public void RequireUser_WithoutASettingName_Refused(string? setting)
+    {
+        var refusal = Assert.ThrowsAny<ArgumentException>(() => ServiceCacheAcl.RequireUser("localhost:6379", setting!, "Production"));
+
+        Assert.Equal("setting", refusal.ParamName);
+    }
 
     [Fact]
-    public void RequireUser_WithoutAnEnvironment_Refused() =>
-        Assert.Throws<ArgumentNullException>(() => ServiceCacheAcl.RequireUser("localhost:6379", Setting, null!));
+    public void RequireUser_WithoutAnEnvironment_Refused()
+    {
+        var refusal = Assert.Throws<ArgumentNullException>(() => ServiceCacheAcl.RequireUser("localhost:6379", Setting, null!));
+
+        Assert.Equal("environmentName", refusal.ParamName);
+    }
 
     [Fact]
     public void WarnWithoutUser_WarnsWithoutTheConnectionString()
@@ -137,20 +149,31 @@ public sealed class ServiceCacheAclTests
     public void User_OnePassword_ResetsAndHoldsIt() =>
         Assert.StartsWith("shelf-service on resetpass >only-secret resetkeys ", ServiceCacheAcl.User("shelf-service", "only-secret", reads: []));
 
-    public static TheoryData<string[]> RefusedPasswords => new()
+    public static TheoryData<string[], string> RefusedPasswords => new()
     {
-        Array.Empty<string>(),
-        new[] { "one", "two", "three" },
-        new[] { "same", "same" },
-        new[] { "has space" },
-        new[] { "ends-a-rule +@all" },
-        new[] { " " },
+        { Array.Empty<string>(), "A service cache user holds one password, or two while it is rotated; 0 were given." },
+        { new[] { "one", "two", "three" }, "A service cache user holds one password, or two while it is rotated; 3 were given." },
+        { new[] { "same", "same" }, "A service cache user's passwords must differ." },
+        { new[] { "has space" }, "A service cache password may not contain whitespace." },
+        { new[] { "ends-a-rule +@all" }, "A service cache password may not contain whitespace." },
     };
 
     [Theory]
     [MemberData(nameof(RefusedPasswords))]
-    public void User_PasswordsThatAreNotOneOrTwoDistinctWords_Refused(string[] passwords) =>
-        Assert.Throws<ArgumentException>(() => ServiceCacheAcl.User("shelf-service", passwords, reads: []));
+    public void User_PasswordsThatAreNotOneOrTwoDistinctWords_Refused(string[] passwords, string expected)
+    {
+        var refusal = Assert.Throws<ArgumentException>(() => ServiceCacheAcl.User("shelf-service", passwords, reads: []));
+
+        Assert.Equal($"{expected} (Parameter 'passwords')", refusal.Message);
+    }
+
+    [Fact]
+    public void User_ABlankPassword_Refused()
+    {
+        var refusal = Assert.Throws<ArgumentException>(() => ServiceCacheAcl.User("shelf-service", [" "], reads: []));
+
+        Assert.Equal("passwords", refusal.ParamName);
+    }
 
     // A name is a user's name and the start of a key pattern: a space would start another rule, and '*', '?' or '['
     // would reach other services' prefixes.
@@ -159,11 +182,28 @@ public sealed class ServiceCacheAclTests
     [InlineData("shelf-service +@all")]
     [InlineData("shelf?")]
     [InlineData("shelf[s]")]
-    [InlineData("shelf:service")]
     public void Keys_NameThatIsNotAUserName_Refused(string name)
     {
-        Assert.Throws<ArgumentException>(() => ServiceCacheAcl.Keys(name, []));
-        Assert.Throws<ArgumentException>(() => ServiceCacheAcl.Keys("shelf-service", [name]));
+        const string Refusal = "A service cache user's name may hold only letters, digits, '-', '_' and '.'.";
+
+        var service = Assert.Throws<ArgumentException>(() => ServiceCacheAcl.Keys(name, []));
+        var read = Assert.Throws<ArgumentException>(() => ServiceCacheAcl.Keys("shelf-service", [name]));
+
+        Assert.Equal($"{Refusal} (Parameter 'name')", service.Message);
+        Assert.Equal($"{Refusal} (Parameter 'reads')", read.Message);
+    }
+
+    // A ':' is refused first by the rule every name in a key follows.
+    [Fact]
+    public void Keys_NameWithAColon_Refused()
+    {
+        const string Refusal = "A name in a key may not contain ':', '{' or '}'. (Parameter 'service')";
+
+        var service = Assert.Throws<ArgumentException>(() => ServiceCacheAcl.Keys("shelf:service", []));
+        var read = Assert.Throws<ArgumentException>(() => ServiceCacheAcl.Keys("shelf-service", ["shelf:service"]));
+
+        Assert.Equal(Refusal, service.Message);
+        Assert.Equal(Refusal, read.Message);
     }
 
     // A tool writing an ACL file reads these constants, so they must be the prefixes the cache's keys are written under.

@@ -39,7 +39,7 @@ public sealed class CacheWritesTests(RedisFixture redis) : IClassFixture<RedisFi
         using var response = await PostAsync(host, $"/api/v1/loans/{_loan}/actions/return");
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
-        Assert.Contains("could not be told of the change", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Equal("The service cache service could not be told of the change.", await ShelfHost.DetailAsync(response));
         Assert.False(await ReturnedAsync(host));
     }
 
@@ -51,6 +51,7 @@ public sealed class CacheWritesTests(RedisFixture redis) : IClassFixture<RedisFi
         using var response = await PostAsync(host, $"/api/v1/loans/{_loan}/actions/return-in-transaction");
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Equal("The service cache service could not be told of the change.", await ShelfHost.DetailAsync(response));
         Assert.False(await ReturnedAsync(host));
     }
 
@@ -62,6 +63,7 @@ public sealed class CacheWritesTests(RedisFixture redis) : IClassFixture<RedisFi
         using var response = await SendAsync(host, HttpMethod.Delete, $"/api/v1/loans/{_loan}");
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Equal("The service cache service could not be told of the change.", await ShelfHost.DetailAsync(response));
         await host.InScopeAsync(Library, async database =>
             Assert.True(await database.Loans.AnyAsync(loan => loan.Id == _loan, TestContext.Current.CancellationToken)));
     }
@@ -72,12 +74,13 @@ public sealed class CacheWritesTests(RedisFixture redis) : IClassFixture<RedisFi
     {
         await using var host = await StartAsync(Unreachable);
 
-        await Assert.ThrowsAsync<ServiceUnavailableException>(() => host.InScopeAsync(Library, async database =>
+        var refusal = await Assert.ThrowsAsync<ServiceUnavailableException>(() => host.InScopeAsync(Library, async database =>
         {
             (await database.Loans.SingleAsync(loan => loan.Id == _loan, TestContext.Current.CancellationToken)).Returned = true;
             await database.SaveChangesAsync(TestContext.Current.CancellationToken);
         }));
 
+        Assert.Equal("The service cache service could not be told of the change.", refusal.Message);
         Assert.False(await ReturnedAsync(host));
     }
 
@@ -93,8 +96,11 @@ public sealed class CacheWritesTests(RedisFixture redis) : IClassFixture<RedisFi
             (await database.Loans.SingleAsync(loan => loan.Id == _loan, TestContext.Current.CancellationToken)).Returned = true;
             await database.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-            await Assert.ThrowsAsync<ServiceUnavailableException>(() => transaction.CommitAsync(TestContext.Current.CancellationToken));
-            await Assert.ThrowsAsync<ServiceUnavailableException>(() => transaction.CommitAsync(TestContext.Current.CancellationToken));
+            var first = await Assert.ThrowsAsync<ServiceUnavailableException>(() => transaction.CommitAsync(TestContext.Current.CancellationToken));
+            var again = await Assert.ThrowsAsync<ServiceUnavailableException>(() => transaction.CommitAsync(TestContext.Current.CancellationToken));
+
+            Assert.Equal("The service cache service could not be told of the change.", first.Message);
+            Assert.Equal("The service cache service could not be told of the change.", again.Message);
         });
 
         Assert.False(await ReturnedAsync(host));
@@ -179,8 +185,7 @@ public sealed class CacheWritesTests(RedisFixture redis) : IClassFixture<RedisFi
     // A tombstone must outlive a fill read before its change, and an arrival's tombstone, living the commit allowance,
     // a fill read before its change committed.
     [Theory]
-    [InlineData("00:00:10", false, "CommitAllowance")]
-    [InlineData(null, true, "tombstones live")]
+    [ClassData(typeof(TombstoneTimeRefusals))]
     public async Task Start_TimesATombstoneWouldNotOutlive_Refused(string? allowance, bool brief, string expected)
     {
         var settings = new Dictionary<string, string?>();
@@ -195,7 +200,7 @@ public sealed class CacheWritesTests(RedisFixture redis) : IClassFixture<RedisFi
                 .AddOwnedCache<ShelfContext>(),
             settings: settings));
 
-        Assert.Contains(expected, refusal.Message);
+        Assert.Equal(expected, refusal.Message);
     }
 
     private async Task<ShelfHost> StartAsync(string cache, CacheWrites writes = CacheWrites.Refuse, IOwnedCacheStore? store = null)

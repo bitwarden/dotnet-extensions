@@ -252,6 +252,7 @@ public sealed partial class CacheableListQueryTests(RedisFixture redis) : IClass
             using var response = await host.Client().SendAsync(request, Ct);
 
             Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+            Assert.Equal("The service cache service could not be told of the change.", await ShelfHost.DetailAsync(response));
             await host.InScopeAsync(_branch, async database =>
                 Assert.False((await database.Loans.SingleAsync(row => row.Id == _first, Ct)).Returned));
         }
@@ -274,7 +275,9 @@ public sealed partial class CacheableListQueryTests(RedisFixture redis) : IClass
             await database.Loans.Where(row => row.Id == _first)
                 .ExecuteUpdateAsync(set => set.SetProperty(row => row.Returned, true), Ct)));
 
-        Assert.Contains("ExecuteUpdate on LoanEntity is refused", refusal.Message);
+        Assert.Equal(
+            "ExecuteUpdate on LoanEntity is refused: the service cache's entries are built from it, and a write in bulk passes no row through the change tracker, so they would never be invalidated. Load the rows and save them, in batches where there are many.",
+            refusal.Message);
     }
 
     [Fact]
@@ -385,26 +388,22 @@ public sealed partial class CacheableListQueryTests(RedisFixture redis) : IClass
         var refusal = await Assert.ThrowsAsync<InvalidOperationException>(() => ShelfHost.StartAsync(redis.Service, services =>
             services.AddQuery<IListOpenLoans, OtherScopeOpenLoansList>().AddOwnedCache<ShelfContext>()));
 
-        Assert.Contains("demands shelves.read, not the read-many's loans.other", refusal.Message);
+        Assert.Equal(
+            "The service's endpoints do not meet the standards:\n  - OpenLoansEndpoints.ListOpenLoans serves the cached read-many OtherScopeOpenLoansList, but it demands shelves.read, "
+            + "not the read-many's loans.other. A client repeats only the read's scope, its party and the page, so a cached copy would answer callers the service refuses or a page the service wouldn't give.",
+            refusal.Message);
     }
 
     // Each shape a client couldn't repeat refuses the host: something it could answer by, a page it couldn't slice, or
     // a context or scope it doesn't publish.
     [Theory]
-    [InlineData("filtered", "it takes 'title' besides the fieldset, the page number, the page size")]
-    [InlineData("sorted", "it takes 'sort' besides the fieldset, the page number, the page size")]
-    [InlineData("unpaged", "it doesn't take the page number and the page size")]
-    [InlineData("small-pages", "its page holds at most 10, fewer than the 200 an entry holds")]
-    [InlineData("organization-optional", "it doesn't forbid the organization in context")]
-    [InlineData("any-scope", "it accepts any of several scopes")]
-    [InlineData("filter", "it has endpoint filters")]
+    [ClassData(typeof(ReadManyShapeRefusals))]
     public async Task Start_AReadManyShapeAClientCannotRepeat_Refused(string shape, string expected)
     {
         var refusal = await Assert.ThrowsAsync<InvalidOperationException>(() => ShelfHost.StartAsync(redis.Service, services =>
             services.AddSingleton(new ReadManyRefusal(shape)).AddQuery<IListOpenLoans, OpenLoansList>().AddOwnedCache<ShelfContext>()));
 
-        Assert.Contains("serves the cached read-many OpenLoansList", refusal.Message);
-        Assert.Contains(expected, refusal.Message);
+        Assert.Equal(expected, refusal.Message);
     }
 
     [Fact]
@@ -413,7 +412,10 @@ public sealed partial class CacheableListQueryTests(RedisFixture redis) : IClass
         var refusal = await Assert.ThrowsAsync<InvalidOperationException>(() => ShelfHost.StartAsync(redis.Service, services =>
             services.AddQuery<IListOpenLoans, TitleOrderedOpenLoansList>().AddOwnedCache<ShelfContext>()));
 
-        Assert.Contains("orders its read-many last by LoanEntity.Title, which isn't unique", refusal.Message);
+        Assert.Equal(
+            "TitleOrderedOpenLoansList orders its read-many last by LoanEntity.Title, which isn't unique. "
+            + "Its order ends in a unique column, so rows that tie are always read in the same order.",
+            refusal.Message);
     }
 
     // Only a change to one of its own rows invalidates an entry, so a read-many reading another table, through a
@@ -423,7 +425,10 @@ public sealed partial class CacheableListQueryTests(RedisFixture redis) : IClass
     {
         var refusal = Assert.Throws<InvalidOperationException>(() => ShelfQueries.Declare<PlacedShelvesList, PlacedShelvesList>());
 
-        Assert.Contains("PlacedShelvesList selects its rows (Where) by ShelfEntity.Placements, which is no column of its own", refusal.Message);
+        Assert.Equal(
+            "PlacedShelvesList selects its rows (Where) by ShelfEntity.Placements, which is no column of its own. "
+            + "A cached read-many reads only its own table's columns: only a change to one of its rows invalidates its entry.",
+            refusal.Message);
     }
 
     [Fact]
@@ -431,7 +436,10 @@ public sealed partial class CacheableListQueryTests(RedisFixture redis) : IClass
     {
         var refusal = Assert.Throws<InvalidOperationException>(() => ShelfQueries.Declare<IListOpenLoans, NarrowingOrderOpenLoansList>());
 
-        Assert.Contains("NarrowingOrderOpenLoansList's read-many order (OrderBy) calls Where", refusal.Message);
+        Assert.Equal(
+            "NarrowingOrderOpenLoansList's read-many order (OrderBy) calls Where. "
+            + "Its order only orders its rows (OrderBy, ThenBy and their descending forms): which rows it holds is its Where alone.",
+            refusal.Message);
     }
 
     [Fact]
@@ -439,7 +447,10 @@ public sealed partial class CacheableListQueryTests(RedisFixture redis) : IClass
     {
         var refusal = Assert.Throws<InvalidOperationException>(() => ShelfQueries.Declare<IListOpenLoans, UnorderedOpenLoansList>());
 
-        Assert.Contains("without its order (OrderBy)", refusal.Message);
+        Assert.Equal(
+            "UnorderedOpenLoansList declares a cached read-many of OpenLoan without its order (OrderBy). "
+            + "A cached read-many declares every part of itself.",
+            refusal.Message);
     }
 
     // A read-many's resource holds only what its rows hold: one another read gives, with what it works out per caller,
@@ -451,12 +462,19 @@ public sealed partial class CacheableListQueryTests(RedisFixture redis) : IClass
             .AddQuery<IGetLoanQuery, GetLoanQuery>()
             .AddQuery<BorrowersLoansAsLoans, BorrowersLoansAsLoans>()));
 
-        Assert.Contains("BorrowersLoansAsLoans is a cached read-many of loan, which GetLoanQuery also reads", refusal.Message);
+        Assert.Equal(
+            "BorrowersLoansAsLoans is a cached read-many of loan, which GetLoanQuery also reads. "
+            + "A read-many's resource is its own, holding only what its rows hold.",
+            refusal.Message);
     }
 
     [Fact]
-    public void AtMost_LessThanOne_Refused() =>
-        Assert.Throws<ArgumentOutOfRangeException>(() => new CacheableListQueryBuilder<LoanEntity, OpenLoan>().AtMost(0));
+    public void AtMost_LessThanOne_Refused()
+    {
+        var refusal = Assert.Throws<ArgumentOutOfRangeException>(() => new CacheableListQueryBuilder<LoanEntity, OpenLoan>().AtMost(0));
+
+        Assert.Equal("rows", refusal.ParamName);
+    }
 
     private async Task<ShelfHost> StartAsync(
         IReadOnlyDictionary<string, string?>? settings = null,

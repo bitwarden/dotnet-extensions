@@ -92,7 +92,11 @@ public sealed class IncludedRowsTests(RedisFixture redis) : IClassFixture<RedisF
         var refusal = await Assert.ThrowsAsync<InvalidOperationException>(() => ShelfHost.StartAsync(redis.Service, services =>
             services.AddQuery<IGetShelfQuery, DeepShelfQuery>().AddOwnedCache<ShelfContext>()));
 
-        Assert.Contains("which the service cache can't invalidate", refusal.Message);
+        Assert.Equal(
+            "Shelf's cached read includes [Microsoft.EntityFrameworkCore.Query.EntityQueryRootExpression].Include(\"Placements.Shelf\"), "
+            + "which the service cache can't invalidate: not a navigation of the cached row itself. "
+            + "Leave it out of the cached read, or cache what it adds elsewhere.",
+            refusal.Message);
     }
 
     private async Task<ShelfHost> StartAsync()

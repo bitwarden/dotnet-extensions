@@ -101,6 +101,7 @@ public sealed class CacheableQueryTests(RedisFixture redis) : IClassFixture<Redi
         using var response = await host.GetAsync($"/api/v1/books/{_book}?fields[book]=title", Theirs);
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal("The requested resource does not exist.", await ShelfHost.DetailAsync(response));
     }
 
     // "Nothing recorded" under a key is the entry's answer too.
@@ -137,6 +138,7 @@ public sealed class CacheableQueryTests(RedisFixture redis) : IClassFixture<Redi
         using (var another = await host.GetAsync($"/api/v1/quotas/{owner}?fields[quota]=limit", Theirs))
         {
             Assert.Equal(HttpStatusCode.NotFound, another.StatusCode);
+            Assert.Equal("The requested resource does not exist.", await ShelfHost.DetailAsync(another));
         }
 
         Assert.False(await Redis.KeyExistsAsync(key));
@@ -145,12 +147,7 @@ public sealed class CacheableQueryTests(RedisFixture redis) : IClassFixture<Redi
     }
 
     [Theory]
-    [InlineData("filtered", "has endpoint filters")]
-    [InlineData("with-more", "takes 'database'")]
-    [InlineData("by-policy", "requirement or policy of its own")]
-    [InlineData("any-scope", "accepts any of several scopes")]
-    [InlineData("anonymous", "is anonymous")]
-    [InlineData("self-authorized", "authorizes the caller itself")]
+    [ClassData(typeof(UnrepeatableReadRefusals))]
     public async Task Start_ReadAClientCouldNotRepeat_Refused(string refusal, string expected)
     {
         var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => ShelfHost.StartAsync(redis.Service, services => services
@@ -158,7 +155,7 @@ public sealed class CacheableQueryTests(RedisFixture redis) : IClassFixture<Redi
             .AddQuery<IGetBookQuery, GetBookQuery>()
             .AddOwnedCache<ShelfContext>()));
 
-        Assert.Contains(expected, refused.Message);
+        Assert.Equal(expected, refused.Message);
     }
 
     // A host calling AddValidation gives every endpoint the framework's validation filter, which the standards turn off,
@@ -179,7 +176,10 @@ public sealed class CacheableQueryTests(RedisFixture redis) : IClassFixture<Redi
         var refusal = await Assert.ThrowsAsync<InvalidOperationException>(() => ShelfHost.StartAsync(redis.Service, services =>
             services.AddQuery<IGetGuardedQuery, GetGuardedQuery>().AddOwnedCache<ShelfContext>()));
 
-        Assert.Contains("demands the Owner role", refusal.Message);
+        Assert.Equal(
+            "The service's endpoints do not meet the standards:\n  - GuardedEndpoints.GetGuarded reads Guarded through its cacheable query, but it demands the Owner role."
+            + " A client can repeat only a scope and the row's owner, so a cached copy would answer callers the service refuses.",
+            refusal.Message);
     }
 
     [Fact]
@@ -188,13 +188,15 @@ public sealed class CacheableQueryTests(RedisFixture redis) : IClassFixture<Redi
         var refusal = await Assert.ThrowsAsync<InvalidOperationException>(() => ShelfHost.StartAsync(redis.Service, services =>
             services.AddQuery<IGetArchiveQuery, GetArchiveQuery>().AddOwnedCache<ShelfContext>()));
 
-        Assert.Contains("has a query filter of its own", refusal.Message);
+        Assert.Equal(
+            "GetArchiveQuery caches Archive, but ArchiveEntity has a query filter of its own (archive => Not(archive.Archived)) "
+            + "besides row ownership. A client of the cache can't repeat it, so a cached copy would answer reads the service refuses. "
+            + "Read it with an ordinary query instead.",
+            refusal.Message);
     }
 
     [Theory]
-    [InlineData(typeof(FilteredShelfQuery), "a filtered include")]
-    [InlineData(typeof(NarrowedShelfQuery), "shapes its query with Where")]
-    [InlineData(typeof(DeepShelfQuery), "not a navigation of the cached row itself")]
+    [ClassData(typeof(ShapedReadRefusals))]
     public async Task Start_ReadShapedBeyondIncludes_Refused(Type query, string expected)
     {
         var refusal = await Assert.ThrowsAsync<InvalidOperationException>(() => ShelfHost.StartAsync(redis.Service, services =>
@@ -203,7 +205,7 @@ public sealed class CacheableQueryTests(RedisFixture redis) : IClassFixture<Redi
             services.AddOwnedCache<ShelfContext>();
         }));
 
-        Assert.Contains(expected, refusal.Message);
+        Assert.Equal(expected, refusal.Message);
     }
 
     [Fact]
@@ -214,7 +216,10 @@ public sealed class CacheableQueryTests(RedisFixture redis) : IClassFixture<Redi
             .AddQuery<IGetGuardedQuery, GetGuardedQuery>()
             .AddOwnedCache<ShelfContext>()));
 
-        Assert.Contains("disagree on its version or its resource", refusal.Message);
+        Assert.Equal(
+            "GetBookQuery and GetGuardedQuery are cacheable queries of BookEntity that disagree on its version or its resource. "
+            + "Queries of one table read one resource at one version.",
+            refusal.Message);
     }
 
     // Two queries of one table each keep the row under a key of its own; two under one key would overwrite each other.
@@ -226,7 +231,10 @@ public sealed class CacheableQueryTests(RedisFixture redis) : IClassFixture<Redi
             .AddQuery<IGetBorrowersLoanQuery, LoanByIdentifierAgainQuery>()
             .AddOwnedCache<ShelfContext>()));
 
-        Assert.Contains("under the same key", refusal.Message);
+        Assert.Equal(
+            "GetLoanQuery and LoanByIdentifierAgainQuery are cacheable queries of LoanEntity under the same key (service:loan:{key}). "
+            + "Each query of a table declares a key of its own.",
+            refusal.Message);
     }
 
     // Read across owners, an entry answers any holder of the scope: no personal data in it.
@@ -235,7 +243,10 @@ public sealed class CacheableQueryTests(RedisFixture redis) : IClassFixture<Redi
     {
         var refusal = Assert.Throws<InvalidOperationException>(ShelfQueries.Declare<IGetQuotaQuery, QuotaWithContactQuery>);
 
-        Assert.Contains("personal data", refusal.Message);
+        Assert.Equal(
+            "Quota.Contact is personal data ([PersonalData]), and Quota is read across owners, so a cached copy would answer any "
+            + "holder of the scope about anybody. Work it out per caller (PerCaller), or read it within its owner.",
+            refusal.Message);
     }
 
     [Fact]
@@ -262,7 +273,7 @@ public sealed class CacheableQueryTests(RedisFixture redis) : IClassFixture<Redi
     {
         var refusal = Assert.Throws<InvalidOperationException>(ShelfQueries.Declare<IGetBookQuery, MisnamedBookQuery>);
 
-        Assert.Contains("not one of Book's attributes", refusal.Message);
+        Assert.Equal("MisnamedBookQuery declares 'author' per caller, which is not one of Book's attributes.", refusal.Message);
     }
 
     [Fact]
@@ -270,7 +281,10 @@ public sealed class CacheableQueryTests(RedisFixture redis) : IClassFixture<Redi
     {
         var refusal = Assert.Throws<InvalidOperationException>(ShelfQueries.Declare<IGetLabelQuery, GetLabelQuery>);
 
-        Assert.Contains("has no Version", refusal.Message);
+        Assert.Equal(
+            "LabelEntity has no Version. A cached entry is the row at a version; without one a slow read could put an old value "
+            + "back after the change that replaced it.",
+            refusal.Message);
     }
 
     private async Task<ShelfHost> StartAsync(bool validation = false)

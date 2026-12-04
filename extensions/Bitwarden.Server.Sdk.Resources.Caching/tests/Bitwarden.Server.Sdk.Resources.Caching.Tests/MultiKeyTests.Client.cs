@@ -50,6 +50,13 @@ public sealed partial class MultiKeyTests
 
         Assert.Equal(admitted ? Client.CachedAnswerKind.Hit : Client.CachedAnswerKind.Miss, answer.Kind);
         Assert.Equal(admitted ? HttpStatusCode.OK : HttpStatusCode.Forbidden, asked.StatusCode);
+        if (!admitted)
+        {
+            Assert.Equal(
+                "This operation acts for a person only on their own request: the call's context must be delegated from their token, "
+                + "not asserted by the calling service.",
+                await ShelfHost.DetailAsync(asked));
+        }
     }
 
     // A person's own context, delegated from the request behind the call, is answered whatever service makes it.

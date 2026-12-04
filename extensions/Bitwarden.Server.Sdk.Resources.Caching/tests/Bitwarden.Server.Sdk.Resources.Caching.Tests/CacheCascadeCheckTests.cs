@@ -35,8 +35,9 @@ public sealed class CacheCascadeCheckTests(RedisFixture redis) : IClassFixture<R
         var refusal = await Assert.ThrowsAsync<InvalidOperationException>(
             () => ShelfHost.StartAsync(null, services => Register(services, query).AddOwnedCache<ShelfContext>(), environment));
 
-        Assert.Contains($"{query.Name} reads {expected}", refusal.Message);
-        Assert.Contains("CascadeCovered", refusal.Message);
+        Assert.Equal(
+            $"The service cache is built from rows the database deletes or changes through a foreign key the change tracker never sees, so their entries would be read until they expire: {query.Name} reads {expected}. Declare each on its read with CascadeCovered, saying why no entry is left stale, or give the key another delete behaviour.",
+            refusal.Message);
     }
 
     // One warning names every undeclared key, of every read.
@@ -69,14 +70,13 @@ public sealed class CacheCascadeCheckTests(RedisFixture redis) : IClassFixture<R
 
     // A declaration that isn't true of the model refuses the host wherever it runs.
     [Theory]
-    [InlineData(typeof(ParentlessCopyQuery), "not the key an included navigation names CopyEntity by")]
-    [InlineData(typeof(StrayCascadeCopyQuery), "CopyEntity.Title, which is no foreign key")]
+    [ClassData(typeof(UntrueCascadeDeclarations))]
     public async Task Start_DeclarationUntrueOfTheModel_RefusedEverywhere(Type query, string expected)
     {
         var refusal = await Assert.ThrowsAsync<InvalidOperationException>(
             () => ShelfHost.StartAsync(null, services => Register(services, query).AddOwnedCache<ShelfContext>(), "Production"));
 
-        Assert.Contains(expected, refusal.Message);
+        Assert.Equal(expected, refusal.Message);
     }
 
     // A cached read-many is built from rows as a read of one is, so it is held to the same declarations.
@@ -86,7 +86,9 @@ public sealed class CacheCascadeCheckTests(RedisFixture redis) : IClassFixture<R
         var refusal = await Assert.ThrowsAsync<InvalidOperationException>(() => ShelfHost.StartAsync(
             null, services => services.AddQuery<IListCopies, OrganizationsCopiesList>().AddOwnedCache<ShelfContext>()));
 
-        Assert.Contains("OrganizationsCopiesList reads CopyEntity.BranchId (Cascade from BranchEntity)", refusal.Message);
+        Assert.Equal(
+            "The service cache is built from rows the database deletes or changes through a foreign key the change tracker never sees, so their entries would be read until they expire: OrganizationsCopiesList reads CopyEntity.BranchId (Cascade from BranchEntity). Declare each on its read with CascadeCovered, saying why no entry is left stale, or give the key another delete behaviour.",
+            refusal.Message);
     }
 
     [Fact]
@@ -105,7 +107,9 @@ public sealed class CacheCascadeCheckTests(RedisFixture redis) : IClassFixture<R
             services => services.AddQuery<IListCopies, ParentlessOrganizationsCopiesList>().AddOwnedCache<ShelfContext>(),
             "Production"));
 
-        Assert.Contains("not the key an included navigation names CopyEntity by", refusal.Message);
+        Assert.Equal(
+            "ParentlessOrganizationsCopiesList declares CopyEntity.BranchId covered as ParentInvalidated, but it is not the key an included navigation names CopyEntity by: deleting its principal invalidates no entry these rows are read from.",
+            refusal.Message);
     }
 
     [Fact]
@@ -116,9 +120,15 @@ public sealed class CacheCascadeCheckTests(RedisFixture redis) : IClassFixture<R
                 .CascadeCovered<CopyEntity>(copy => copy.BranchId, CascadeCoverage.DependentsLoaded, "loaded").CascadeDeclarations).Properties);
 
     [Fact]
-    public void CascadeCovered_ByAnExpressionThatIsNoProperty_Refused() =>
-        Assert.Throws<ArgumentException>(() => new CacheableQueryBuilder<CopyEntity, Copy>()
+    public void CascadeCovered_ByAnExpressionThatIsNoProperty_Refused()
+    {
+        var refusal = Assert.Throws<ArgumentException>(() => new CacheableQueryBuilder<CopyEntity, Copy>()
             .CascadeCovered<CopyEntity>(copy => copy.Title.Length, CascadeCoverage.DependentsLoaded, "no property"));
+
+        Assert.Equal(
+            "A cascade is declared by the foreign key's properties of CopyEntity, not copy.Title.Length. (Parameter 'foreignKey')",
+            refusal.Message);
+    }
 
     // A key of several properties is declared by them all, in the key's order.
     [Fact]
@@ -131,9 +141,13 @@ public sealed class CacheCascadeCheckTests(RedisFixture redis) : IClassFixture<R
     }
 
     [Fact]
-    public void CascadeCovered_WithoutAReason_Refused() =>
-        Assert.Throws<ArgumentException>(() => new CacheableQueryBuilder<CopyEntity, Copy>()
+    public void CascadeCovered_WithoutAReason_Refused()
+    {
+        var refusal = Assert.Throws<ArgumentException>(() => new CacheableQueryBuilder<CopyEntity, Copy>()
             .CascadeCovered<CopyEntity>(copy => copy.BranchId, CascadeCoverage.DependentsLoaded, " "));
+
+        Assert.Equal("reason", refusal.ParamName);
+    }
 
     // What the declaration promises: deleting the branch with its copies loaded invalidates their entries, and without,
     // the database deletes a copy whose entry is still read.

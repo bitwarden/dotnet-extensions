@@ -65,6 +65,7 @@ public sealed class OwnedCacheTests(RedisFixture redis) : IClassFixture<RedisFix
         using var response = await host.GetAsync($"/api/v1/books/{_book}", Theirs);
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal("The requested resource does not exist.", await ShelfHost.DetailAsync(response));
         Assert.False(await Redis.KeyExistsAsync(BookKey));
     }
 
@@ -438,7 +439,11 @@ public sealed class OwnedCacheTests(RedisFixture redis) : IClassFixture<RedisFix
             redis.Hostname + user,
             services => services.AddQuery<IGetBookQuery, GetBookQuery>().AddOwnedCache<ShelfContext>()));
 
-        Assert.Contains(OwnedCacheEntry.ConnectionKey, refusal.Message);
+        Assert.Equal(
+            $"{OwnedCacheEntry.ConnectionKey} must name a Redis user of this service's own (user=...) outside Development: "
+            + "without one the connection is Redis's default user, which access control can't confine to the service's prefix. "
+            + "Give each service its own user (ServiceCacheAcl).",
+            refusal.Message);
         Assert.DoesNotContain(redis.Hostname, refusal.Message);
     }
 

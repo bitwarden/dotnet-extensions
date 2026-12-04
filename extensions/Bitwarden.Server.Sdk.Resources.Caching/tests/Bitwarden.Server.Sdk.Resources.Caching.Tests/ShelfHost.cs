@@ -114,6 +114,16 @@ public sealed class ShelfHost : IAsyncDisposable
             Claims = new Dictionary<string, object> { ["client_id"] = client, ["scope"] = scopes },
         });
 
+    /// <summary>
+    /// The detail of the one error a refusal answers with.
+    /// </summary>
+    public static async Task<string?> DetailAsync(HttpResponseMessage response)
+    {
+        using var body = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+
+        return Assert.Single(body.RootElement.GetProperty("errors").EnumerateArray()).GetProperty("detail").GetString();
+    }
+
     public async Task<HttpResponseMessage> GetAsync(
         string path,
         Guid? organization,

@@ -135,7 +135,10 @@ public sealed class CacheTransactionInterceptorTests(RedisFixture redis) : IClas
             var refusal = await Assert.ThrowsAsync<InvalidOperationException>(() => joining.Database.UseTransactionAsync(
                 Microsoft.EntityFrameworkCore.Storage.DbContextTransactionExtensions.GetDbTransaction(transaction), TestContext.Current.CancellationToken));
 
-            Assert.Contains("can't join a transaction another context began", refusal.Message);
+            Assert.Equal(
+                "A context with a service cache can't join a transaction another context began (UseTransaction): the cache "
+                + "would not be told of its changes as the transaction commits. Save through the context that began it.",
+                refusal.Message);
         });
     }
 

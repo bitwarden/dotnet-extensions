@@ -337,6 +337,7 @@ public sealed partial class MultiKeyTests(RedisFixture redis) : IClassFixture<Re
         using var response = await host.GetAsync("/api/v1/loans/current", _organization);
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Equal("The 'Bitwarden-User' header is required.", await ShelfHost.DetailAsync(response));
     }
 
     [Fact]

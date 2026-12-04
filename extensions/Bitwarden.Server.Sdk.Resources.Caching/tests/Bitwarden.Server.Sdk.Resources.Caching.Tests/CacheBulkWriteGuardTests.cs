@@ -32,7 +32,9 @@ public sealed class CacheBulkWriteGuardTests(RedisFixture redis) : IClassFixture
             await database.Books.Where(row => row.Id == _book)
                 .ExecuteUpdateAsync(set => set.SetProperty(row => row.Title, "Dune Messiah"), TestContext.Current.CancellationToken)));
 
-        Assert.Contains("ExecuteUpdate on BookEntity is refused", refusal.Message);
+        Assert.Equal(
+            "ExecuteUpdate on BookEntity is refused: the service cache's entries are built from it, and a write in bulk passes no row through the change tracker, so they would never be invalidated. Load the rows and save them, in batches where there are many.",
+            refusal.Message);
         await host.InScopeAsync(Ours, async database =>
             Assert.Equal("Dune", (await database.Books.SingleAsync(row => row.Id == _book, TestContext.Current.CancellationToken)).Title));
     }
@@ -45,7 +47,9 @@ public sealed class CacheBulkWriteGuardTests(RedisFixture redis) : IClassFixture
         var refusal = await Assert.ThrowsAsync<InvalidOperationException>(() => host.InScopeAsync(Ours, async database =>
             await database.Placements.Where(row => row.ShelfId == _shelf).ExecuteDeleteAsync(TestContext.Current.CancellationToken)));
 
-        Assert.Contains("ExecuteDelete on PlacementEntity is refused", refusal.Message);
+        Assert.Equal(
+            "ExecuteDelete on PlacementEntity is refused: the service cache's entries are built from it, and a write in bulk passes no row through the change tracker, so they would never be invalidated. Load the rows and save them, in batches where there are many.",
+            refusal.Message);
     }
 
     // The erasure's tag, borrowed outside an erasure, lets nothing through.
@@ -57,7 +61,10 @@ public sealed class CacheBulkWriteGuardTests(RedisFixture redis) : IClassFixture
         var refusal = await Assert.ThrowsAsync<InvalidOperationException>(() => host.InScopeAsync(Ours, async database =>
             await database.Books.TagWith(OwnerErasure.Tag).Where(row => row.Id == _book).ExecuteDeleteAsync(TestContext.Current.CancellationToken)));
 
-        Assert.Contains("outside an owner's erasure", refusal.Message);
+        Assert.Equal(
+            "An ExecuteDelete on BookEntity carries the owner erasure's tag outside an owner's erasure. "
+            + "Only OwnerErasure.EraseAsync may delete in bulk from a table the service cache is built from.",
+            refusal.Message);
     }
 
     [Fact]
