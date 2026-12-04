@@ -81,7 +81,6 @@ public sealed class FilterBindingTests
         Assert.Equal($"'filter[id]' {expected}, not 'x'.", actual.Message);
     }
 
-    // By the name it is published under, not its CLR name.
     [Fact]
     public void Bind_Enumeration_IsReadByItsPublishedName()
     {

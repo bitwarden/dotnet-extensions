@@ -21,7 +21,6 @@ public sealed class QueryJsonConverterTests
         Assert.Null(actual.Resource);
     }
 
-    // Kept after the document it was read from is gone.
     [Fact]
     public void Read_Literal_OutlivesTheReader()
     {

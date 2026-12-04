@@ -83,7 +83,6 @@ public sealed class PagingDocumentTransformerTests
         Assert.Equal(300, size.Schema.Default!.GetValue<int>());
     }
 
-    // An int parameter's own default reaches the declared schema, and is kept.
     [Theory]
     [InlineData("page[number]", 3)]
     [InlineData("page[size]", 10)]

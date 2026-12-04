@@ -64,7 +64,6 @@ public sealed class BulkReplaceJsonConverterTests
         Assert.Equal([new Widget { Id = "1", Name = "a" }], actual.Data);
     }
 
-    // The first item's type is right in all but case, and a type is matched exactly.
     [Fact]
     public void Read_AnItemsTypeInAnotherCase_RefusedAtIt()
     {

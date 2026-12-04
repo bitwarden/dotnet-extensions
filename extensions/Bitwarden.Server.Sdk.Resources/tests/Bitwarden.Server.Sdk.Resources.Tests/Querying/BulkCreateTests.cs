@@ -39,7 +39,6 @@ public sealed class BulkCreateTests
         Assert.Null(request.LidAt(7));
     }
 
-    // Until the platform grants another mode, a bulk create is all or nothing.
     [Fact]
     public void Atomicity_NotYetGranted_AllOrNothing()
     {

@@ -256,7 +256,6 @@ public sealed class RequestParametersTests
         Assert.Null(RequestParameters.BindQueryType(Parameter(nameof(Handlers.Queried), "sort"), Request(string.Empty)));
     }
 
-    // The handler's resource declares nothing sortable, so binding refuses as it would.
     [Fact]
     public void BindQueryType_SortOnNothingSortable_ThrowsWhatBindingWould()
     {

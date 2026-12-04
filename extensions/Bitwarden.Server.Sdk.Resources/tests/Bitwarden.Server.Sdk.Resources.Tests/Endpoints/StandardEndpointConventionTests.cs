@@ -87,7 +87,6 @@ public sealed class StandardEndpointConventionTests
         Assert.Equal(0, Assert.Single(endpoint.Metadata.OfType<EndpointFilters>()).Count);
     }
 
-    // A read as a cacheable one is written: the identifier, the fieldset, a cancellation token and a dependency.
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -126,7 +125,6 @@ public sealed class StandardEndpointConventionTests
         Assert.Equal(0, Assert.Single(endpoint.Metadata.OfType<EndpointFilters>()).Count);
     }
 
-    // Where something takes the standards' opt-out away again, the validation filter runs, and is counted.
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

@@ -80,7 +80,6 @@ public sealed class ModelValidationTests
         Assert.Equal("The field Short must be an encrypted string of at most 50 characters.", error.Message);
     }
 
-    // The declared bound replaces the default rather than adding to it.
     [Fact]
     public void Validate_EncryptedLongerThanTheDefaultUnderItsDeclaredBound_Passes()
     {
@@ -269,7 +268,6 @@ public sealed class ModelValidationTests
         Assert.Empty(Validate(new Checked { Number = "1", Ok = true }));
     }
 
-    // Only once its members pass, as with its IValidatableObject.
     [Fact]
     public void Validate_RootWithAFailingMember_ClassAttributeNotRun()
     {
@@ -296,7 +294,6 @@ public sealed class ModelValidationTests
         Assert.Equal("Checked not checked, in Dictionary`2.", error.Message);
     }
 
-    // A member's value is checked by its member, once.
     [Fact]
     public void Validate_MemberFailingItsTypesClassAttribute_RefusedOnce()
     {
@@ -320,7 +317,6 @@ public sealed class ModelValidationTests
             errors);
     }
 
-    // Its own validation too calls it by the parameter's name.
     [Fact]
     public void Validate_BodyParameterValidatingItself_CalledByTheParametersName()
     {
@@ -352,7 +348,6 @@ public sealed class ModelValidationTests
         Assert.Equal([new ModelError(string.Empty, "body refused, given Object.")], errors);
     }
 
-    // A failure naming the parameter itself is keyed by it; one naming another member, below it.
     [Theory]
     [InlineData("code", "q")]
     [InlineData("Other", "q.Other")]

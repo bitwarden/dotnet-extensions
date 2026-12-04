@@ -153,8 +153,6 @@ internal static class StandardEndpointFilter
                 return Succeeded(http, result, succeeded);
             }
 
-            // Any other operation that returns nothing answers 204, unless it wrote its answer
-            // itself.
             return result is null or EmptyHttpResult && !http.Response.HasStarted && http.Response.StatusCode == StatusCodes.Status200OK
                 ? Results.NoContent()
                 : result;

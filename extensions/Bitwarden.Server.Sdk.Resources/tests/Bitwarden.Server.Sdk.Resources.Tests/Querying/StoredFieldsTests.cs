@@ -23,7 +23,6 @@ public sealed class StoredFieldsTests
         Assert.Equal([First, Second], actual);
     }
 
-    // The convention, for the fields that need nothing: same name, any case.
     [Fact]
     public void SortedBy_FieldNamedLikeItsProperty_SortsByIt()
     {
@@ -42,7 +41,6 @@ public sealed class StoredFieldsTests
         Assert.Equal("'Unmapped' declares sortable fields that 'Row' has no property for: 'owner' (looked for 'Row.Owner'). Where a field is stored under another name, say so on the resource: [Sortable(MappedTo = nameof(Row.ThePropertyName))].", actual.Message);
     }
 
-    // A sort built by hand names the entity's own properties.
     [Fact]
     public void SortedBy_SortBuiltByHand_NamesTheEntitysProperty()
     {
