@@ -23,7 +23,6 @@ public sealed class StoredFieldsTests
         Assert.Equal([First, Second], actual);
     }
 
-    // The convention, for the fields that need nothing: same name, any case.
     [Fact]
     public void SortedBy_FieldNamedLikeItsProperty_SortsByIt()
     {
@@ -43,7 +42,6 @@ public sealed class StoredFieldsTests
         Assert.Contains("MappedTo", actual.Message, StringComparison.Ordinal);
     }
 
-    // A sort built by hand names the entity's own properties.
     [Fact]
     public void SortedBy_SortBuiltByHand_NamesTheEntitysProperty()
     {

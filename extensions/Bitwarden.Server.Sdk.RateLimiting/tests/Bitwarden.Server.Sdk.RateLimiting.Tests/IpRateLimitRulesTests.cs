@@ -34,7 +34,6 @@ public sealed class IpRateLimitRulesTests
         Assert.Empty(rules.Counting("GET", "/a"));
     }
 
-    // Without endpoint limiting only the rules for every request are read, and their bucket carries no endpoint.
     [Fact]
     public void WithoutEndpointRateLimiting_OnlyRulesForEveryRequest_CountingAcrossEndpoints()
     {
@@ -52,7 +51,6 @@ public sealed class IpRateLimitRulesTests
     public void ARuleWithAPeriodNotInItsForm_FailsWhenRead() =>
         Assert.Throws<InvalidOperationException>(() => new IpRateLimitRules([Rule("*", "a minute", 1)], enableEndpointRateLimiting: true));
 
-    // Two rules differing only in their limit, or their grants, keep counts of their own.
     [Fact]
     public void RulesDifferingInLimitOrGrants_HaveBucketsOfTheirOwn()
     {
@@ -66,7 +64,6 @@ public sealed class IpRateLimitRulesTests
 
         Assert.NotEqual(Bucket(Rule("post:/connect/token", "1m", 5)), Bucket(Rule("post:/connect/token", "1m", 6)));
         Assert.NotEqual(Bucket(Rule("post:/connect/token", "1m", 5)), Bucket(signIns));
-        // The grants' case and order don't matter.
         Assert.Equal(Bucket(signIns), Bucket(reordered));
     }
 
@@ -98,7 +95,6 @@ public sealed class IpRateLimitRulesTests
         Assert.Equal(counted, rules.Counting("POST", "/connect/token", grant).Count == 1);
     }
 
-    // Of two rules for one period, the lower limit counts; at the same limit, the endpoint pattern sorting first.
     [Fact]
     public void ForAPeriod_TheLowestLimitCounts_ThenTheFirstPattern()
     {
@@ -119,7 +115,6 @@ public sealed class IpRateLimitRulesTests
         Assert.Single(rules.Counting("POST", path));
     }
 
-    // No method and no path: the root, matched only by rules for every method.
     [Fact]
     public void NoMethodOrPath_IsTheRoot()
     {
@@ -128,7 +123,6 @@ public sealed class IpRateLimitRulesTests
         Assert.Equal("*:/", Assert.Single(rules.Counting(null, null)).Rule.Endpoint);
     }
 
-    // Counting stops at the first rule over its limit: the longer periods are not spent.
     [Fact]
     public async Task TryTake_StopsAtTheFirstRuleOver()
     {
@@ -142,7 +136,6 @@ public sealed class IpRateLimitRulesTests
         Assert.Equal([TimeSpan.FromSeconds(1), TimeSpan.FromHours(1), TimeSpan.FromSeconds(1)], counters.Periods);
     }
 
-    // A limit of zero refuses without counting; the address is the last part of the counted bucket.
     [Fact]
     public async Task TryTake_ALimitOfZero_RefusesWithoutCounting_AndTheAddressEndsTheBucket()
     {

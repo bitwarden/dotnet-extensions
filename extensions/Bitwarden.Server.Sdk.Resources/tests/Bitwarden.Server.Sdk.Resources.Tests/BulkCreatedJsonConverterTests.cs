@@ -38,7 +38,6 @@ public sealed class BulkCreatedJsonConverterTests
         Assert.Equal("""{"data":[{"id":"1","type":"widget","attributes":{}}]}""", JsonSerializer.Serialize(document, Options));
     }
 
-    // Fewer lids than resources leaves the rest without one rather than failing the answer.
     [Fact]
     public void Write_FewerLidsThanResources_OnlyThoseEchoed()
     {

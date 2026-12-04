@@ -32,7 +32,6 @@ public sealed class ContextHandlerTests
         Assert.Equal("""{"v":1}""", sent.Headers.GetValues(BitwardenHeaders.Context).Single());
     }
 
-    // One closed, versioned object, written here and nowhere else.
     [Fact]
     public async Task Send_WithEveryMember_WritesVersionOneInOrder()
     {
@@ -49,7 +48,6 @@ public sealed class ContextHandlerTests
             sent.Headers.GetValues(BitwardenHeaders.Context).Single());
     }
 
-    // A value the callee would refuse costs that member, never the call.
     [Fact]
     public async Task Send_WithAValueTheCalleeWouldRefuse_LeavesItOut()
     {
@@ -61,7 +59,6 @@ public sealed class ContextHandlerTests
         Assert.Equal("device-1", carried.DeviceIdentifier);
     }
 
-    // An address the callee would refuse, such as the unspecified one, costs that member, never the call.
     [Theory]
     [InlineData("0.0.0.0")]
     [InlineData("::")]
@@ -75,7 +72,6 @@ public sealed class ContextHandlerTests
         Assert.Equal("device-1", carried.DeviceIdentifier);
     }
 
-    // The four headers are this handler's: whatever a call site put there itself goes.
     [Fact]
     public async Task Send_WithHeadersTheCallSiteSet_ReplacesThemWithTheContexts()
     {
@@ -98,7 +94,6 @@ public sealed class ContextHandlerTests
         Assert.Equal("""{"v":1}""", recorder.Sent.Headers.GetValues(BitwardenHeaders.Context).Single());
     }
 
-    // Bitwarden-Provider only when the context has one.
     [Fact]
     public async Task Send_WithNoProvider_SendsNoProviderHeader()
     {
@@ -161,7 +156,6 @@ public sealed class ContextHandlerTests
         }
     }
 
-    // A party that is no person: an access connector, its organization carried with it.
     [Fact]
     public async Task Send_AnAccessConnector_CarriesItAndItsOrganization()
     {
@@ -182,7 +176,6 @@ public sealed class ContextHandlerTests
         Assert.Equal([organization], carried.Organizations);
     }
 
-    // A value the callee would refuse is left out rather than sent.
     [Fact]
     public async Task Send_AVersionOfAnotherShape_LeftOutWithItsPrerelease()
     {
@@ -255,7 +248,6 @@ public sealed class ContextHandlerTests
         Assert.Null(Carried(sent).RecordedUser);
     }
 
-    // A domain service handling a system call carries it on as one, with its person.
     [Fact]
     public async Task Send_InASystemCallsContext_CarriesTheCredentialAndThePerson()
     {
@@ -267,8 +259,6 @@ public sealed class ContextHandlerTests
         Assert.Equal(person, Carried(sent).RecordedUser);
     }
 
-    // A provider's staff member in a client: the provider is carried for the record, on a person's call and on the
-    // system's own call made in their request alike, and the call still names no provider.
     [Theory]
     [InlineData(CallerCredential.User)]
     [InlineData(CallerCredential.System)]
@@ -282,8 +272,6 @@ public sealed class ContextHandlerTests
         Assert.False(sent.Headers.Contains(BitwardenHeaders.Provider));
     }
 
-    // A product service's operation naming an organization in its path or body, where the session
-    // names none: its calls carry that one.
     [Fact]
     public async Task Send_WithAnOrganizationTheRequestNames_CarriesItWhereTheSessionNamesNone()
     {
@@ -323,7 +311,6 @@ public sealed class ContextHandlerTests
         Assert.Equal(session.ToString(), recorder.Sent!.Headers.GetValues(BitwardenHeaders.Organization).Single());
     }
 
-    // The four headers, signed: the context token is asked for what they carry, and travels beside them.
     [Fact]
     public async Task Send_SignsWhatTheHeadersCarry()
     {
@@ -341,7 +328,6 @@ public sealed class ContextHandlerTests
         Assert.Equal("signed-1", sent.Headers.GetValues(BitwardenHeaders.Delegation).Single());
     }
 
-    // Carrying the request's own context, the token is exchanged from what proves whom the request is for.
     [Fact]
     public async Task Send_WithTheRequestsOwnContext_IsExchangedFromItsProof()
     {
@@ -352,7 +338,6 @@ public sealed class ContextHandlerTests
         Assert.Equal("person-token", Assert.Single(signer.Asked).Subject);
     }
 
-    // A statement naming somebody else, or making the call the system's, is the service's word alone: its own token.
     [Fact]
     public async Task Send_AboutSomebodyElse_IsTheServicesOwnWord()
     {
@@ -371,8 +356,6 @@ public sealed class ContextHandlerTests
         Assert.All(signer.Asked, asked => Assert.Null(asked.Subject));
     }
 
-    // A statement keeping the request's own person stays chained to their proof: naming them again, or an organization
-    // where the request names none, or the same one.
     [Fact]
     public async Task Send_AStatementKeepingTheRequestsPerson_IsExchangedFromItsProof()
     {
@@ -399,7 +382,6 @@ public sealed class ContextHandlerTests
         Assert.All(signer.Asked, asked => Assert.Equal("person-token", asked.Subject));
     }
 
-    // An organization other than the one the request names is the service's own word.
     [Fact]
     public async Task Send_AboutAnotherOrganizationThanTheRequests_IsTheServicesOwnWord()
     {
@@ -413,7 +395,6 @@ public sealed class ContextHandlerTests
         Assert.Null(Assert.Single(signer.Asked).Subject);
     }
 
-    // A message consumer's, a job's or a host's own call, with no request to prove anything: the service's own word.
     [Fact]
     public async Task Send_WithNoRequest_IsTheServicesOwnWord()
     {
@@ -426,7 +407,6 @@ public sealed class ContextHandlerTests
         Assert.NotNull(asked.Assertion.User);
     }
 
-    // A context token a call site set itself is removed with the other four.
     [Fact]
     public async Task Send_WithADelegationTheCallSiteSet_ReplacesIt()
     {

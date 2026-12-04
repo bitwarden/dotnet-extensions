@@ -118,7 +118,6 @@ internal static class BrowserOrigins
         {
             policy.SetIsOriginAllowedToAllowWildcardSubdomains();
         }
-
     }
 
     private static bool IsWildcard(string origin) =>

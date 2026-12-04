@@ -32,8 +32,6 @@ internal static class RequestPointer
             return "/data";
         }
 
-        // One of a collection's resources: the index leads, and below it the same rule as for
-        // a single resource.
         if (segments is ["data", var index, ..] && int.TryParse(index, out _))
         {
             return segments.Length > 2 && segments[2] is not ("id" or "type" or "lid")

@@ -126,7 +126,6 @@ internal class SsrfProtectionHandler : DelegatingHandler
                 ? response.Headers.Location
                 : new Uri(currentUri, response.Headers.Location);
 
-            // Only allow http/https redirects
             if (redirectUri.Scheme != Uri.UriSchemeHttp && redirectUri.Scheme != Uri.UriSchemeHttps)
             {
                 _logger.LogWarning(
@@ -143,7 +142,6 @@ internal class SsrfProtectionHandler : DelegatingHandler
                 break;
             }
 
-            // Determine the method for the redirected request
             var redirectMethod = GetRedirectMethod(currentMethod, response.StatusCode);
 
             // A redirect that keeps the method keeps the body; one that changes it to GET leaves it behind. The
@@ -215,7 +213,6 @@ internal class SsrfProtectionHandler : DelegatingHandler
         // that isn't ASCII. An IP address keeps its brackets, as a Host header needs them for IPv6.
         var host = uri.HostNameType == UriHostNameType.Dns ? uri.IdnHost : uri.Host;
 
-        // Resolve the host to IP addresses
         var resolvedAddresses = await ResolveHostAsync(host, cancellationToken).ConfigureAwait(false);
 
         if (resolvedAddresses.Length == 0)
@@ -223,7 +220,6 @@ internal class SsrfProtectionHandler : DelegatingHandler
             throw new SsrfProtectionException($"Unable to resolve DNS for host: {host}");
         }
 
-        // Validate ALL resolved addresses; block if any are internal
         foreach (var address in resolvedAddresses)
         {
             var ipToCheck = address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address;
@@ -361,7 +357,6 @@ internal class SsrfProtectionHandler : DelegatingHandler
     /// </summary>
     private async Task<IPAddress[]> ResolveHostAsync(string host, CancellationToken cancellationToken)
     {
-        // If the host is already an IP address, validate and return it directly
         if (IPAddress.TryParse(host, out var directIp))
         {
             return [directIp];

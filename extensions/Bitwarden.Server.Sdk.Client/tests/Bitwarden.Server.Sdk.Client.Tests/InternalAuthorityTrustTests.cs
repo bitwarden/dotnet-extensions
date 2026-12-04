@@ -72,7 +72,6 @@ public sealed class InternalAuthorityTrustTests : IDisposable
         Assert.Null(PolicyOf(provider, "internal"));
     }
 
-    // A client that sets its own chain policy first keeps it.
     [Fact]
     public void AHandlerWithItsOwnPolicy_KeepsIt()
     {
@@ -85,7 +84,6 @@ public sealed class InternalAuthorityTrustTests : IDisposable
         Assert.Same(own, PolicyOf(provider, "internal"));
     }
 
-    // A primary handler set for every client, as a host or a test host sets one, is kept and trusted.
     [Fact]
     public void APrimaryHandlerSetForEveryClient_IsKept_AndTrusted()
     {
@@ -103,7 +101,6 @@ public sealed class InternalAuthorityTrustTests : IDisposable
         Assert.Equal(X509ChainTrustMode.CustomRootTrust, sockets.SslOptions.CertificateChainPolicy?.TrustMode);
     }
 
-    // A primary handler the client sets after asking for the trust is trusted all the same.
     [Fact]
     public void APrimaryHandlerSetAfterwards_IsTrusted()
     {
@@ -132,7 +129,6 @@ public sealed class InternalAuthorityTrustTests : IDisposable
         Assert.Contains("'internal'", exception.Message, StringComparison.Ordinal);
     }
 
-    // With no authority named, any handler is left as it was.
     [Fact]
     public void APrimaryHandlerThatTakesNoPolicy_WithNoAuthorityNamed_IsLeftAlone()
     {
@@ -153,7 +149,6 @@ public sealed class InternalAuthorityTrustTests : IDisposable
         Assert.Contains("Tls:CertificateAuthorities", exception.Message, StringComparison.Ordinal);
     }
 
-    // The clients that call our own services get the authorities; any other client the host registers is left alone.
     [Fact]
     public void TheServiceTheTokenAndTheProductClients_TrustTheAuthorities_AndNoOther()
     {

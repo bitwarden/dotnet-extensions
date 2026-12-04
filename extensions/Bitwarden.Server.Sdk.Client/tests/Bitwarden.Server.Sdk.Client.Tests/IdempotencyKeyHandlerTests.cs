@@ -70,8 +70,6 @@ public sealed class IdempotencyKeyHandlerTests
         Assert.Equal("set-by-the-call-site", Assert.Single(callee.Attempts).Key);
     }
 
-    // An operation run again from the start sends the same keys in the same order; two identical writes to one address
-    // within it get different keys.
     [Fact]
     public async Task AnOperation_RunAgain_SendsTheSameKeys()
     {
@@ -154,9 +152,6 @@ public sealed class IdempotencyKeyHandlerTests
         Assert.DoesNotContain(again["""{"note":"c"}"""], first.Values);
     }
 
-    // Inside an operation a write's key is derived from whom it concerns, as the call carries it: two writes alike but
-    // for whom keep their own keys whatever order a run makes them in, and each is the key the operation derives from the
-    // headers the callee received.
     [Fact]
     public async Task AnOperation_KeysEachWriteByWhomItConcerns()
     {
@@ -204,7 +199,6 @@ public sealed class IdempotencyKeyHandlerTests
         }
     }
 
-    // Every attempt of a write carries the headers its key was derived from, worked out once for the call.
     [Fact]
     public async Task AnOperation_EveryAttemptCarriesWhomItsKeyNames()
     {
@@ -223,8 +217,6 @@ public sealed class IdempotencyKeyHandlerTests
         Assert.Equal(user.ToString(), callee.Attempts.First().User);
     }
 
-    // A write retried after a 503 from in front of the callee is the same write: every attempt carries the same key and
-    // the same headers, including the person a statement named, which the call took once.
     [Fact]
     public async Task AnOperation_AWriteRetriedAfterA503_SendsTheSameKeyAndHeaders()
     {
@@ -247,9 +239,6 @@ public sealed class IdempotencyKeyHandlerTests
         Assert.NotNull(callee.Attempts.First().Key);
     }
 
-    // Each way a write comes to concern somebody: the context's provider, the organization or provider an operation names
-    // in its request (IRequestNamedOwner), and the system statements, which carry only what they name. The key is the
-    // one derived from exactly the headers every attempt carries.
     [Theory]
     [InlineData("context-provider")]
     [InlineData("request-named-owner")]

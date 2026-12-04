@@ -26,7 +26,6 @@ public sealed class ApiTagAttributeTests
         Assert.Equal("How an organization signs its members in.", tag.Description);
     }
 
-    // One section per endpoints class: it goes on the class, once.
     [Fact]
     public void Usage_OncePerClass()
     {
