@@ -84,7 +84,6 @@ public sealed class IpRateLimitRules
         return [.. _rules
             .Where(rule => Applies(rule.Pattern, verb, normalized, sent))
             .Where(rule => rule.Rule.Grants.Count == 0 || grant is null || rule.Rule.Grants.Contains(grant, StringComparer.OrdinalIgnoreCase))
-            // For each period the lowest limit, then the first endpoint pattern; shortest period first.
             .GroupBy(rule => rule.Rule.Period.Trim().ToLowerInvariant())
             .Select(period => period.OrderBy(rule => rule.Rule.Limit).ThenBy(rule => rule.Rule.Endpoint, StringComparer.InvariantCulture).First())
             .OrderBy(rule => rule.Period)
@@ -108,7 +107,6 @@ public sealed class IpRateLimitRules
     {
         foreach (var count in Counting(method, path, grant))
         {
-            // A rule with no allowance blocks every request.
             if (count.Rule.Limit <= 0
                 || !await counters.TryTakeAsync($"{count.Bucket}\n{address}", count.Rule.Limit, count.Period, cancellationToken))
             {

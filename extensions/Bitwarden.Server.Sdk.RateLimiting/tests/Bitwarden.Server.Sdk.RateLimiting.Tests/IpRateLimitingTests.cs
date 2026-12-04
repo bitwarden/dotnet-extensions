@@ -92,7 +92,6 @@ public sealed class IpRateLimitingTests
         Assert.Equal(429, await Send(limits, "POST", "/b"));
     }
 
-    // A *:path rule applies to every method, each counted apart.
     [Fact]
     public async Task APathRuleForEveryMethod_CountsEachMethodApart()
     {
@@ -105,7 +104,6 @@ public sealed class IpRateLimitingTests
         Assert.Equal(200, await Send(limits, "GET", "/y/1"));
     }
 
-    // Without EnableEndpointRateLimiting: only rules for every request apply, across all paths.
     [Fact]
     public async Task WithoutEndpointRateLimiting_OnlyRulesForEveryRequestApply_AcrossPaths()
     {
@@ -168,7 +166,6 @@ public sealed class IpRateLimitingTests
         Assert.Equal(["1s", "1s", "1m", "1s", "1m", "1s", "1m"], counters.Periods);
     }
 
-    // A rule that allows none refuses every request.
     [Fact]
     public async Task ALimitOfZero_RefusesEveryRequest()
     {
@@ -418,10 +415,8 @@ public sealed class IpRateLimitingTests
             Assert.Equal(200, await Send(limits, "POST", "/Identity/Accounts/Register/Finish/"));
         }
 
-        // The whitelisted requests took nothing from the address's allowance.
         Assert.Equal(200, await Send(limits, "POST", "/a"));
         Assert.Equal(429, await Send(limits, "POST", "/a"));
-        // A GET is another verb, not whitelisted by a post: pattern.
         var gets = Limits(new IpRateLimitOptions
         {
             EndpointWhitelist = ["post:/identity/accounts/register/*"],
@@ -472,7 +467,6 @@ public sealed class IpRateLimitingTests
         Assert.Equal($"'{text}' is not a rate limit period: a number and s, m, h or d.", exception.Message);
     }
 
-    // A whitelist entry that is neither an address nor a network fails at startup, naming the entry.
     [Fact]
     public void AWhitelistEntry_NeitherAddressNorNetwork_Throws()
     {

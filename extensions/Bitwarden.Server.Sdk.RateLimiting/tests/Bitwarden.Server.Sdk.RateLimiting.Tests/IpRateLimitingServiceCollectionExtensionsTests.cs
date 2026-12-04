@@ -17,7 +17,6 @@ public sealed class IpRateLimitingServiceCollectionExtensionsTests
     private static readonly string Secret =
         Convert.ToBase64String(Enumerable.Repeat((byte)1, Bitwarden.Server.Sdk.CryptoPrimitives.CacheSecret.Length).ToArray());
 
-    // The store: Redis given a connection string and enabled; this process's memory otherwise.
     [Theory]
     [InlineData(null, null, typeof(MemoryRateLimitCounters))]
     [InlineData(" ", null, typeof(MemoryRateLimitCounters))]
@@ -121,7 +120,6 @@ public sealed class IpRateLimitingServiceCollectionExtensionsTests
         Assert.Equal(30, distributed.SlidingWindowSeconds);
     }
 
-    // A service registering its own refusal body, or its own store, keeps it.
     [Fact]
     public void AServicesOwnRefusalAndCounters_AreKept()
     {
@@ -143,7 +141,6 @@ public sealed class IpRateLimitingServiceCollectionExtensionsTests
         Assert.IsType<PlatformIpRateLimitRefusal>(provider.GetRequiredService<IIpRateLimitRefusal>());
     }
 
-    // The in-memory windows open and close by the registered clock.
     [Fact]
     public async Task TheMemoryCounters_CountByTheRegisteredClock()
     {
@@ -158,7 +155,6 @@ public sealed class IpRateLimitingServiceCollectionExtensionsTests
         Assert.True(await counters.TryTakeAsync("bucket", 1, TimeSpan.FromMinutes(1), token));
     }
 
-    // What the middleware needs resolves, and limits what the configuration says.
     [Fact]
     public async Task TheLimiter_Resolves_FromTheConfiguration()
     {
