@@ -46,7 +46,6 @@ public sealed class CacheSecretSettingTests
         Assert.Equal($"{Key} must be set outside Development.", exception.Message);
     }
 
-    // What else makes it required is named in the refusal.
     [Fact]
     public void Read_Refusals_NameWhatMakesItRequired()
     {
