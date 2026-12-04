@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using Bitwarden.Server.Sdk.Context;
+using Bitwarden.Server.Sdk.CryptoPrimitives;
 using Microsoft.Extensions.Configuration;
 
 namespace Bitwarden.Server.Sdk.Client;
@@ -50,6 +51,12 @@ internal sealed class RequestMemoHandler(
     bool product = false)
     : DelegatingHandler
 {
+    /// <summary>
+    /// The secret a person's token is digested with in a memo key. Memo keys never leave this process, so one drawn at
+    /// random when it starts serves, and nothing needs configuring.
+    /// </summary>
+    private static readonly CacheSecret TokenKeySecret = new(RandomNumberGenerator.GetBytes(CacheSecret.Length));
+
     /// <summary>
     /// The memo handler that took a request, so another in the same pipeline passes it through.
     /// </summary>
@@ -150,7 +157,7 @@ internal sealed class RequestMemoHandler(
                 return null;
             }
 
-            key.Append("product ").Append(Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(bearer))));
+            key.Append("product ").Append(CacheKey.DeriveCacheKey(TokenKeySecret, bearer));
         }
         else
         {
