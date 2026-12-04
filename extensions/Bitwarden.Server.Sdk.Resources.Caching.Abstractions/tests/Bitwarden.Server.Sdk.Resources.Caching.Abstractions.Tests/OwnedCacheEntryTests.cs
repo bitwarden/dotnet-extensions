@@ -67,6 +67,7 @@ public sealed class OwnedCacheEntryTests
     public void Key_NullTemplate_Throws()
     {
         Assert.Throws<ArgumentNullException>(() => OwnedCacheEntry.Key(null!, Id, null, null, null));
+        Assert.Throws<ArgumentNullException>(() => OwnedCacheEntry.Key(null!, Id));
     }
 
     [Fact]
