@@ -137,7 +137,7 @@ public class BrokerTopologyTests
     {
         var problems = Problems(Sample.Manifest("identity", Sample.Identity), Sample.Manifest("identity", Sample.Identity));
 
-        Assert.Contains("identity has more than one manifest.", problems);
+        Assert.Equal(["identity has more than one manifest."], problems);
     }
 
     private static IReadOnlyList<string> Problems(params ServiceManifest[] manifests) =>

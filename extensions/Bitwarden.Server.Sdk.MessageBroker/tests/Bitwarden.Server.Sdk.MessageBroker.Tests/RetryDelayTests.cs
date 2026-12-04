@@ -84,7 +84,8 @@ public class RetryDelayTests
             })
             .Build();
 
-        await Assert.ThrowsAsync<OptionsValidationException>(() => host.StartAsync(TestContext.Current.CancellationToken));
+        var ex = await Assert.ThrowsAsync<OptionsValidationException>(() => host.StartAsync(TestContext.Current.CancellationToken));
+        Assert.Equal("MaxDeliveries for 'retry/retry' must be at least one.", ex.Message);
     }
 
     [Fact(Timeout = 60 * 1000)]

@@ -47,6 +47,19 @@ public class AzureServiceBusConfigurationTests
     }
 
     [Fact]
+    public void AConnectionToANamespaceWithNoCredentialIsRefused()
+    {
+        var options = Options.Create(new MessagingOptions { AzureServiceBusFullyQualifiedNamespace = Namespace });
+
+        var refused = Assert.Throws<InvalidOperationException>(() => new AzureServiceBusConnection(options));
+        Assert.Equal(
+            "AzureServiceBusFullyQualifiedNamespace is set, but no credential is registered for it. " +
+            "Register the broker's TokenCredential under MessageBrokerKeys.Credential, for example a ManagedIdentityCredential " +
+            "for the service's managed identity.",
+            refused.Message);
+    }
+
+    [Fact]
     public async Task AnUnkeyedCredentialRegisteredForSomethingElseIsNotTaken()
     {
         var credential = new RecordingCredential();

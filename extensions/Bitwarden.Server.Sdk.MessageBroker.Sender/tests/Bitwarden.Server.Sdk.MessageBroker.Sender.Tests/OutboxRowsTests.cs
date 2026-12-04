@@ -15,9 +15,13 @@ public sealed class OutboxRowsTests : IAsyncDisposable
         var host = await _outbox.BuildAsync(services => services.Configure<MessageOutboxOptions>(o => o.MaxMessageSize = 10));
         await using var scope = host.Services.CreateAsyncScope();
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+        var refused = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             Sender<OrderPlacedPayload, OrderPlaced>(scope.ServiceProvider, Topic).Publish(new OrderPlaced(1))
                 .SendAsync(Token));
+        Assert.Equal(
+            "A 'order.placed' message to 'shop.events' is 28 bytes, more than the 10 the outbox accepts " +
+            "(MessageOutboxOptions.MaxMessageSize). Send identifiers, not contents.",
+            refused.Message);
     }
 
     [Fact]

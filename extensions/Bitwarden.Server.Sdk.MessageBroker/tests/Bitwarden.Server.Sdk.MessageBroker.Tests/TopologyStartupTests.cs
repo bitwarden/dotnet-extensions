@@ -153,10 +153,12 @@ public class RabbitTopologyCheckTests : IClassFixture<RabbitBehaviorTests.Rabbit
 
         Assert.Equal(1, exitCode());
         var critical = Assert.Single(host.Services.GetFakeLogCollector().GetSnapshot(), r => r.Level == LogLevel.Critical);
-        Assert.Contains($"topic exchange '{Topic}' doesn't exist", critical.Message);
-        Assert.Contains($"subscription queue '{Topic}.vault' doesn't exist", critical.Message);
-        Assert.Contains($"command queue '{OwnQueue}' doesn't exist", critical.Message);
-        Assert.Contains($"exchange of the command queue '{OtherQueue}' doesn't exist", critical.Message);
+        Assert.Equal(
+            "The message broker is missing topology this service needs, or the service may not use it: " +
+            $"topic exchange '{Topic}' doesn't exist; subscription queue '{Topic}.vault' doesn't exist; " +
+            $"command queue '{OwnQueue}' doesn't exist; exchange of the command queue '{OtherQueue}' doesn't exist. " +
+            "Provision the broker's topology, or set AutoProvisionTopology to true, then start the service again. Stopping.",
+            critical.Message);
     }
 
     // RabbitMQ refuses a passive declare of an object the user has no rights to, whether or not it exists;
@@ -189,13 +191,20 @@ public class RabbitTopologyCheckTests : IClassFixture<RabbitBehaviorTests.Rabbit
         var critical = Assert.Single(host.Services.GetFakeLogCollector().GetSnapshot(), r => r.Level == LogLevel.Critical);
         if (AmqpTestBroker.Image.Contains("lavinmq", StringComparison.OrdinalIgnoreCase))
         {
-            Assert.Contains($"topic exchange '{missingTopic}' doesn't exist", critical.Message);
-            Assert.DoesNotContain($"'{Topic}'", critical.Message);
+            Assert.Equal(
+                "The message broker is missing topology this service needs, or the service may not use it: " +
+                $"topic exchange '{missingTopic}' doesn't exist. " +
+                "Provision the broker's topology, or set AutoProvisionTopology to true, then start the service again. Stopping.",
+                critical.Message);
         }
         else
         {
-            Assert.Contains($"topic exchange '{missingTopic}' is missing or the service may not use it", critical.Message);
-            Assert.Contains($"topic exchange '{Topic}' is missing or the service may not use it", critical.Message);
+            Assert.Equal(
+                "The message broker is missing topology this service needs, or the service may not use it: " +
+                $"topic exchange '{Topic}' is missing or the service may not use it; " +
+                $"topic exchange '{missingTopic}' is missing or the service may not use it. " +
+                "Provision the broker's topology, or set AutoProvisionTopology to true, then start the service again. Stopping.",
+                critical.Message);
         }
     }
 
@@ -416,7 +425,12 @@ public class RabbitProvisioningTests : IClassFixture<RabbitBehaviorTests.RabbitF
 
         Assert.Equal(1, exitCode());
         var critical = Assert.Single(host.Services.GetFakeLogCollector().GetSnapshot(), r => r.Level == LogLevel.Critical);
-        Assert.Contains($"topic exchange '{Topic}' couldn't be created", critical.Message);
+        Assert.Equal(
+            "The service couldn't create topology it needs on the message broker: " +
+            $"topic exchange '{Topic}' couldn't be created (the broker answered 403): " +
+            "the service lacks configure on it, or write on its dead-letter exchange. " +
+            "Give it the rights to create them, or provision the broker's topology and set AutoProvisionTopology to false. Stopping.",
+            critical.Message);
     }
 
     [Fact(Timeout = 90 * 1000)]

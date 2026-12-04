@@ -89,9 +89,13 @@ public class RabbitDefinitionsTests
     }
 
     [Fact]
-    public void RefusesFewerThanTwoDeliveries() =>
-        Assert.Throws<ArgumentOutOfRangeException>(() => RabbitDefinitions.Build(
+    public void RefusesFewerThanTwoDeliveries()
+    {
+        var refused = Assert.Throws<ArgumentOutOfRangeException>(() => RabbitDefinitions.Build(
             BrokerTopology.Collect(Sample.Manifests()), new RabbitDefinitionsOptions { MaxDeliveryCount = 1 }));
+
+        Assert.Equal("MaxDeliveryCount must be at least 2: one delivery and one retry. (Parameter 'options')", refused.Message);
+    }
 
     [Fact]
     public void RefusesTwoDeclarationsThatMakeOneName()
@@ -146,10 +150,12 @@ public class RabbitDefinitionsTests
 
         var problems = Assert.Throws<BrokerTopologyException>(() => RabbitDefinitions.Build(topology)).Problems;
 
-        Assert.Contains("The topic dead-letter is named with dead-letter, the first name part reserved for RabbitMQ's dead-letter exchanges and queues.", problems);
-        Assert.Contains("The command queue dead-letter.y is named with dead-letter, the first name part reserved for RabbitMQ's dead-letter exchanges and queues.", problems);
-        Assert.Contains("The RabbitMQ name dead-letter.x would be made by the command queue x and the subscription x on dead-letter.", problems);
-        Assert.DoesNotContain(problems, p => p.Contains("dead-letters", StringComparison.Ordinal));
+        Assert.Equal(
+        [
+            "The topic dead-letter is named with dead-letter, the first name part reserved for RabbitMQ's dead-letter exchanges and queues.",
+            "The command queue dead-letter.y is named with dead-letter, the first name part reserved for RabbitMQ's dead-letter exchanges and queues.",
+            "The RabbitMQ name dead-letter.x would be made by the command queue x and the subscription x on dead-letter.",
+        ], problems);
     }
 
     [Fact]
