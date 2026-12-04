@@ -3,6 +3,9 @@ using Azure.Messaging.ServiceBus;
 
 namespace Microsoft.Extensions.DependencyInjection;
 
+/// <summary>
+/// Publishes a payload family to an Azure Service Bus topic, or sends it to a command queue.
+/// </summary>
 internal sealed class AzureServiceBusPublisher<TPayload, TCeiling> : Publisher<TPayload, TCeiling>, IAsyncDisposable
     where TPayload : PayloadCeiling<TPayload, TCeiling>, IPayloadVariants<TPayload>, IPayloadWireName<TPayload>
     where TCeiling : Payload<TPayload>.ICeiling
@@ -22,6 +25,7 @@ internal sealed class AzureServiceBusPublisher<TPayload, TCeiling> : Publisher<T
 
     protected internal override async Task SendAsync(
         IReadOnlyList<Payload<TPayload>.IVariant> variants,
+        string messageId,
         CancellationToken cancellationToken)
     {
         using var activity = MessageBrokerActivitySource.StartProducerActivity(_topicName, TPayload.WireName);
@@ -30,11 +34,14 @@ internal sealed class AzureServiceBusPublisher<TPayload, TCeiling> : Publisher<T
         _serializer.SerializeVariants<TPayload>(variants, buffer);
         var sbMessage = new ServiceBusMessage(buffer.WrittenMemory)
         {
-            MessageId = Guid.NewGuid().ToString(),
+            MessageId = messageId,
         };
         sbMessage.ApplicationProperties[BrokerProperties.PayloadFamily] = TPayload.WireName;
         if (activity?.Id is { } traceId)
+        {
             sbMessage.ApplicationProperties[BrokerProperties.TraceParent] = traceId;
+        }
+
         try
         {
             await _sender.SendMessageAsync(sbMessage, cancellationToken);
