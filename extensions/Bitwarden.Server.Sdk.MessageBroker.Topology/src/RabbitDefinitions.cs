@@ -55,7 +55,6 @@ public static class RabbitDefinitions
         var exchanges = new List<(string Name, string Type)>();
         var queues = new List<string>();
         var bindings = new List<(string Source, string Destination, string RoutingKey)>();
-        // Each queue the limit and dead-lettering apply to, and where its dead letters go.
         var limited = new List<(string Queue, string DeadLetter)>();
         // Every name each declaration makes on the broker, which no other declaration may make too.
         var made = new List<(string Name, string Declaration)>();

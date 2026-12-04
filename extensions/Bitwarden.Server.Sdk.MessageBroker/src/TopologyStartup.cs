@@ -614,7 +614,6 @@ internal sealed class TopologyStartupService(
                 }
                 catch (ServiceBusException ex) when (ex.Reason == ServiceBusFailureReason.MessagingEntityNotFound)
                 {
-                    // Topics it subscribes to are their owners' to create.
                     waiting.Add($"topic '{topic}', which its owner creates");
                     return;
                 }
@@ -685,7 +684,6 @@ internal sealed class TopologyStartupService(
 
     internal static CreateTopicOptions TopicOptions(string topic) => new(topic)
     {
-        // Drops a re-send under the same message identifier.
         RequiresDuplicateDetection = true,
         DuplicateDetectionHistoryTimeWindow = DuplicateDetectionWindow,
     };

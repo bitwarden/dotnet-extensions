@@ -299,7 +299,7 @@ Apps that genuinely need a singleton consumer can pre-register `TConsumer` thems
 
 ### With `ISubscriber<TPayload, TCeiling>` directly
 
-For more control — custom retry logic, dead-lettering after N deliveries, or consuming outside a
+For more control — retry logic that `ConsumerRetryOptions` doesn't cover, or consuming outside a
 `BackgroundService` — inject `ISubscriber<TPayload, TCeiling>` as a keyed service and iterate it
 yourself. Each message must be either completed or requeued before the next is requested:
 

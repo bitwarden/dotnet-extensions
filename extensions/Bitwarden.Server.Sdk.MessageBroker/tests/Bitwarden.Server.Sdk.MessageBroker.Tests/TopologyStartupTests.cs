@@ -486,7 +486,6 @@ public class RabbitProvisioningTests : IClassFixture<RabbitBehaviorTests.RabbitF
         Assert.DoesNotContain(host.Services.GetFakeLogCollector().GetSnapshot(), r => r.Level >= LogLevel.Warning && r.Message.Contains("Provisioning left"));
     }
 
-    // A topic it subscribes to is its owner's to create: the subscriber waits for it, then finishes.
     [Fact(Timeout = 90 * 1000)]
     public async Task ASubscriberWaitsForItsTopicsOwner()
     {

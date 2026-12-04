@@ -310,9 +310,44 @@ public class AzureServiceBusFixture : IAsyncLifetime
                           "RequiresDuplicateDetection": false,
                           "RequiresSession": false
                         }
+                      },
+                      {
+                        "Name": "slow-commands",
+                        "Properties": {
+                          "DeadLetteringOnMessageExpiration": false,
+                          "DefaultMessageTimeToLive": "PT1H",
+                          "DuplicateDetectionHistoryTimeWindow": "PT20S",
+                          "ForwardDeadLetteredMessagesTo": "",
+                          "ForwardTo": "",
+                          "LockDuration": "PT5S",
+                          "MaxDeliveryCount": 10,
+                          "RequiresDuplicateDetection": false,
+                          "RequiresSession": false
+                        }
                       }
                     ],
                     "Topics": [
+                      {
+                        "Name": "slow",
+                        "Properties": {
+                          "DefaultMessageTimeToLive": "PT1H",
+                          "RequiresDuplicateDetection": false
+                        },
+                        "Subscriptions": [
+                          {
+                            "Name": "slow",
+                            "Properties": {
+                              "DeadLetteringOnMessageExpiration": false,
+                              "DefaultMessageTimeToLive": "PT1H",
+                              "ForwardDeadLetteredMessagesTo": "",
+                              "ForwardTo": "",
+                              "LockDuration": "PT5S",
+                              "MaxDeliveryCount": 10,
+                              "RequiresSession": false
+                            }
+                          }
+                        ]
+                      },
                       {
                         "Name": "behavior",
                         "Properties": {
