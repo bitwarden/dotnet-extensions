@@ -32,7 +32,6 @@ public class ServiceBusSettingsTests
         Assert.Equal(Bicep(expected.DeadLetteringOnMessageExpiration), Property(subscription, "deadLetteringOnMessageExpiration"));
         Assert.Equal(Bicep(expected.EnableDeadLetteringOnFilterEvaluationExceptions),
             Property(subscription, "deadLetteringOnFilterEvaluationExceptions"));
-        // The $Default rule is the family filter MessageBroker makes.
         Assert.Equal([ServiceBusTopology.FamilyProperty], TopologyStartupService.FamilyFilter("family").ApplicationProperties.Keys);
         Assert.Contains($"'{ServiceBusTopology.FamilyProperty}': s.family", Resource("familyFilter"), StringComparison.Ordinal);
     }
@@ -81,7 +80,6 @@ public class ServiceBusSettingsTests
         Assert.Equal(expectedQueue.RequiresDuplicateDetection, (bool)queue["RequiresDuplicateDetection"]!);
     }
 
-    // A resource's declaration in the template, up to the next one.
     private static string Resource(string name)
     {
         var start = Template.IndexOf($"\nresource {name} ", StringComparison.Ordinal);
