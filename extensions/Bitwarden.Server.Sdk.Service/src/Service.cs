@@ -175,7 +175,6 @@ public abstract class Service
     /// </summary>
     private IReadOnlyList<string> _browserOrigins = [];
 
-    // Whether the process was started only to describe itself: its contract, or the infrastructure it declares.
     private bool Describing => OpenApiExport.Requested(Args, out _) || InfrastructureExport.Requested(Args, out _);
 
     /// <summary>
@@ -262,8 +261,6 @@ public abstract class Service
     {
         var app = Build();
 
-        // Asked for the infrastructure it declares. Read from the built application's registrations, without starting
-        // it, as the contract below is.
         if (InfrastructureExport.Requested(Args, out var manifestPath))
         {
             InfrastructureExport.WriteAsync(app, manifestPath).GetAwaiter().GetResult();
@@ -473,25 +470,14 @@ public abstract class Service
         // makes that true by default rather than by each author remembering, so a new endpoint is
         // closed until someone opens it.
         builder.Services.AddBitwardenAuthentication();
-        // Who a request concerns, what each operation demands of its caller, and the fallback policy that closes
-        // every operation that doesn't say otherwise.
         var isProductService = _isProductService;
         builder.Services.AddCallerAuthorization(isProductService);
 
-        // TLS between the deployment's services (Tls:*): the internal authorities trusted for calls, and
-        // whether plain HTTP is refused. Nothing changes where neither is set.
         InternalTlsTrust.Add(builder.Services, builder.Configuration);
-        // And what it serves (Tls:*): its certificate from settings, no plain-HTTP listener with Tls:RequireHttps but the
-        // health port, and only the probes there.
         InternalTlsServer.Add(builder.Services, builder.Configuration, describing: Describing);
 
-        // Per-address request limits in the IpRateLimitOptions shape (Bitwarden.Server.Sdk.RateLimiting's IpRateLimiting):
-        // off when self-hosted or with no rules.
         builder.Services.AddIpRateLimiting();
 
-        // A write another service sends with an Idempotency-Key is done at most once: its record in Redis when
-        // Idempotency:Redis:Configuration is set and every instance reads one key ring, so every instance shares it,
-        // else in this process.
         builder.Services.AddIdempotencyKeys(builder.Configuration);
         // And the secret this service's own operations derive the keys they send with (Idempotency:Secret), read as the
         // host starts, so a service deployed without one fails to start rather than failing its first operation. Not
@@ -508,21 +494,14 @@ public abstract class Service
         // replaces this from ConfigureServices, which runs after and wins.
         builder.Services.TryAddSingleton<IRowOwnership, DefaultRowOwnership>();
 
-        // Time is a dependency, not an ambient fact. Registered with TryAdd so a service (or a
-        // test) can substitute a controllable clock, which DateTime.UtcNow would never allow.
         builder.Services.TryAddSingleton(TimeProvider.System);
 
-        // Who this process is, for anything that stamps its work with where it came from.
         builder.Services.TryAddSingleton<IServiceIdentity>(new ServiceIdentity(Name, Title, isProductService));
 
-        // Whether an operation whose writes span services without saying how it handles a failure part way is refused
-        // (SpansServices:RefuseUndeclared), and the count of such operations (Sagas/SpansServicesGuard.cs).
         builder.Services.AddOptions<Sagas.SpansServicesOptions>().BindConfiguration(Sagas.SpansServicesOptions.SectionName);
         builder.Services.TryAddSingleton<Sagas.WriteSpanMetrics>();
         builder.Services.TryAddSingleton<IServiceWritesGuard, Sagas.SpansServicesGuard>();
 
-        // Traces, metrics and logs over OTLP, named by this service. Not exported while the process
-        // only describes itself.
         Observability.Telemetry.Add(
             builder.Services, builder.Configuration, Name, export: !Describing);
 
@@ -534,8 +513,6 @@ public abstract class Service
         builder.Services.AddFeatureFlagServices();
         builder.Services.AddContextBuilder<Features.ServiceContextBuilder>();
 
-        // Whether this is a self-hosted install, for IBitwardenEnvironment.SelfHosted (which AddFeatureFlagServices
-        // registers): globalSettings:selfHosted. Cloud when unset.
         SelfHosting.AddDetails(builder.Services);
 
         // An operation behind a flag that is off answers 404. The status alone, with no body, so the status-code writer below answers it in the
@@ -552,14 +529,10 @@ public abstract class Service
         // service's own authorization defaults, and where problems are collected for the check at
         // the end of Build.
         builder.Services.TryAddSingleton(Authorization);
-        // And how its operations are described in the OpenAPI document.
         builder.Services.AddStandardEndpoints();
 
-        // The platform's wire conventions, for every endpoint.
         builder.Services.ConfigureHttpJsonOptions(options => ConfigureJson(options.SerializerOptions));
 
-        // Off unless origins are named. A service that admits no browser origin answers exactly as
-        // it did before CORS existed here: no policy, no middleware, no headers.
         _browserOrigins = BrowserOrigins.Read(builder.Configuration);
         if (_browserOrigins.Count > 0)
         {
@@ -878,7 +851,6 @@ public abstract class Service
     /// <param name="app">The application, acting as the endpoint route builder.</param>
     protected virtual void MapPlatformEndpoints(WebApplication app)
     {
-        // The document describes the API; reading it requires no credential.
         app.MapOpenApi(DocumentPath).AllowAnonymous();
         app.MapDocumentationAssets();
         app.MapSystemEndpoints();
@@ -920,7 +892,6 @@ public abstract class Service
         // redeployed.
         options.Converters.Add(new JsonStringEnumConverter(EnumValues.Naming));
 
-        // Every date in UTC with a literal Z, never +00:00.
         UtcDates.Apply(options);
 
         options.Converters.Add(new ResourceDocumentJsonConverterFactory());

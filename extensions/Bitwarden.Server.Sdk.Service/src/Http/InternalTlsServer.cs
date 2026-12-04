@@ -116,7 +116,6 @@ internal static partial class InternalTlsServer
         return Ports(configuration["http_ports"], "http").Concat(Ports(configuration["https_ports"], "https")).ToList();
     }
 
-    // A scheme, a host (bracketed for IPv6, or a name, an address, + or *), and an optional port.
     [GeneratedRegex(@"^(?<scheme>[A-Za-z][A-Za-z0-9+.-]*)://(?<host>\[[^\]]*\]|[^:/\[\]]*)(:(?<port>\d+))?(/.*)?$")]
     private static partial Regex Address();
 }
