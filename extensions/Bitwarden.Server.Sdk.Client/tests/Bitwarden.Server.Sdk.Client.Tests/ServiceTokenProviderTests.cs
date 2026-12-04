@@ -192,6 +192,33 @@ public sealed class ServiceTokenProviderTests
         Assert.NotEqual(other, own);
     }
 
+    // Each part of the context decides on its own which token is held: changing any one of them is another token.
+    [Theory]
+    [InlineData("organization")]
+    [InlineData("user")]
+    [InlineData("provider")]
+    [InlineData("context")]
+    public async Task GetContextTokenAsync_AnotherPartOfTheContext_IsAnotherToken(string part)
+    {
+        var identity = new FakeIdentity(lifetimeSeconds: 300);
+        using var provider = Provider(identity, new SettableClock());
+        var changed = part switch
+        {
+            "organization" => Assertion with { Organization = Guid.NewGuid() },
+            "user" => Assertion with { User = Guid.NewGuid() },
+            "provider" => Assertion with { Provider = Guid.NewGuid() },
+            _ => Assertion with { Context = """{"v":1,"credential":"SEND"}""" },
+        };
+
+        var first = await provider.GetContextTokenAsync(Assertion, "a.person.token", Token);
+        var other = await provider.GetContextTokenAsync(changed, "a.person.token", Token);
+        var again = await provider.GetContextTokenAsync(Assertion, "a.person.token", Token);
+
+        Assert.NotEqual(first, other);
+        Assert.Equal(first, again);
+        Assert.Equal(2, identity.Issued);
+    }
+
     [Fact]
     public async Task GetContextTokenAsync_Refused_Throws()
     {
