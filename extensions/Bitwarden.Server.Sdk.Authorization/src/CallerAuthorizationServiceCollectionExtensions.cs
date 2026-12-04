@@ -48,8 +48,6 @@ public static class CallerAuthorizationServiceCollectionExtensions
         services.TryAddSingleton<ICallerProof>(provider => new CallerProof(
             provider.GetRequiredService<IHttpContextAccessor>(), provider.GetRequiredService<IContext>(), isProductService));
 
-        // Whose word is taken for the address a request was forwarded from (ForwardedHeaders:*),
-        // for the connection's address every service sees, and a product service records.
         services.TryAddSingleton<TrustedProxies>();
 
         // A token is accepted only where it is addressed: at a product service, a person's
@@ -79,9 +77,7 @@ public static class CallerAuthorizationServiceCollectionExtensions
         services.TryAddSingleton<ICallerRole, CallerRole>();
         // Scoped, not singleton: it reads the context of the request being authorized.
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAuthorizationHandler, ContextRequirementsHandler>());
-        // An operation reachable with any one of several scopes ([AnyScope]); holds nothing.
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAuthorizationHandler, AnyScopeHandler>());
-        // Which organization an operation creating one may name on its calls ([CreatesOrganization]).
         services.TryAddScoped<IOrganizationCreation, OrganizationCreation>();
         services.TryAddSingleton<IAuthorizationMiddlewareResultHandler, AuthorizationResultHandler>();
 
@@ -93,8 +89,6 @@ public static class CallerAuthorizationServiceCollectionExtensions
                 .AddRequirements(new ContextRequirements(new AuthorizationAttribute()))
                 .Build());
 
-        // Whether a call back into this service while its own request waits is refused (CallChain:RefuseReentry), and
-        // the count of such calls (CallChains/CallChainCheck.cs).
         services.AddOptions<CallChainOptions>().BindConfiguration(CallChainOptions.SectionName);
         services.TryAddSingleton<CallChainMetrics>();
 

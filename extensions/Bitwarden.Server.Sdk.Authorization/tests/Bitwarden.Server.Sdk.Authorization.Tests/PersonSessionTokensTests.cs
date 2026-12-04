@@ -47,7 +47,6 @@ public sealed class PersonSessionTokensTests
         Assert.Null(validated.Result);
     }
 
-    // A subject that is not an identifier names nobody the platform knows; no subject names nobody at all.
     [Theory]
     [InlineData("internal.some-service")]
     [InlineData("send:5e4d0000-0000-4000-8000-000000000001")]
@@ -60,8 +59,6 @@ public sealed class PersonSessionTokensTests
         Assert.False(validated.Result!.Succeeded);
         Assert.Equal(NamesNoPerson, validated.Result.Failure!.Message);
     }
-
-    // --- The credentials an operation may declare -----------------------------------------------------------------
 
     [Fact]
     public async Task AnOrganizationCredential_WhereDeclared_Accepted()
@@ -83,7 +80,6 @@ public sealed class PersonSessionTokensTests
         Assert.Equal(NamesNoPerson, validated.Result.Failure!.Message);
     }
 
-    // A Send's credential declared elsewhere is no organization credential, nor the other way round.
     [Fact]
     public async Task AnOrganizationCredential_WhereASendCredentialIsDeclared_Failed()
     {
@@ -117,9 +113,6 @@ public sealed class PersonSessionTokensTests
         Assert.Equal(NamesNoPerson, validated.Result.Failure!.Message);
     }
 
-    // --- Wrapping what was there ----------------------------------------------------------------------------------
-
-    // The validation configured before still runs, first.
     [Fact]
     public async Task ThePreviousHandler_RunsFirst()
     {
@@ -131,7 +124,6 @@ public sealed class PersonSessionTokensTests
         Assert.True(ran);
     }
 
-    // Something earlier already decided, and its answer stands, a token naming nobody included.
     [Fact]
     public async Task AnEarlierAnswer_Stands()
     {
@@ -158,7 +150,6 @@ public sealed class PersonSessionTokensTests
         Assert.Equal(NamesNoPerson, validated.Result.Failure!.Message);
     }
 
-    // Only the bearer scheme a service authenticates people with: another scheme's options are left as they were.
     [Fact]
     public void AnotherScheme_LeftAlone()
     {

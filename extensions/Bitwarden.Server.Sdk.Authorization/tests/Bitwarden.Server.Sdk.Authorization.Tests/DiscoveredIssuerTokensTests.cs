@@ -105,7 +105,6 @@ public sealed class DiscoveredIssuerTokensTests : IDisposable
         Assert.False((await _tokens.ValidateAsync(Mint(_first, "first", type: "JWT"), Token)).IsValid);
     }
 
-    // The issuer rolls its key: a token naming the new key has the keys read again, and verifies once they have been.
     [Fact]
     public async Task TheIssuerRollsItsKey_KeysReadAgain()
     {
