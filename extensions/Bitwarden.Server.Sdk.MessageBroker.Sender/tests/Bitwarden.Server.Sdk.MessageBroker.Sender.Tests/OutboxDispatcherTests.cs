@@ -92,7 +92,6 @@ public sealed class OutboxDispatcherTests : IAsyncDisposable
     [Fact]
     public async Task AMessageTypeThisBuildCannotSendIsLeftForOneThatCan()
     {
-        // As during a rolling deploy: a newer build wrote a type this one doesn't send.
         var host = await _outbox.BuildAsync();
         await InsertAsync(host, new OutboxMessage
         {
@@ -260,8 +259,6 @@ public sealed class OutboxDispatcherTests : IAsyncDisposable
             return Task.CompletedTask;
         }
     }
-
-    // The seam a test harness watches the broker through (IOutboxSendObserver)
 
     [Fact]
     public async Task TheSeamSeesEveryMessageForTheBrokerAndNoneHandledLocally()

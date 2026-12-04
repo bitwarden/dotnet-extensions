@@ -32,8 +32,6 @@ public sealed class MessageOutboxServiceCollectionExtensionsTests : IAsyncDispos
             refused.Message);
     }
 
-    // One service sending to its own command queue.
-
     [Fact(Timeout = 60 * 1000)]
     public async Task ACommandTheServiceSendsItselfIsReceivedByIt()
     {

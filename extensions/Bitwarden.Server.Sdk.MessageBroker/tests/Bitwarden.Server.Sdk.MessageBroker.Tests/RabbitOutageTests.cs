@@ -252,7 +252,6 @@ public sealed class RabbitOutageTests : IAsyncLifetime
             item.Publish(new MyItem(0)).SendAsync(TestContext.Current.CancellationToken)
                 .WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken));
 
-        // The readiness probe says which consumers can't receive, and nothing about the broker.
         var health = host.Services.GetRequiredService<HealthCheckService>();
         var down = await WaitForHealthAsync(health, HealthStatus.Degraded);
         var reason = down.Entries.Single().Value.Description!;

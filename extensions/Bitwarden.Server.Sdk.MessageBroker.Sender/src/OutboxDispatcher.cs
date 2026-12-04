@@ -206,7 +206,6 @@ internal sealed class OutboxDispatcher<TContext> : BackgroundService
             }
             routed++;
 
-            // Stopping, or too little of the lease left to start another send: leave the rest for the next claim.
             if (cancellationToken.IsCancellationRequested || _time.GetUtcNow() >= leaseUntil - LeaseMargin)
             {
                 stoppedAt = i;
@@ -359,15 +358,12 @@ internal sealed class OutboxDispatcher<TContext> : BackgroundService
                 .SetProperty(each => each.LeaseUntil, (long?)null), cancellationToken);
     }
 
-    // Gives rows back unclaimed, as they were, for the next claim.
     private static Task ReleaseAsync(DbSet<OutboxMessage> outbox, List<string> messageIds, Guid token, CancellationToken cancellationToken) =>
         outbox.Where(each => messageIds.Contains(each.MessageId) && each.LeaseToken == token)
             .ExecuteUpdateAsync(set => set
                 .SetProperty(each => each.LeaseToken, (Guid?)null)
                 .SetProperty(each => each.LeaseUntil, (long?)null), cancellationToken);
 
-    // Gives a row back unclaimed and available again only after ReleaseDelay; its attempts and error
-    // are untouched.
     private Task PostponeAsync(DbSet<OutboxMessage> outbox, string messageId, Guid token, CancellationToken cancellationToken)
     {
         var availableAt = _time.GetUtcNow().Add(ReleaseDelay).ToUnixTimeMilliseconds();
