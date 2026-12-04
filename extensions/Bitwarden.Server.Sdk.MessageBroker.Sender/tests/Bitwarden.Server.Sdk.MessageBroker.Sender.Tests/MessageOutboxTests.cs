@@ -67,8 +67,16 @@ public sealed class MessageOutboxTests : IAsyncDisposable
         await using var scope = host.Services.CreateAsyncScope();
         var database = scope.ServiceProvider.GetRequiredService<ShopContext>();
 
-        Assert.Throws<InvalidOperationException>(() => MessageOutbox.Add<OrderPlacedPayload, OrderPlaced>(database, "other.events", new OrderPlaced(1)));
-        Assert.Throws<InvalidOperationException>(() => MessageOutbox.Add<RefundIssuedPayload, RefundIssued>(database, Topic, new RefundIssued(1)));
+        var otherDestination = Assert.Throws<InvalidOperationException>(() =>
+            MessageOutbox.Add<OrderPlacedPayload, OrderPlaced>(database, "other.events", new OrderPlaced(1)));
+        var otherType = Assert.Throws<InvalidOperationException>(() =>
+            MessageOutbox.Add<RefundIssuedPayload, RefundIssued>(database, Topic, new RefundIssued(1)));
+        Assert.Equal(
+            "'order.placed' to 'other.events' isn't registered through ShopContext's outbox, so nothing would send it.",
+            otherDestination.Message);
+        Assert.Equal(
+            "'refund.issued' to 'shop.events' isn't registered through ShopContext's outbox, so nothing would send it.",
+            otherType.Message);
     }
 
     [Fact]
@@ -76,6 +84,8 @@ public sealed class MessageOutboxTests : IAsyncDisposable
     {
         using var database = new ShopContext(new DbContextOptionsBuilder<ShopContext>().UseSqlite(_outbox.Connection).Options);
 
-        Assert.Throws<InvalidOperationException>(() => MessageOutbox.Add<OrderPlacedPayload, OrderPlaced>(database, Topic, new OrderPlaced(1)));
+        var refused = Assert.Throws<InvalidOperationException>(() =>
+            MessageOutbox.Add<OrderPlacedPayload, OrderPlaced>(database, Topic, new OrderPlaced(1)));
+        Assert.Equal("ShopContext wasn't made by the service's container, so its outbox can't be written to.", refused.Message);
     }
 }
