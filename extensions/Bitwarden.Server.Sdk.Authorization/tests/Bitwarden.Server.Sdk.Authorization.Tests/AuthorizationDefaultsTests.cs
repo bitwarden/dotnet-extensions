@@ -5,7 +5,6 @@ namespace Bitwarden.Server.Sdk.Authorization.Tests;
 /// </summary>
 public sealed class AuthorizationDefaultsTests
 {
-    // An organization required, a person optional, a provider forbidden, and no scope a service didn't name.
     [Fact]
     public void Defaults_AreThePlatforms()
     {
@@ -18,7 +17,6 @@ public sealed class AuthorizationDefaultsTests
         Assert.Null(defaults.WriteScope);
     }
 
-    // A service changes only what it names; everything else keeps the platform's default.
     [Fact]
     public void With_ChangesOnlyWhatItNames()
     {
