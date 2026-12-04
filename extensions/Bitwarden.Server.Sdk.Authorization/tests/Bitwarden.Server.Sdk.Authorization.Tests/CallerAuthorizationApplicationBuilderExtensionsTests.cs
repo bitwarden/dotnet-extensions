@@ -22,7 +22,10 @@ public sealed class CallerAuthorizationApplicationBuilderExtensionsTests
         app.UseCurrentStanding();
 
         var failure = Assert.Throws<InvalidOperationException>(() => app.Build());
-        Assert.Contains(nameof(ICurrentStanding), failure.Message, StringComparison.Ordinal);
+        Assert.Equal(
+            "A product service authorizes a person from their current standing, and no ICurrentStanding is registered. "
+            + "Register the implementation the standing's owner provides.",
+            failure.Message);
     }
 
     [Fact]

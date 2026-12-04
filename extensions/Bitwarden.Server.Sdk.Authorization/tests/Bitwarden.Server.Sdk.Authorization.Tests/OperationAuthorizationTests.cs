@@ -242,8 +242,10 @@ public sealed class OperationAuthorizationTests
         var refusal = Assert.Throws<InvalidOperationException>(() =>
             OperationAuthorization.ApplyAnyScope(Operation, new AnyScopeAttribute("widgets.read"), metadata));
 
-        Assert.Contains($"'{Operation}'", refusal.Message, StringComparison.Ordinal);
-        Assert.Contains("checks scopes only", refusal.Message, StringComparison.Ordinal);
+        Assert.Equal(
+            "'GetWidget' is marked [AnyScope], which checks scopes only. Declare its organization and user optional, its "
+            + "provider optional or forbidden, and check the rest in the operation.",
+            refusal.Message);
         Assert.Same(settled, Assert.Single(metadata));
     }
 
@@ -253,7 +255,7 @@ public sealed class OperationAuthorizationTests
         var refusal = Assert.Throws<InvalidOperationException>(() =>
             OperationAuthorization.ApplyAnyScope(Operation, new AnyScopeAttribute(), new List<object> { Optional() }));
 
-        Assert.Contains("names no scope", refusal.Message, StringComparison.Ordinal);
+        Assert.Equal("'GetWidget' is marked [AnyScope] but names no scope.", refusal.Message);
     }
 
     // Nothing settled to replace (or more than one): refused rather than leaving an operation open.
@@ -271,7 +273,7 @@ public sealed class OperationAuthorizationTests
         var refusal = Assert.Throws<InvalidOperationException>(() =>
             OperationAuthorization.ApplyAnyScope(Operation, new AnyScopeAttribute("widgets.read"), metadata));
 
-        Assert.Contains("no settled authorization to replace", refusal.Message, StringComparison.Ordinal);
+        Assert.Equal("'GetWidget' is marked [AnyScope] but has no settled authorization to replace.", refusal.Message);
     }
 
     // --- CheckNamesOwner ---------------------------------------------------------------------------------------------
@@ -301,18 +303,23 @@ public sealed class OperationAuthorizationTests
 
     // The route value is matched exactly; a body naming the other kind of owner names nothing here.
     [Theory]
-    [InlineData(true, false, "id", typeof(Guid), "{organizationId}")]
-    [InlineData(true, false, "OrganizationId", typeof(Guid), "{organizationId}")]
-    [InlineData(true, false, "body", typeof(NamedProvider), "{organizationId}")]
-    [InlineData(false, true, "id", typeof(Guid), "{providerId}")]
-    [InlineData(false, true, "body", typeof(NamedOrganization), "{providerId}")]
-    public void CheckNamesOwner_NamedNowhere_Refused(bool organization, bool provider, string parameter, Type type, string expected)
+    [InlineData(true, false, "id", typeof(Guid))]
+    [InlineData(true, false, "OrganizationId", typeof(Guid))]
+    [InlineData(true, false, "body", typeof(NamedProvider))]
+    [InlineData(false, true, "id", typeof(Guid))]
+    [InlineData(false, true, "body", typeof(NamedOrganization))]
+    public void CheckNamesOwner_NamedNowhere_Refused(bool organization, bool provider, string parameter, Type type)
     {
         var refusal = Assert.Throws<InvalidOperationException>(() => OperationAuthorization.CheckNamesOwner(
             Operation, organization, provider, [(parameter, type)], new List<object> { NamesOwner() }));
 
-        Assert.Contains($"'{Operation}'", refusal.Message, StringComparison.Ordinal);
-        Assert.Contains(expected, refusal.Message, StringComparison.Ordinal);
+        Assert.Equal(
+            organization
+                ? "'GetWidget' names an organization in its request, so its path must carry {organizationId} or its body "
+                    + "implement INamesOrganization."
+                : "'GetWidget' names a provider in its request, so its path must carry {providerId} or its body implement "
+                    + "INamesProvider.",
+            refusal.Message);
     }
 
     [Theory]
@@ -347,7 +354,10 @@ public sealed class OperationAuthorizationTests
             [("organizationId", typeof(Guid)), ("providerId", typeof(Guid))],
             metadata));
 
-        Assert.Contains("must require a person", refusal.Message, StringComparison.Ordinal);
+        Assert.Equal(
+            "'GetWidget' names an organization or provider in its request, so it must require a person and forbid the "
+            + "session from naming one too: the one it names is the one it means.",
+            refusal.Message);
     }
 
     // Naming only a provider, the session may still carry its organization; only the named kind is forbidden.
@@ -378,7 +388,10 @@ public sealed class OperationAuthorizationTests
         var refusal = Assert.Throws<InvalidOperationException>(() => OperationAuthorization.CheckNamesOwner(
             Operation, organization: true, provider: false, [("organizationId", typeof(Guid))], new List<object> { settled }));
 
-        Assert.Contains("may demand no role or permission", refusal.Message, StringComparison.Ordinal);
+        Assert.Equal(
+            "'GetWidget' names an organization or provider its session was not issued for, so it may demand no role or "
+            + "permission: the caller holds none there.",
+            refusal.Message);
     }
 
     public static TheoryData<Attribute> Incompatible() => new()
@@ -399,7 +412,10 @@ public sealed class OperationAuthorizationTests
             [("organizationId", typeof(Guid))],
             new List<object> { NamesOwner(), declaration }));
 
-        Assert.Contains("can't also accept", refusal.Message, StringComparison.Ordinal);
+        Assert.Equal(
+            "'GetWidget' names an organization or provider in its request; it can't also accept an organization's or a "
+            + "Send's credential, or create an organization.",
+            refusal.Message);
     }
 
     // --- CheckAcceptsSendCredential ----------------------------------------------------------------------------------
@@ -452,8 +468,10 @@ public sealed class OperationAuthorizationTests
         var refusal = Assert.Throws<InvalidOperationException>(() =>
             OperationAuthorization.CheckAcceptsSendCredential(Operation, metadata));
 
-        Assert.Contains($"'{Operation}'", refusal.Message, StringComparison.Ordinal);
-        Assert.Contains("must demand a scope and forbid both", refusal.Message, StringComparison.Ordinal);
+        Assert.Equal(
+            "'GetWidget' accepts a Send credential, so it must demand a scope and forbid both a user and an organization: "
+            + "the credential names a Send and nobody.",
+            refusal.Message);
     }
 
     public static TheoryData<Attribute> AlsoOrganizations() => new()
@@ -470,7 +488,7 @@ public sealed class OperationAuthorizationTests
         var refusal = Assert.Throws<InvalidOperationException>(() =>
             OperationAuthorization.CheckAcceptsSendCredential(Operation, new List<object> { SendOnly(), declaration }));
 
-        Assert.Contains("can't also accept an organization's", refusal.Message, StringComparison.Ordinal);
+        Assert.Equal("'GetWidget' accepts a Send credential; it can't also accept an organization's.", refusal.Message);
     }
 
     // --- CheckCreatesOrganization ------------------------------------------------------------------------------------
@@ -510,8 +528,10 @@ public sealed class OperationAuthorizationTests
 
         var refusal = Assert.Throws<InvalidOperationException>(() => OperationAuthorization.CheckCreatesOrganization(Operation, metadata));
 
-        Assert.Contains($"'{Operation}'", refusal.Message, StringComparison.Ordinal);
-        Assert.Contains("creates an organization", refusal.Message, StringComparison.Ordinal);
+        Assert.Equal(
+            "'GetWidget' creates an organization, so it must forbid naming one and require a person: the organization it "
+            + "may name is the one it creates.",
+            refusal.Message);
     }
 
     private static AuthorizationAttribute Optional() => new()

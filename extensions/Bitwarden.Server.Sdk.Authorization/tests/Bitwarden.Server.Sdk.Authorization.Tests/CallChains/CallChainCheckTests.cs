@@ -209,8 +209,11 @@ public sealed class CallChainCheckTests
         }).InvokeAsync(request.Http));
 
         Assert.False(passed);
-        Assert.Contains("GetWidget", refusal.Message, StringComparison.Ordinal);
-        Assert.Contains($"gadget-service,{Self},sprocket-service,{Self}", refusal.Message, StringComparison.Ordinal);
+        Assert.Equal(
+            "Refused a re-entry into GetWidget: it was called back while a request of this service waited on the call "
+            + "(call chain gadget-service,widget-service,sprocket-service,widget-service). Remove the loop-back, or declare "
+            + "it with [AcceptsReentry]; CallChain:RefuseReentry is on.",
+            refusal.Message);
         Assert.Single(request.Reentries.Measurements);
         Assert.Equal(LogLevel.Warning, Assert.Single(request.Logs.Recorded).Level);
     }
@@ -265,7 +268,12 @@ public sealed class CallChainCheckTests
 
         if (refused)
         {
-            await Assert.ThrowsAsync<CallReentryException>(() => check.InvokeAsync(request.Http));
+            var refusal = await Assert.ThrowsAsync<CallReentryException>(() => check.InvokeAsync(request.Http));
+            Assert.Equal(
+                "Refused a re-entry into (unmatched): it was called back while a request of this service waited on the "
+                + "call (call chain widget-service,gadget-service,widget-service). Remove the loop-back, or declare it "
+                + "with [AcceptsReentry]; CallChain:RefuseReentry is on.",
+                refusal.Message);
             Assert.False(passed);
         }
         else

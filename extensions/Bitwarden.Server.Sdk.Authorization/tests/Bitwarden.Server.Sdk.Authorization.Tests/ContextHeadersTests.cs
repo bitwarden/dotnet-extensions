@@ -16,6 +16,10 @@ public sealed class ContextHeadersTests
     private static readonly Guid Organization = new("0c000000-0000-4000-8000-00000000000c");
     private static readonly Guid User = new("a1000000-0000-4000-8000-00000000000a");
 
+    private const string AssertedForAPerson =
+        "This operation acts for a person only on their own request: the call's context must be delegated from "
+        + "their token, not asserted by the calling service.";
+
     private static void Operation(HttpContext http, params object[] metadata) =>
         http.SetEndpoint(new Endpoint(null, new EndpointMetadataCollection(metadata), "GetWidget"));
 
@@ -93,6 +97,9 @@ public sealed class ContextHeadersTests
         Assert.Null(ContextHeaders.Verified(http));
         var error = await Error(http);
         Assert.Equal(ErrorCodes.Unauthenticated, error.GetProperty("code").GetString());
+        Assert.Equal(
+            "The context token is not one this service accepts: forged, expired, or issued for another service.",
+            error.GetProperty("detail").GetString());
         Assert.Equal(BitwardenHeaders.Delegation, error.GetProperty("source").GetProperty("header").GetString());
     }
 
@@ -108,6 +115,10 @@ public sealed class ContextHeadersTests
         Assert.Equal(StatusCodes.Status400BadRequest, http.Response.StatusCode);
         var error = await Error(http);
         Assert.Equal(ErrorCodes.InvalidRequest, error.GetProperty("code").GetString());
+        Assert.Equal(
+            "The 'Bitwarden-Organization' header says something other than the call's context token, which is what this "
+            + "service believes.",
+            error.GetProperty("detail").GetString());
         Assert.Equal(BitwardenHeaders.Organization, error.GetProperty("source").GetProperty("header").GetString());
     }
 
@@ -126,6 +137,7 @@ public sealed class ContextHeadersTests
         Assert.Null(ContextHeaders.Verified(http));
         var error = await Error(http);
         Assert.Equal(ErrorCodes.Forbidden, error.GetProperty("code").GetString());
+        Assert.Equal(AssertedForAPerson, error.GetProperty("detail").GetString());
         Assert.Equal(BitwardenHeaders.Delegation, error.GetProperty("source").GetProperty("header").GetString());
     }
 
@@ -137,6 +149,7 @@ public sealed class ContextHeadersTests
 
         Assert.False(await Invoke(http));
         Assert.Equal(StatusCodes.Status403Forbidden, http.Response.StatusCode);
+        Assert.Equal(AssertedForAPerson, (await Error(http)).GetProperty("detail").GetString());
     }
 
     [Fact]
@@ -160,6 +173,7 @@ public sealed class ContextHeadersTests
 
         Assert.False(await Invoke(http));
         Assert.Equal(StatusCodes.Status403Forbidden, http.Response.StatusCode);
+        Assert.Equal(AssertedForAPerson, (await Error(http)).GetProperty("detail").GetString());
     }
 
     // A further hop of an asserted context was admitted where it was first asserted.
