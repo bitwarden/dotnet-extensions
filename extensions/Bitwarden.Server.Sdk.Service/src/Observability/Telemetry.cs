@@ -125,7 +125,6 @@ internal static class Telemetry
                     tracing.AddOtlpExporter();
                 }
 
-                // Exceptions as span events, so a failed span says what failed.
                 tracing.AddAspNetCoreInstrumentation(options => options.RecordException = true);
                 tracing.AddHttpClientInstrumentation();
                 tracing.AddSqlClientInstrumentation(options => options.RecordException = true);
