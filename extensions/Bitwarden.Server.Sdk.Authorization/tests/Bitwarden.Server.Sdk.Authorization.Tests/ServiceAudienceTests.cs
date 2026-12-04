@@ -31,7 +31,6 @@ public sealed class ServiceAudienceTests
         Assert.Equal(["widget-service"], parameters.ValidAudiences);
     }
 
-    // What a service added on purpose is kept, its own name joins it once, and blanks are dropped.
     [Fact]
     public void PostConfigure_KeepsTheAudiencesAlreadyNamed()
     {
@@ -45,7 +44,6 @@ public sealed class ServiceAudienceTests
         Assert.Null(parameters.ValidAudience);
     }
 
-    // Another scheme is left as it was configured.
     [Theory]
     [InlineData("Other")]
     [InlineData(null)]
