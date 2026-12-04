@@ -160,7 +160,6 @@ internal sealed class ContextHandler(IServiceScopeFactory scopes, IServiceTokenP
             headers.Add(new(BitwardenHeaders.User, acting.ToString()));
         }
 
-        // Only when the context has one: an operation takes a provider only where it declares so.
         if (provider is { } through)
         {
             headers.Add(new(BitwardenHeaders.Provider, through.ToString()));
@@ -200,13 +199,11 @@ internal sealed class ContextHandler(IServiceScopeFactory scopes, IServiceTokenP
             return true;
         }
 
-        // A system call, or one naming somebody other than the request's person, is the service's own word.
         if (said.System || (said.User is { } named && named != requestUser))
         {
             return false;
         }
 
-        // An organization: the one just created, one where the request names none, or the request's own.
         return said.Organization is null
             || said.Created
             || requestOrganization is null
