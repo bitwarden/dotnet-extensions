@@ -32,7 +32,6 @@ public sealed class RequestNamedOwnersTests
         Assert.False(http.Items.ContainsKey(RequestNamedOwners.OrganizationKey));
     }
 
-    // The body is bound once; a second note is what it last said.
     [Fact]
     public void Note_Twice_TheLastIsKept()
     {
@@ -44,7 +43,6 @@ public sealed class RequestNamedOwnersTests
         Assert.Equal(Second, http.Items[RequestNamedOwners.OrganizationKey]);
     }
 
-    // A request's notes are its own.
     [Fact]
     public void Note_IsNotSeenByAnotherRequest()
     {

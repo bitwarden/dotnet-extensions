@@ -38,7 +38,6 @@ public sealed class TrustedProxiesTests
         Assert.True(await proxies.TrustsAsync(IPAddress.Parse("172.18.0.20"), CancellationToken.None));
     }
 
-    // A lookup taken as true is not repeated for each request.
     [Fact]
     public async Task AFreshLookup_IsNotRepeated()
     {
@@ -61,8 +60,6 @@ public sealed class TrustedProxiesTests
         Assert.Equal(1, lookups);
     }
 
-    // Requests arriving together while the lookup is stale look the name up once: the second waits for the first's
-    // answer rather than asking again.
     [Fact]
     public async Task ConcurrentRequests_WithAStaleLookup_LookUpOnce()
     {
@@ -87,7 +84,6 @@ public sealed class TrustedProxiesTests
         Assert.Equal(1, lookups);
     }
 
-    // A name that is not one a lookup accepts trusts nobody, and the other names are still looked up.
     [Fact]
     public async Task ANameTheLookupRefuses_TrustsNobody_AndTheOtherNamesAreStillTrusted()
     {
@@ -102,7 +98,6 @@ public sealed class TrustedProxiesTests
         Assert.False(await proxies.TrustsAsync(IPAddress.Parse("172.18.0.20"), CancellationToken.None));
     }
 
-    // An entry that is not a network is ignored, and the rest are still trusted, IPv6 networks among them.
     [Theory]
     [InlineData("2001:db8::7", true)]
     [InlineData("10.1.2.3", true)]
