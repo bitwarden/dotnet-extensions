@@ -27,7 +27,6 @@ public class InfrastructureRequirementTests
             Values(requirements, MessagingRequirements.Subscription, "topic", "subscription", "family"));
         Assert.Equal(["notification.commands send.mail"],
             Values(requirements, MessagingRequirements.CommandSend, "queue", "family"));
-        // One queue, however many command families it carries, and each family it accepts.
         Assert.Equal(["vault.commands"], Values(requirements, MessagingRequirements.CommandQueue, "queue"));
         Assert.Equal(["vault.commands send.mail", "vault.commands send.push"],
             Values(requirements, MessagingRequirements.CommandConsume, "queue", "family"));

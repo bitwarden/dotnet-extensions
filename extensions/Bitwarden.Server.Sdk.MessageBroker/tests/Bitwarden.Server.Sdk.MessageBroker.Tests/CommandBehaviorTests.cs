@@ -105,12 +105,14 @@ public abstract class CommandBehaviorTests : IAsyncLifetime
     protected virtual bool DetectsMissingQueue => true;
 
     /// <summary>
-    /// How many times a command whose consumer always throws is delivered before it is set aside.
+    /// The broker's own delivery limit: how many times it delivers a command that is returned every time
+    /// before setting it aside.
     /// </summary>
     protected abstract int DeliveryLimit { get; }
 
     /// <summary>
-    /// How many deliveries the send.mail consumer allows before it dead-letters a command itself.
+    /// The queue's <see cref="ConsumerRetryOptions.MaxDeliveries"/>, set on the send.mail registration and
+    /// shared by every family on the queue.
     /// </summary>
     private const int MailMaxDeliveries = 5;
 
@@ -133,7 +135,7 @@ public abstract class CommandBehaviorTests : IAsyncLifetime
     }
 
     // Sends all three families and consumes two: send.sms has no consumer.
-    private async Task<IHost> CreateHostAsync(bool track = true)
+    private async Task<IHost> CreateHostAsync(bool track = true, int maxDeliveries = MailMaxDeliveries)
     {
         var host = new HostBuilder()
             .ConfigureAppConfiguration(b => b.AddInMemoryCollection(CreateConfig()))
@@ -145,7 +147,7 @@ public abstract class CommandBehaviorTests : IAsyncLifetime
                 services.AddCommandSender<SendMailPayload, SendMail>(QueueName);
                 services.AddCommandSender<SendPushPayload, SendPush>(QueueName);
                 services.AddCommandSender<SendSmsPayload, SendSms>(QueueName);
-                services.AddCommandConsumer<SendMailPayload, SendMail, SendMailConsumer>(QueueName, retry => retry.MaxDeliveries = MailMaxDeliveries);
+                services.AddCommandConsumer<SendMailPayload, SendMail, SendMailConsumer>(QueueName, retry => retry.MaxDeliveries = maxDeliveries);
                 services.AddCommandConsumer<SendPushPayload, SendPush, SendPushConsumer>(QueueName);
                 services.AddOptions<MessagingOptions>().BindConfiguration("");
             })
@@ -208,11 +210,18 @@ public abstract class CommandBehaviorTests : IAsyncLifetime
     }
 
     [Fact(Timeout = 90 * 1000)]
-    public async Task CommandThatFailsOnEveryDeliveryIsSetAsideAtTheDeliveryLimit()
+    public Task CommandThatFailsOnEveryDeliveryIsDeadLetteredAtItsMaxDeliveries() =>
+        // Below every backend's own limit, so the consumer's dead-letter is what ends the retries.
+        AssertSetAsideAfterAsync(maxDeliveries: 2, limit: 2);
+
+    [Fact(Timeout = 90 * 1000)]
+    public Task CommandThatFailsOnEveryDeliveryIsSetAsideAtTheBrokersDeliveryLimit() =>
+        // Above the broker's limit, so the consumer keeps returning the command and the broker sets it aside.
+        AssertSetAsideAfterAsync(maxDeliveries: DeliveryLimit + 1, limit: DeliveryLimit);
+
+    private async Task AssertSetAsideAfterAsync(int maxDeliveries, int limit)
     {
-        var host = await CreateHostAsync();
-        // Whichever comes first: the consumer's own limit or the broker's.
-        var limit = Math.Min(MailMaxDeliveries, DeliveryLimit);
+        var host = await CreateHostAsync(maxDeliveries: maxDeliveries);
         var recorder = host.Services.GetRequiredService<CommandRecorder>();
         var (mailId, pushId) = (Random.Shared.Next(), Random.Shared.Next());
         recorder.FailDeliveries[mailId] = int.MaxValue;
