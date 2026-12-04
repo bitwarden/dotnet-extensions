@@ -51,7 +51,6 @@ public sealed class RequestNamedOwnerTests
         Assert.Equal(FromPath, Owner(http).OrganizationId);
     }
 
-    // A path value that isn't one names nothing, and the body's is read instead.
     [Theory]
     [InlineData("not-an-identifier")]
     [InlineData("00000000-0000-0000-0000-000000000000")]
@@ -73,7 +72,6 @@ public sealed class RequestNamedOwnerTests
         Assert.Null(Owner(http).OrganizationId);
     }
 
-    // Undeclared, an operation's path value is just a value: it names no owner to authorize against.
     [Fact]
     public void OrganizationId_OperationNotDeclaredToNameOne_Null()
     {
@@ -84,7 +82,6 @@ public sealed class RequestNamedOwnerTests
         Assert.Null(Owner(http).OrganizationId);
     }
 
-    // The session's own organization is the one authorized against; the request has no say beside it.
     [Fact]
     public void OrganizationId_SessionNamesOne_Null()
     {
@@ -137,7 +134,6 @@ public sealed class RequestNamedOwnerTests
         Assert.Null(Owner(http, new StatedContext { ProviderId = FromSession }).ProviderId);
     }
 
-    // Each kind of owner reads its own route value and its own note, never the other's.
     [Fact]
     public void Owners_DeclaredBoth_EachReadsItsOwn()
     {

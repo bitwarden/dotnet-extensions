@@ -30,7 +30,6 @@ public sealed class OrganizationCreationTests
         Assert.False(creation.Allows(Other));
     }
 
-    // The first organization named belongs to the request, not to the scope that named it.
     [Fact]
     public void ASecondOrganization_IsRefused_FromAnotherScopeOfTheSameRequest()
     {
@@ -58,7 +57,6 @@ public sealed class OrganizationCreationTests
         Assert.False(new OrganizationCreation(new Accessor(null), new StatedContext()).Allows(Created));
     }
 
-    // Calls made at once each name an organization: only one of them may be first.
     [Fact]
     public async Task CallsNamingDifferentOrganizationsAtOnce_OnlyOneIsAllowed()
     {

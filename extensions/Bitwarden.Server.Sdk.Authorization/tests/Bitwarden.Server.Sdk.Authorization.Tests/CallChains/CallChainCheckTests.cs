@@ -22,8 +22,6 @@ public sealed class CallChainCheckTests
 
     private const string Route = "api/v1/widgets/{id}";
 
-    // --- Read --------------------------------------------------------------------------------------------------------
-
     [Fact]
     public void Read_NoHeader_IsNone()
     {
@@ -39,7 +37,6 @@ public sealed class CallChainCheckTests
         Assert.False(http.Request.Headers.ContainsKey(BitwardenHeaders.CallChain));
     }
 
-    // From anybody but another service the header is not believed, and is removed so nothing later reads it.
     public static TheoryData<string, ClaimsPrincipal> NotAService() => new()
     {
         { "person", Principal("web", authenticated: true) },
@@ -83,9 +80,6 @@ public sealed class CallChainCheckTests
         Assert.False(http.Request.Headers.ContainsKey(BitwardenHeaders.CallChain));
     }
 
-    // --- InvokeAsync: carried on -------------------------------------------------------------------------------------
-
-    // While the request runs the chain is current, so its calls carry it on; afterwards it is gone.
     [Fact]
     public async Task Invoke_TheChainIsCurrentForTheRequestOnly()
     {
@@ -102,7 +96,6 @@ public sealed class CallChainCheckTests
         Assert.Null(CallChain.Current);
     }
 
-    // A person's chain, even naming this service with refusal on, is dropped: it can't start a refusal.
     [Fact]
     public async Task Invoke_APersonsChainNamingThisService_PassesWithNoChain()
     {
@@ -134,7 +127,6 @@ public sealed class CallChainCheckTests
         Assert.Null(span.GetTagItem(CallChainCheck.ReentrySpanTag));
     }
 
-    // Another service's name repeated isn't this service's re-entry.
     [Fact]
     public async Task Invoke_AChainNotNamingThisService_ServedWithRefusalOn()
     {
@@ -152,9 +144,6 @@ public sealed class CallChainCheckTests
         Assert.Empty(request.Logs.Recorded);
     }
 
-    // --- InvokeAsync: a re-entry -------------------------------------------------------------------------------------
-
-    // Off by default: counted, logged as a warning with the loop, put on the span, and served.
     [Fact]
     public async Task Invoke_CalledBackWhileItsOwnRequestWaits_CountedLoggedTaggedAndServed()
     {
@@ -182,7 +171,6 @@ public sealed class CallChainCheckTests
         Assert.Equal(true, span.GetTagItem(CallChainCheck.ReentrySpanTag));
     }
 
-    // With no endpoint matched the route is named as such, never as the request's path.
     [Fact]
     public async Task Invoke_ReentryWithNoEndpoint_CountedAsUnmatched()
     {
@@ -194,7 +182,6 @@ public sealed class CallChainCheckTests
         Assert.Equal("(unmatched)", Assert.Single(request.Reentries.Measurements)[CallChainMetrics.RouteTag]);
     }
 
-    // With CallChain:RefuseReentry: refused before the operation runs, still counted and logged.
     [Fact]
     public async Task Invoke_CalledBackWithRefusalOn_RefusedBeforeTheOperation()
     {
@@ -215,7 +202,6 @@ public sealed class CallChainCheckTests
         Assert.Equal(LogLevel.Warning, Assert.Single(request.Logs.Recorded).Level);
     }
 
-    // Declared on the operation: counted as accepted, logged at information with the reason, never refused.
     [Fact]
     public async Task Invoke_AcceptedReentryWithRefusalOn_CountedAsAcceptedAndServed()
     {
@@ -238,9 +224,6 @@ public sealed class CallChainCheckTests
         Assert.Contains($"{Self},gadget-service,{Self}", information.Message, StringComparison.Ordinal);
     }
 
-    // --- The platform's plumbing -------------------------------------------------------------------------------------
-
-    // A token or context exchange, and a probe, is never a re-entry. The same request at any other path is refused.
     [Theory]
     [InlineData("/connect/token", false)]
     [InlineData("/connect/token/", false)]
@@ -275,8 +258,6 @@ public sealed class CallChainCheckTests
             Assert.Empty(request.Reentries.Measurements);
         }
     }
-
-    // --- Helpers -----------------------------------------------------------------------------------------------------
 
     private static ClaimsPrincipal Principal(string client, bool authenticated) =>
         new(new ClaimsIdentity([new Claim(InternalCaller.ClientClaim, client)], authenticated ? "Bearer" : null));
