@@ -221,7 +221,6 @@ public class RetryDelayTests
     [Fact(Timeout = 60 * 1000)]
     public async Task AHandlerThatSettlesItsMessageBeforeThrowing_DoesNotDelayTheNextOne()
     {
-        // A long delay the next message must not wait for.
         var host = await StartTopicHostAsync<DeadLettersThenThrowsItemConsumer>(retry =>
         {
             retry.MaxDeliveries = 2;
