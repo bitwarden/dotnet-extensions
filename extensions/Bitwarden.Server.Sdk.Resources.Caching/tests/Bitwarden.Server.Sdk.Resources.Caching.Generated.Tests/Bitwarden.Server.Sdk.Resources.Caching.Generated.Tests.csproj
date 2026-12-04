@@ -25,6 +25,9 @@
     <Compile Include="..\Bitwarden.Server.Sdk.Resources.Caching.Tests\CacheableQueryTests.cs" />
     <Compile Include="..\Bitwarden.Server.Sdk.Resources.Caching.Tests\MultiKeyTests.cs" />
     <Compile Include="..\Bitwarden.Server.Sdk.Resources.Caching.Tests\CacheableListQueryTests.cs" />
+    <Compile Include="..\Bitwarden.Server.Sdk.Resources.Caching.Tests\ReadManyShapeRefusals.cs" />
+    <Compile Include="..\Bitwarden.Server.Sdk.Resources.Caching.Tests\ShapedReadRefusals.cs" />
+    <Compile Include="..\Bitwarden.Server.Sdk.Resources.Caching.Tests\UnrepeatableReadRefusals.cs" />
   </ItemGroup>
 
   <ItemGroup>
