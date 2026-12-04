@@ -102,7 +102,6 @@ public static class BitwardenClientServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
         ArgumentException.ThrowIfNullOrWhiteSpace(serviceName);
 
-        // Read once: the operations the callee's contract, embedded in the client package, marks as honouring keys.
         var keyed = KeyedOperations.FromAssembly(typeof(TImplementation).Assembly);
 
         // Counts what the request memo answered, on the host's meter factory.
@@ -114,8 +113,6 @@ public static class BitwardenClientServiceCollectionExtensions
         services.AddHttpClient(ServiceTokenProvider.TokenClientName, client => client.Timeout = ServiceTokenProvider.RequestTimeout)
             .TrustInternalAuthorities();
 
-        // Whether a call carrying an event's actor is refused (OutgoingCall:RefuseEventActor, EventActor.cs), bound once
-        // however many clients a service registers.
         services.TryAddSingleton<IConfigureOptions<OutgoingCallOptions>>(provider =>
             new ConfigureNamedOptions<OutgoingCallOptions>(Options.Options.DefaultName, options =>
                 options.RefuseEventActor = bool.TryParse(
