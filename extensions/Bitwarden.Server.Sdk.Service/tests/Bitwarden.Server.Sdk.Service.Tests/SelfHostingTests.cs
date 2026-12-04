@@ -37,7 +37,6 @@ public sealed class SelfHostingTests
         Assert.Equal(sources.IndexOf("appsettings.Testing.json") + 1, sources.IndexOf("appsettings.SelfHosted.json"));
     }
 
-    // An install that names no flavor is still self-hosted, of a flavor nobody knows.
     [Fact]
     public async Task SelfHosted_WithoutAFlavor_IsOfAnUnknownFlavor()
     {

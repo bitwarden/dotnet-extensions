@@ -43,9 +43,6 @@ public sealed class ContextHeadersTests : IAsyncLifetime
     private static VerifiedContext Verified() =>
         new(null, Named, null, new ContextValue { DeviceType = "9" }, "a-context-token", ContextToken.Delegated);
 
-    // --- Who is believed -------------------------------------------------------------------------------------------
-
-    // A person's token, or none: the headers are not read, and the request has no context.
     [Theory]
     [InlineData("web")]
     [InlineData(null)]
@@ -63,8 +60,6 @@ public sealed class ContextHeadersTests : IAsyncLifetime
         Assert.True(passed);
         Assert.Null(ContextHeaders.Verified(http));
     }
-
-    // --- What is kept ------------------------------------------------------------------------------------------------
 
     [Fact]
     public void Keep_IsWhatTheRestOfTheRequestReads()
@@ -86,8 +81,6 @@ public sealed class ContextHeadersTests : IAsyncLifetime
         Assert.Null(ContextHeaders.Verified(http));
         Assert.Null(ContextHeaders.Read(http));
     }
-
-    // --- How a call is refused ---------------------------------------------------------------------------------------
 
     [Theory]
     [InlineData(StatusCodes.Status400BadRequest, ErrorCodes.InvalidRequest, ErrorTitles.InvalidRequest)]
@@ -120,9 +113,6 @@ public sealed class ContextHeadersTests : IAsyncLifetime
         Assert.Equal(ErrorCodes.InvalidRequest, (await Error(http)).GetProperty("code").GetString());
     }
 
-    // --- Delegated only, unless an operation says who may assert a person there --------------------------------------
-
-    // A service's own word naming a person, at an operation acting for people: refused, whoever's credential it is.
     [Fact]
     public async Task Probe_AnAssertedContextNamingAPerson_Forbidden403()
     {
@@ -142,7 +132,6 @@ public sealed class ContextHeadersTests : IAsyncLifetime
         Assert.Equal(Named, await ProductServiceAttributeTests.ActingUser(response));
     }
 
-    // With no act chain, or one that is not an object or ends in one that is not, the call counts one hop: an asserted person is refused.
     [Theory]
     [InlineData("none")]
     [InlineData("not-an-object")]
@@ -177,7 +166,6 @@ public sealed class ContextHeadersTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
-    // At an operation that names the caller as one that may assert a person, accepted; at one naming another, refused.
     [Theory]
     [InlineData("system-about-person", HttpStatusCode.OK)]
     [InlineData("another-system-about-person", HttpStatusCode.Forbidden)]

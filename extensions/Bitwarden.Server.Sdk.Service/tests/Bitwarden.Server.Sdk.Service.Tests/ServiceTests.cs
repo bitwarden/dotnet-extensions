@@ -47,7 +47,6 @@ public sealed class ServiceTests
         Assert.Equal(DocumentationIndex, response.Headers.Location.OriginalString);
     }
 
-    // The redirect points at something that is there.
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -105,8 +104,6 @@ public sealed class ServiceTests
         Assert.True(service.Resolve<IConfiguration>().GetValue<bool>("Logging:Console:IncludeScopes"));
     }
 
-    // A name is a lowercase slug; the human-readable form, passed in its place, is refused at once, naming the title
-    // as where it belongs.
     [Theory]
     [InlineData("Widget Service")]
     [InlineData("widget_service")]

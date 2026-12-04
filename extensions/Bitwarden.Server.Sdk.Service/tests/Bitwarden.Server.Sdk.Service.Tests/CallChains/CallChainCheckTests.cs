@@ -32,8 +32,6 @@ public sealed class CallChainCheckTests
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    // --- Carried on --------------------------------------------------------------------------------------------------
-
     [Fact]
     public async Task Downstream_FromAServiceWithAChain_CarriesItOnWithThisServiceLast()
     {
@@ -57,8 +55,6 @@ public sealed class CallChainCheckTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(Self, Assert.Single(host.Recorded.Downstream)[BitwardenHeaders.CallChain]);
     }
-
-    // --- Never believed from anybody else ----------------------------------------------------------------------------
 
     // A person's request at a domain service a browser can reach: the chain they sent is dropped, so a forged one can
     // neither start a refusal nor reach a log, a span or a metric. Even naming this service, with refusal on.
@@ -90,7 +86,6 @@ public sealed class CallChainCheckTests
         Assert.Empty(host.Recorded.Downstream);
     }
 
-    // From a service, anything but service names is not a chain, and is read as none.
     [Theory]
     [InlineData("b0000000-0000-4000-8000-000000000001")]
     [InlineData("someone@example.com")]
@@ -117,9 +112,6 @@ public sealed class CallChainCheckTests
         Assert.False(service.Request.Headers.ContainsKey(BitwardenHeaders.CallChain));
     }
 
-    // --- A re-entry --------------------------------------------------------------------------------------------------
-
-    // Off by default: counted, logged as a warning with the chain, put on the span, and served.
     [Fact]
     public async Task Downstream_CalledBackWhileItsOwnRequestWaits_CountedLoggedAndServed()
     {
@@ -142,7 +134,6 @@ public sealed class CallChainCheckTests
         Assert.Equal(true, span.GetTagItem(CallChainCheck.ReentrySpanTag));
     }
 
-    // With CallChain:RefuseReentry, as in tests and Development: refused before the operation runs.
     [Fact]
     public async Task Downstream_CalledBackWithRefusalOn_Refused500()
     {
@@ -155,7 +146,6 @@ public sealed class CallChainCheckTests
         Assert.Empty(host.Recorded.Downstream);
     }
 
-    // Another service's name repeated isn't this service's re-entry.
     [Fact]
     public async Task Downstream_AChainNotNamingThisService_ServedWithRefusalOn()
     {
@@ -168,7 +158,6 @@ public sealed class CallChainCheckTests
         Assert.Empty(reentries.Recorded);
     }
 
-    // Declared on the operation: counted as accepted, logged at information with the reason, never refused.
     [Fact]
     public async Task AcceptedProbe_CalledBackWithRefusalOn_CountedAsAcceptedAndServed()
     {
@@ -184,8 +173,6 @@ public sealed class CallChainCheckTests
         Assert.DoesNotContain(logs.Recorded, entry => entry.Level >= LogLevel.Warning && entry.Message.Contains("re-entry", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(logs.Recorded, entry => entry.Level == LogLevel.Information && entry.Message.Contains(Probes.ReentryReason, StringComparison.Ordinal));
     }
-
-    // --- The platform's plumbing -------------------------------------------------------------------------------------
 
     [Fact]
     public async Task HealthProbe_FromAServiceNamingThisOne_ServedWithRefusalOn()
@@ -240,7 +227,6 @@ public sealed class CallChainCheckTests
         }
     }
 
-    // While the request runs the chain is current, so its calls carry it on; afterwards it is gone.
     [Fact]
     public async Task Invoke_TheChainIsCurrentForTheRequestOnly()
     {
@@ -275,8 +261,6 @@ public sealed class CallChainCheckTests
     {
         Assert.False(new CallChainOptions().RefuseReentry);
     }
-
-    // --- Helpers -----------------------------------------------------------------------------------------------------
 
     /// <summary>
     /// A service's token, as <c>internal.some-service</c>.

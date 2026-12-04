@@ -101,7 +101,6 @@ public sealed class TagDocumentTransformerTests
         Assert.Equal("The passkeys a person signs in with.", tag.Description);
     }
 
-    // Whichever class is described last, the section keeps the one description written for it.
     [Fact]
     public async Task TransformAsync_SharedSection_TakesTheDescriptionWrittenOnce()
     {

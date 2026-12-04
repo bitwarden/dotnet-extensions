@@ -86,7 +86,6 @@ public sealed class ServiceTlsTests : IDisposable
         Assert.Equal("Tls:ServerCertificate can't be read as a base64 DER certificate.", exception.Message);
     }
 
-    // A key that isn't base64, with a certificate that can be read, names the key's setting.
     [Fact]
     public void LoadServerCertificate_AKeyThatIsNotBase64_Throws()
     {

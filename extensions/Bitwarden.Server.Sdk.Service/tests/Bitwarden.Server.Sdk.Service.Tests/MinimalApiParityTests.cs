@@ -53,7 +53,6 @@ public sealed class MinimalApiParityTests(MinimalApiParityTests.Host host) : ICl
     /// </summary>
     private static readonly (string Name, string Method, string Path, string? ContentType, string? Body)[] Matrix =
     [
-        // A resource document.
         ("create valid", "POST", Items, "application/json", Document("""{"name":"ok","quantity":2}""")),
         ("create invalid everywhere", "POST", Items, "application/json",
             Document($$$"""{"name":"far too long a name","quantity":0,"note":"{{{LongText}}}","address":{"zip":"1234567"},"others":[{"city":"a"},{"zip":"1234567"}],"secret":"{{{LongText}}}"}""")),
@@ -68,7 +67,6 @@ public sealed class MinimalApiParityTests(MinimalApiParityTests.Host host) : ICl
         ("update valid", "PUT", $"{Items}/abc", "application/json", Document("""{"name":"ok","quantity":2}""")),
         ("update invalid", "PUT", $"{Items}/abc", "application/json", Document("""{"name":"ok","quantity":200}""")),
 
-        // A plain body.
         ("submit valid", "POST", $"{Items}/abc/actions/submit", "application/json", """{"subject":"hi","count":2}"""),
         ("submit invalid everywhere", "POST", $"{Items}/abc/actions/submit", "application/json",
             """{"count":0,"email":"not an address","address":{"zip":"1"},"items":[{"city":"a"},{}]}"""),
@@ -90,7 +88,6 @@ public sealed class MinimalApiParityTests(MinimalApiParityTests.Host host) : ICl
         ("submit optionally nothing at all", "POST", $"{Items}/abc/actions/submit-optionally", null, null),
         ("submit optionally empty, no content type", "POST", $"{Items}/abc/actions/submit-optionally", null, ""),
 
-        // Query, route and header values, and the platform's query types.
         ("list", "GET", Items, null, null),
         ("list filtered and paged", "GET", $"{Items}?filter[id]=a0000000-0000-4000-8000-0000000000aa&filter[tag]=a,b&sort=-name&page[number]=2&page[size]=1&permanent=true&grant=b0000000-0000-4000-8000-0000000000bb&since=2026-01-02T03:04:05Z", null, null),
         ("list range", "GET", $"{Items}?filter[createdAt]=[2026-01-01T00:00:00Z,2026-02-01T00:00:00Z)", null, null),
@@ -117,7 +114,6 @@ public sealed class MinimalApiParityTests(MinimalApiParityTests.Host host) : ICl
         ("read missing", "GET", $"{Items}/missing", null, null),
         ("delete", "DELETE", $"{Items}/abc", null, null),
 
-        // A bulk operation's checks.
         ("bulk delete by ids", "POST", $"{Items}:bulk-delete", "application/json", """{"ids":["a","b"]}"""),
         ("bulk delete by filter", "POST", $"{Items}:bulk-delete", "application/json", """{"filter":{"==":[{"var":"name"},"x"]}}"""),
         ("bulk delete by neither", "POST", $"{Items}:bulk-delete", "application/json", "{}"),
@@ -125,11 +121,9 @@ public sealed class MinimalApiParityTests(MinimalApiParityTests.Host host) : ICl
         ("bulk delete bad atomic", "POST", $"{Items}:bulk-delete?atomic=perhaps", "application/json", """{"ids":["a"]}"""),
         ("bulk delete malformed", "POST", $"{Items}:bulk-delete", "application/json", "["),
 
-        // A raw upload.
         ("upload octets", "PUT", $"{Items}/abc/file", "application/octet-stream", "0123456789"),
         ("upload as json", "PUT", $"{Items}/abc/file", "application/json", "{}"),
 
-        // A form, and query values taken together.
         ("form valid", "POST", $"{Items}/form", "application/x-www-form-urlencoded", "grant_type=password&scope=api"),
         ("form missing a value", "POST", $"{Items}/form", "application/x-www-form-urlencoded", "scope=api"),
         ("form too long", "POST", $"{Items}/form", "application/x-www-form-urlencoded", "grant_type=password&scope=far-too-long-a-scope"),
@@ -152,7 +146,6 @@ public sealed class MinimalApiParityTests(MinimalApiParityTests.Host host) : ICl
         ("raw gated open", "POST", "/api/v1/parity-raw/gated", "application/json", """{"subject":"through"}"""),
         ("raw gated closed", "POST", "/api/v1/parity-raw/gated?gate=closed", "application/json", "{nope"),
 
-        // The probes.
         ("probe create too long", "POST", "/api/v1/probes", "application/json", "{\"data\":{\"type\":\"probe\",\"attributes\":{\"note\":\"" + LongText + "\"}}}"),
         ("probe list", "GET", "/api/v1/probes?page[size]=1&fields[probe]=note", null, null),
         ("probe mark", "POST", "/api/v1/probes/current/actions/mark", "application/json", "{}"),

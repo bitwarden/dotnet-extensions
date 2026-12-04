@@ -46,7 +46,6 @@ public sealed class OperationAuthorizationTests
             refusal.Message);
     }
 
-    // Scopes only, with its provider optional or forbidden: the one requirement is replaced, not refused.
     [Theory]
     [InlineData(ContextRequirement.Optional, false)]
     [InlineData(ContextRequirement.Forbidden, true)]
@@ -95,9 +94,6 @@ public sealed class OperationAuthorizationTests
         Assert.Equal("'probe' is marked [AnyScope] but has no settled authorization to replace.", refusal.Message);
     }
 
-    // --- Settle ------------------------------------------------------------------------------------------------------
-
-    // The operation, then its class, then the service, each member on its own.
     [Fact]
     public void Settle_MostSpecificWinsMemberByMember()
     {
@@ -131,14 +127,12 @@ public sealed class OperationAuthorizationTests
         Assert.Equal(expected, settled.Scope);
     }
 
-    // A service naming no scope settles an empty one, which demands none.
     [Fact]
     public void Settle_NoScopeAnywhere_IsEmpty()
     {
         Assert.Equal(string.Empty, OperationAuthorization.Settle(null, null, new AuthorizationDefaults(), reads: true).Scope);
     }
 
-    // A role, a permission and Anonymous are the operation's alone: a class setting them sets nothing.
     [Fact]
     public void Settle_RolePermissionAndAnonymous_AreNeverInherited()
     {
@@ -160,8 +154,6 @@ public sealed class OperationAuthorizationTests
         Assert.False(settled.Anonymous);
     }
 
-    // --- Apply ---------------------------------------------------------------------------------------------------
-
     // An anonymous operation also says so to the framework, which otherwise challenges before any requirement runs.
     [Theory]
     [InlineData(true)]
@@ -176,8 +168,6 @@ public sealed class OperationAuthorizationTests
         Assert.Same(settled, metadata[0]);
         Assert.Equal(anonymous, metadata.OfType<Microsoft.AspNetCore.Authorization.AllowAnonymousAttribute>().Any());
     }
-
-    // --- CheckNamesOwner ----------------------------------------------------------------------------------------------
 
     [Theory]
     [InlineData(true, false, "organizationId", typeof(Guid))]
@@ -280,8 +270,6 @@ public sealed class OperationAuthorizationTests
             refusal.Message);
     }
 
-    // --- CheckAcceptsSendCredential ------------------------------------------------------------------------------------
-
     [Fact]
     public void CheckAcceptsSendCredential_ScopedAndForbiddingUserAndOrganization_Accepted()
     {
@@ -331,8 +319,6 @@ public sealed class OperationAuthorizationTests
 
         Assert.Equal("'probe' accepts a Send credential; it can't also accept an organization's.", refusal.Message);
     }
-
-    // --- CheckCreatesOrganization --------------------------------------------------------------------------------------
 
     [Fact]
     public void CheckCreatesOrganization_ForbiddingOneAndRequiringAPerson_Accepted()

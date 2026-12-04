@@ -30,7 +30,6 @@ public sealed class CallerDelegationTests : IAsyncLifetime
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    // The context comes from the token alone: no plain header needed.
     [Fact]
     public async Task Probe_TheTokenNamingAUser_ActsAsThatUser()
     {
@@ -40,7 +39,6 @@ public sealed class CallerDelegationTests : IAsyncLifetime
         Assert.Equal(Named, await ProductServiceAttributeTests.ActingUser(response));
     }
 
-    // As a deployed service: its bearer scheme bound from configuration, the issuer only in the discovery document.
     [Fact]
     public async Task Probe_SchemeBoundFromConfiguration_ActsAsTheTokensUser()
     {
@@ -64,7 +62,6 @@ public sealed class CallerDelegationTests : IAsyncLifetime
         Assert.Null(await ProductServiceAttributeTests.ActingUser(response));
     }
 
-    // Asserting something unsigned is refused.
     [Fact]
     public async Task Probe_NoContextToken_Unauthenticated401()
     {
@@ -77,7 +74,6 @@ public sealed class CallerDelegationTests : IAsyncLifetime
             "The call carries context but no context token. A service's calls carry the context Identity signed for them.");
     }
 
-    // Forged (another key), expired, for another callee, or not a context token at all.
     [Theory]
     [InlineData("forged")]
     [InlineData("expired")]
@@ -108,7 +104,6 @@ public sealed class CallerDelegationTests : IAsyncLifetime
             response, HttpStatusCode.Unauthorized, BitwardenHeaders.Delegation, "The context token was issued to another caller.");
     }
 
-    // Neither a token from another issuer nor one that never expires.
     [Theory]
     [InlineData("another-issuer")]
     [InlineData("no-expiry")]
@@ -136,7 +131,6 @@ public sealed class CallerDelegationTests : IAsyncLifetime
             "The context token says neither how it was delegated nor that it was asserted.");
     }
 
-    // An owner is an identifier: not any other text, not the empty one, not a number or a list.
     [Theory]
     [InlineData("text")]
     [InlineData("empty")]
@@ -202,7 +196,6 @@ public sealed class CallerDelegationTests : IAsyncLifetime
             response, HttpStatusCode.BadRequest, header, $"The '{header}' header is not one this service accepts. It is sent more than once.");
     }
 
-    // Identity rotated its key: one this service hasn't seen is looked up once, and the token accepted with it.
     [Fact]
     public async Task Probe_AContextTokenSignedWithARotatedKey_AcceptedAfterOneRefresh()
     {
@@ -291,7 +284,6 @@ public sealed class CallerDelegationTests : IAsyncLifetime
         Assert.Null(await ProductServiceAttributeTests.ActingUser(response));
     }
 
-    // Onward, the call's own context token is the subject the next one is exchanged from, for the next callee.
     [Fact]
     public async Task Downstream_ExchangesTheCallsContextTokenForTheNextCallee()
     {
@@ -312,7 +304,6 @@ public sealed class CallerDelegationTests : IAsyncLifetime
         Assert.Equal(SessionHost.IssuedContextToken, sent[BitwardenHeaders.Delegation]);
     }
 
-    // A product service's own calls are exchanged from the person's token it validated.
     [Fact]
     public async Task Downstream_FromAProductService_ExchangesThePersonsToken()
     {
@@ -329,7 +320,6 @@ public sealed class CallerDelegationTests : IAsyncLifetime
         Assert.Equal(Named.ToString(), exchange[ContextToken.UserClaim]);
     }
 
-    // From outside, a product service refuses it as it refuses the other four.
     [Fact]
     public async Task ProductService_AContextTokenFromOutside_Refused400()
     {

@@ -65,7 +65,6 @@ public sealed class AnyScopeAttributeTests
         Assert.Equal(ErrorDetails.Unauthenticated, detail);
     }
 
-    // Its provider left forbidden, as by default: a call naming one is refused, whichever scope it holds.
     [Fact]
     public async Task Get_NamingAProviderWhereItIsForbidden_Forbidden()
     {

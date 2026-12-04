@@ -87,7 +87,6 @@ public sealed class CallerRoleTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
-    // The role the session was issued with counts for nothing: an owner demoted since is refused with the same token.
     [Fact]
     public async Task GetOwnersProbe_SessionIssuedToAnOwnerDemotedSince_Forbidden403()
     {
@@ -143,7 +142,6 @@ public sealed class CallerRoleTests : IAsyncLifetime
         Assert.Equal("None False", await Note(forNone));
     }
 
-    // A custom member's permissions are theirs now, and about the same organization as their role.
     [Fact]
     public async Task GetRoleProbe_CustomMemberGrantedManageUsersNow_HoldsIt()
     {
@@ -161,7 +159,6 @@ public sealed class CallerRoleTests : IAsyncLifetime
         Assert.Equal("Custom True", await Note(response));
     }
 
-    // A permission claim the session was issued with grants nothing the member doesn't hold now.
     [Fact]
     public async Task GetRoleProbe_PermissionClaimTheMemberNoLongerHolds_NotHeld()
     {
@@ -182,7 +179,6 @@ public sealed class CallerRoleTests : IAsyncLifetime
         Assert.Equal("Custom False", await Note(response));
     }
 
-    // A provider's session names its provider, and the person's role on its staff now counts there.
     [Fact]
     public async Task GetProviderRoleProbe_ProviderSession_RoleNowForItsProvider()
     {
@@ -224,8 +220,6 @@ public sealed class CallerRoleTests : IAsyncLifetime
         Assert.Equal("None", await Note(response));
     }
 
-    // A provider's staff member's session for a client organization: their provider role now counts in that
-    // organization, and they hold no organization role there, as the session was issued.
     [Fact]
     public async Task GetProviderRoleProbe_ClientOrganizationSession_RoleNowInIt()
     {
@@ -291,7 +285,6 @@ public sealed class CallerRoleTests : IAsyncLifetime
         Assert.Equal(1, _service.Standing.Reads - before);
     }
 
-    // Nothing to ask of a session naming no organization or provider, nor of an operation open to anybody.
     [Theory]
     [InlineData("/api/v1/probes/role", true)]
     [InlineData("/api/v1/health", false)]

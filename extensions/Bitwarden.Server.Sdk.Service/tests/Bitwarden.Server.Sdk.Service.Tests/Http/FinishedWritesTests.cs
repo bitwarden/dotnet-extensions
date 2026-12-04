@@ -37,7 +37,6 @@ public sealed class FinishedWritesTests
         Assert.True(seen.IsCancellationRequested);
     }
 
-    // Only the client's leaving is ignored: a handler that aborts the connection still does.
     [Fact]
     public async Task AWrite_AbortingTheConnection_StillAbortsIt()
     {
@@ -53,7 +52,6 @@ public sealed class FinishedWritesTests
         Assert.True(connection.Aborted);
     }
 
-    // Only the client's leaving is ignored: a token the pipeline assigns, as request timeouts do, still applies.
     [Fact]
     public async Task AWrite_GivenATokenByThePipeline_SeesIt()
     {

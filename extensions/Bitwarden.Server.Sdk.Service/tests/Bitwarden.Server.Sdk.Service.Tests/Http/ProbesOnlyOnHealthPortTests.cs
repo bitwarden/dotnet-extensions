@@ -18,7 +18,6 @@ public sealed class ProbesOnlyOnHealthPortTests
     public async Task HealthPort_AProbe_IsAnswered(string path) =>
         Assert.Equal(StatusCodes.Status200OK, await Send(HealthPort, path));
 
-    // Exactly the probe's path: one beneath it, or beside it, is not a probe.
     [Theory]
     [InlineData("/api/v1/health/anything")]
     [InlineData("/api/v1/healthy")]

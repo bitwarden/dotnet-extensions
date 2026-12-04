@@ -40,8 +40,6 @@ public sealed class OrganizationCredentialTests : IAsyncLifetime
         Assert.Equal($"{Organization} Owner True", attributes.GetProperty("note").GetString());
     }
 
-    // Every operation that doesn't declare it refuses a token that names no person, at
-    // authentication.
     [Theory]
     [InlineData("/api/v1/probes/current")]
     [InlineData("/api/v1/probes/role")]
@@ -54,7 +52,6 @@ public sealed class OrganizationCredentialTests : IAsyncLifetime
         Assert.Equal(ErrorDetails.Unauthenticated, await Detail(response));
     }
 
-    // The scope it must hold is the declared one, and a person's scopes don't stand in for it.
     [Fact]
     public async Task Credential_WithoutTheDeclaredScope_Forbidden()
     {
@@ -64,7 +61,6 @@ public sealed class OrganizationCredentialTests : IAsyncLifetime
         Assert.Equal("The 'probes.organization' scope is required.", await Detail(response));
     }
 
-    // The organization is the credential's, and no header may name one, the same or another.
     [Fact]
     public async Task Credential_WithAnOrganizationHeader_Refused400()
     {
@@ -80,7 +76,6 @@ public sealed class OrganizationCredentialTests : IAsyncLifetime
         Assert.Equal(refused, await Detail(other));
     }
 
-    // Recorded as the organization's credential wherever the call goes.
     [Fact]
     public async Task Credential_CallingDownstream_CarriesTheOrganizationCredential()
     {
@@ -92,7 +87,6 @@ public sealed class OrganizationCredentialTests : IAsyncLifetime
         Assert.Equal(CallerCredential.Organization, carried.Credential);
     }
 
-    // An owner meets every role and permission requirement.
     [Fact]
     public async Task Credential_ToAnOwnersOperationNeedingAPermission_Accepted()
     {
@@ -113,8 +107,6 @@ public sealed class OrganizationCredentialTests : IAsyncLifetime
         Assert.DoesNotContain("actingUser", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
-    // Downstream: the organization, never a user, and the service's own credential rather than
-    // the customer's token.
     [Fact]
     public async Task Credential_CallingDownstream_CarriesTheOrganizationAndNoUser()
     {
@@ -127,8 +119,6 @@ public sealed class OrganizationCredentialTests : IAsyncLifetime
         Assert.Equal($"Bearer {SessionHost.ServiceToken}", sent["Authorization"]);
     }
 
-    // A person's session still works on an operation that also accepts the credential, under the
-    // operation's own scope.
     [Fact]
     public async Task PersonsSession_ToAnOperationThatAcceptsTheCredential_StillThePerson()
     {
@@ -155,7 +145,6 @@ public sealed class OrganizationCredentialTests : IAsyncLifetime
         Assert.Equal("The 'probes.read' scope is required.", await Detail(response));
     }
 
-    // A service's own credential names neither a person nor an organization: still refused.
     [Fact]
     public async Task ServiceToken_ToAnOperationThatAcceptsTheCredential_Unauthenticated401()
     {

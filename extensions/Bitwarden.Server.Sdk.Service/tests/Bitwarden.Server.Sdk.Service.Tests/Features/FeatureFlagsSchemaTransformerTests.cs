@@ -28,7 +28,6 @@ public sealed class FeatureFlagsSchemaTransformerTests
         Assert.NotNull(schema.AdditionalProperties);
     }
 
-    // A schema that already says what its members are keeps it.
     [Fact]
     public async Task ConfigsFeatureFlags_AlreadyAMap_AreKept()
     {
@@ -40,8 +39,6 @@ public sealed class FeatureFlagsSchemaTransformerTests
         Assert.Same(members, schema.AdditionalProperties);
     }
 
-    // Another member of the config resource, a member of the same name elsewhere, or a schema for a whole type: left
-    // as published.
     [Theory]
     [InlineData(typeof(Config), "settings")]
     [InlineData(typeof(Elsewhere), "featureFlags")]

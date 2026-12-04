@@ -28,7 +28,6 @@ public sealed class ServiceContextBuilderClientTests
 
     public static TheoryData<string> Tokens => [.. Shapes.Keys];
 
-    // Every shape of token, under the name its test uses.
     private static readonly Dictionary<string, Claim[]> Shapes = new()
     {
         ["person"] = [new("sub", Person.ToString()), new("organizations", Member.ToString())],
@@ -154,7 +153,6 @@ public sealed class ServiceContextBuilderClientTests
         Assert.Equal(Person.ToString(), Single(Product("unknown-type"), ContextKind.Default).Key);
     }
 
-    // Below the product layer, the same context from what the product service carried.
     [Theory]
     [MemberData(nameof(Tokens))]
     public void Build_DomainService_TheSameAsTheProductService(string token)
@@ -177,7 +175,6 @@ public sealed class ServiceContextBuilderClientTests
         var product = new CurrentContext(productAccessor, isProductService: true);
         var expected = new ServiceContextBuilder(productAccessor, product).Build();
 
-        // What a product service's call carries (OutgoingContext).
         var carried = ContextHeader.Write(new ContextValue
         {
             DeviceType = product.DeviceType,

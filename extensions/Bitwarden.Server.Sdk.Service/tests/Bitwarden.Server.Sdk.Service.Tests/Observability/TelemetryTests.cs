@@ -42,7 +42,6 @@ public sealed class TelemetryTests
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    // Which exporters each configuration turns on: the defaults and their overrides.
     public static TheoryData<string, Dictionary<string, string?>, bool, bool, bool> Configurations => new()
     {
         { "cloud, by default", [], true, true, true },
@@ -79,7 +78,6 @@ public sealed class TelemetryTests
         Assert.True(new Exports(traces, metrics, logs) == Telemetry.Resolve(configuration, export: true), because);
     }
 
-    // A process that only describes itself (--emit-openapi) sends nothing, whatever the switches say.
     [Fact]
     public void Resolve_DescribingItself_ExportsNothing()
     {
@@ -94,8 +92,6 @@ public sealed class TelemetryTests
         Assert.Equal(new Exports(false, false, false), Telemetry.Resolve(configuration, export: false));
     }
 
-    // The exporters a started service actually has, read from what reaches a collector: each signal
-    // is sent exactly when its switch says, over OTLP to the configured endpoint.
     [Theory]
     [MemberData(nameof(Configurations))]
     public async Task Started_SendsWhatItsSwitchesSay(
@@ -421,7 +417,6 @@ public sealed class TelemetryTests
         }
     }
 
-    // The scope a request runs in (whom it is about) goes out with each log record.
     [Fact]
     public async Task Logging_IncludesScopes()
     {

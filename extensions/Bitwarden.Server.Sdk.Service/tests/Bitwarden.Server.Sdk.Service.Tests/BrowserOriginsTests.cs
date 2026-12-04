@@ -121,7 +121,6 @@ public sealed class BrowserOriginsTests
         Assert.Equal(Subdomain, Header(response, "Access-Control-Allow-Origin"));
     }
 
-    // An exact list stays exact: matching subdomains is switched on only by a wildcard entry.
     [Fact]
     public async Task Preflight_SubdomainWithoutAWildcardEntry_NoCorsHeaders()
     {
@@ -133,7 +132,6 @@ public sealed class BrowserOriginsTests
         AssertNoCorsHeaders(response);
     }
 
-    // A wildcard admits subdomains of its own host and port, not another host's that ends alike.
     [Theory]
     [InlineData("http://vault.localhost:9999")]
     [InlineData("https://vault.localhost:8888")]

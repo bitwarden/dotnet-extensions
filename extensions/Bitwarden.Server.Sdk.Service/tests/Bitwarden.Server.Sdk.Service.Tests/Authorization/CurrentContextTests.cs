@@ -35,7 +35,6 @@ public sealed class CurrentContextTests
         Assert.Null(context.ClientIpAddress);
     }
 
-    // The client's address is the connection's, never what the client says it is.
     [Fact]
     public void ClientIpAddress_InAProductService_IsTheConnections_NotAHeaderTheClientSent()
     {
@@ -73,8 +72,6 @@ public sealed class CurrentContextTests
         Assert.Equal("ChromeBrowser", context.DeviceType);
     }
 
-    // A product service takes the device type from the client's own request, its Device-Type
-    // header first and then the token's claim, and carries it on from there.
     [Fact]
     public void DeviceType_InAProductService_TheClientsDeviceTypeHeader()
     {
@@ -99,7 +96,6 @@ public sealed class CurrentContextTests
         Assert.Null(context.DeviceType);
     }
 
-    // A domain service reads only what the calling service carried.
     [Fact]
     public void DeviceType_InADomainService_IgnoresTheClientsHeader()
     {
@@ -117,7 +113,6 @@ public sealed class CurrentContextTests
         Assert.Equal("4f1a9c2e-7d3b-4e8a-9b6c-1d2e3f4a5b6c", context.DeviceIdentifier);
     }
 
-    // The session's signed claim first, then the Device-Identifier header.
     [Fact]
     public void DeviceIdentifier_InAProductService_IsTheSessionsSignedClaim()
     {
@@ -212,7 +207,6 @@ public sealed class CurrentContextTests
         Assert.Equal(subject, context.UserId);
     }
 
-    // Before authentication, or with no session at all, there is nobody, never a header.
     [Fact]
     public void UserId_ProductServiceWithNoSession_IsNobody()
     {
@@ -221,7 +215,6 @@ public sealed class CurrentContextTests
         Assert.Null(context.UserId);
     }
 
-    // The organization is the session's signed claim, never the request's say.
     [Fact]
     public void Organization_ProductService_IsTheSessionsClaimNotTheHeader()
     {
@@ -234,7 +227,6 @@ public sealed class CurrentContextTests
         Assert.Equal(issuedFor, context.OrganizationId);
     }
 
-    // A provider's session (the Provider Portal's) names the provider.
     [Fact]
     public void Provider_ProductService_IsAProviderSessionsClaim()
     {
@@ -276,7 +268,6 @@ public sealed class CurrentContextTests
         Assert.Equal(provider, context.RecordedProviderId);
     }
 
-    // A provider's own session names it as the provider, and records nothing beside.
     [Fact]
     public void RecordedProvider_ProductService_AProvidersOwnSession_IsNone()
     {

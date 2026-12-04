@@ -30,7 +30,6 @@ public sealed class InternalTlsTrustTests : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        // An internal authority of the test's own, and a server certificate from it for 127.0.0.1, made up per run.
         using var authorityKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var authorityRequest = new CertificateRequest("CN=Internal TLS test authority", authorityKey, HashAlgorithmName.SHA256);
         authorityRequest.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
@@ -52,7 +51,6 @@ public sealed class InternalTlsTrustTests : IAsyncLifetime
         builder.WebHost.ConfigureKestrel(kestrel => kestrel.Listen(IPAddress.Loopback, 0, listen => listen.UseHttps(server)));
         _server = builder.Build();
         _server.MapGet("/alive", () => "alive");
-        // An issuer's discovery document and keys, as Identity publishes them, over the same TLS.
         _server.MapGet("/.well-known/openid-configuration", (HttpContext http) => Results.Json(new Dictionary<string, string>
         {
             ["issuer"] = $"https://{http.Request.Host}",
@@ -103,7 +101,6 @@ public sealed class InternalTlsTrustTests : IAsyncLifetime
             () => provider.GetRequiredService<IHttpClientFactory>().CreateClient("callee").GetStringAsync($"{_address}/alive", Token));
     }
 
-    // A backchannel the service sets itself is kept.
     [Fact]
     public void BearerBackchannel_TheServiceSetsItself_IsKept()
     {
@@ -155,7 +152,6 @@ public sealed class InternalTlsTrustTests : IAsyncLifetime
             exception.Message);
     }
 
-    // Tls:RequireHttps: Identity's keys are fetched from an https authority or the service doesn't start.
     [Theory]
     [InlineData("http://identity.internal", false)]
     [InlineData("https://identity.internal", true)]

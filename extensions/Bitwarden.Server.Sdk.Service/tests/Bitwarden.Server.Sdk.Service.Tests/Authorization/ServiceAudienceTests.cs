@@ -32,8 +32,6 @@ public sealed class ServiceAudienceTests
     /// </summary>
     private const string Session = "identity-service";
 
-    // --- The audience follows from the service's name and kind ---------------------------------
-
     [Fact]
     public async Task Audience_ProductService_IsItsOwnName()
     {
@@ -49,8 +47,6 @@ public sealed class ServiceAudienceTests
 
         Assert.Equal(SessionHost.ServiceName, service.Identity.Audience);
     }
-
-    // --- A product service ---------------------------------------------------------------------
 
     [Fact]
     public async Task ProductService_TokenAddressedToIt_Accepted()
@@ -116,8 +112,6 @@ public sealed class ServiceAudienceTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
-    // --- A domain service ----------------------------------------------------------------------
-
     [Fact]
     public async Task DomainService_ServiceTokenAddressedToIt_Accepted()
     {
@@ -139,7 +133,6 @@ public sealed class ServiceAudienceTests
         await AssertUnauthenticated(response);
     }
 
-    // A token Identity issued another service's caller for another callee.
     [Fact]
     public async Task DomainService_ServiceTokenAddressedToAnotherService_Unauthenticated401()
     {
@@ -171,9 +164,6 @@ public sealed class ServiceAudienceTests
         await AssertUnauthenticated(response);
     }
 
-    // --- What a service can and can't change ---------------------------------------------------
-
-    // One surface a service hosts may take another audience; the platform keeps the service's own beside it.
     [Fact]
     public async Task DomainService_AnAudienceItAdds_AcceptedBesideItsOwn()
     {
@@ -190,7 +180,6 @@ public sealed class ServiceAudienceTests
         Assert.Equal(HttpStatusCode.OK, own.StatusCode);
     }
 
-    // The default can't be configured away by the ordinary means.
     [Fact]
     public async Task ProductService_ConfiguredNotToValidateTheAudience_StillValidates()
     {

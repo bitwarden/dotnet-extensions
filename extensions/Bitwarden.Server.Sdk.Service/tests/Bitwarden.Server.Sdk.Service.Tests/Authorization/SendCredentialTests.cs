@@ -64,7 +64,6 @@ public sealed class SendCredentialTests : IAsyncLifetime
         Assert.Equal("The 'probes.send' scope is required.", await Detail(response));
     }
 
-    // A token naming no person and no Send is still nobody's.
     [Fact]
     public async Task Get_TokenNamingNeitherPersonNorSend_Unauthorized()
     {

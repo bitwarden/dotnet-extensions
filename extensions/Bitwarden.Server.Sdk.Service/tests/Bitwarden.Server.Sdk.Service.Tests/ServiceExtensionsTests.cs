@@ -20,8 +20,6 @@ public sealed class ServiceExtensionsTests
         Assert.Contains(typeof(Marker), actual);
     }
 
-    // Applied in an order that doesn't depend on how they were declared or found: by the declaring assembly's name, then
-    // the extension's.
     [Fact]
     public void Declared_IsOrderedByAssemblyThenTypeName()
     {

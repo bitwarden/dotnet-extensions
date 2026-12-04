@@ -63,7 +63,6 @@ public sealed class OperationWritesTests
         Assert.Contains(host.Spans, span => span.Declared);
     }
 
-    // An admitted defect: never refused, but as loud as an undeclared span, and counted as unhandled.
     [Fact]
     public async Task AnAdmittedDefect_IsLoggedNotRefused()
     {

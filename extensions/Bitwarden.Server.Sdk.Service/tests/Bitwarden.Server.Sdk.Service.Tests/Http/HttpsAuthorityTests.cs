@@ -31,7 +31,6 @@ public sealed class HttpsAuthorityTests
             result.FailureMessage);
     }
 
-    // Another scheme's options aren't the bearer handler's, and aren't checked.
     [Fact]
     public void AnotherScheme_IsNotChecked()
     {

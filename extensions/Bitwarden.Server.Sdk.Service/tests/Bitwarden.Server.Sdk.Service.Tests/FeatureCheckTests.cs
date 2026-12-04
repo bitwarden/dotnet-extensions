@@ -51,7 +51,6 @@ public sealed class FeatureCheckTests
         Assert.Equal("No resource exists at this address.", error.GetProperty("detail").GetString());
     }
 
-    // A flag nobody configured is off.
     [Fact]
     public async Task FlaggedOperation_FlagUnset_NotFound()
     {
@@ -83,7 +82,6 @@ public sealed class FeatureCheckTests
             (await ProductServiceAttributeTests.FirstError(response)).GetProperty("detail").GetString());
     }
 
-    // An operation with no flag is untouched by the check.
     [Fact]
     public async Task UnflaggedOperation_FlagOff_Runs()
     {

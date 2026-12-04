@@ -102,7 +102,6 @@ public sealed class ApiDocumentationTests
         Assert.Equal("JWT", session.BearerFormat);
     }
 
-    // Declared document-wide, so every operation inherits every credential offered.
     [Fact]
     public async Task Document_RequiresEveryOfferedCredential()
     {

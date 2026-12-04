@@ -17,7 +17,6 @@ public sealed class ConfigTests
         Assert.Null(config.Id);
     }
 
-    // Each flag's value as it is: a boolean, a number or a string, under its key.
     [Fact]
     public void TheFlags_AreWrittenAsAMapOfTheirValues()
     {

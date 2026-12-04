@@ -76,8 +76,6 @@ public sealed class ConfigEndpointsTests
         Assert.False(settings.GetProperty("suppressOnboardingInterstitials").GetBoolean());
     }
 
-    // Typed as they are configured, and only the known ones: a value with no known key is not
-    // published, and a known key with no value has nothing to say.
     [Fact]
     public async Task GetConfig_NoSdkKey_ServesKnownFlagsFromFlagValues()
     {
@@ -94,7 +92,6 @@ public sealed class ConfigEndpointsTests
         Assert.False(flags.TryGetProperty("known-without-a-value", out _));
     }
 
-    // Nothing configured is still a valid answer: empty environment, settings off, no flags.
     [Fact]
     public async Task GetConfig_NothingConfigured_ReturnsDefaults()
     {
@@ -202,7 +199,6 @@ public sealed class ConfigEndpointsTests
         Assert.Equal(Person.ToString(), user.Key);
         Assert.False(user.Anonymous);
 
-        // The token's device first, then the request's header.
         Assert.True(built.TryGetContextByKind(LaunchDarkly.Sdk.ContextKind.Of("device"), out var device));
         Assert.Equal("session-device", device.Key);
     }
@@ -221,7 +217,6 @@ public sealed class ConfigEndpointsTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
-    // The refusal applies here as everywhere on a product service.
     [Fact]
     public async Task GetConfig_AssertedUserHeader_Refused400()
     {
@@ -292,7 +287,6 @@ public sealed class ConfigEndpointsTests
         Assert.False(document.RootElement.GetProperty("paths").TryGetProperty(Path, out _));
     }
 
-    // The environment's version first.
     [Fact]
     public void GetConfig_TheEnvironmentsVersion_IsTheVersion()
     {
@@ -301,7 +295,6 @@ public sealed class ConfigEndpointsTests
         Assert.Equal("2026.10.0", config.Version);
     }
 
-    // Without one, the service assembly's informational version, without its build metadata.
     [Fact]
     public void GetConfig_NoEnvironmentVersion_TheServiceAssemblysVersion()
     {
@@ -314,7 +307,6 @@ public sealed class ConfigEndpointsTests
         Assert.DoesNotContain('+', config.Version!);
     }
 
-    // A service whose assembly can't be found has no version to report, and still answers.
     [Fact]
     public void GetConfig_NoVersionAnywhere_NoVersion()
     {
@@ -323,7 +315,6 @@ public sealed class ConfigEndpointsTests
         Assert.Null(config.Version);
     }
 
-    // An empty value is no value, and a switch reads true only from "true".
     [Fact]
     public void GetConfig_EmptyValuesAndUnreadableSwitches_AreAbsentAndOff()
     {

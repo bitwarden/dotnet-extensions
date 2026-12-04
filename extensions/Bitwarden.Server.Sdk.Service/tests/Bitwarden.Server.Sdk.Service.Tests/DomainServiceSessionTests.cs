@@ -23,7 +23,6 @@ public sealed class DomainServiceSessionTests : IAsyncLifetime
         Assert.False(_service.Identity.IsProductService);
     }
 
-    // The caller is another service, which says whom it acts for.
     [Fact]
     public async Task GetProbe_ServiceTokenNamingAUserInTheHeader_ActsAsThatUser()
     {
@@ -36,7 +35,6 @@ public sealed class DomainServiceSessionTests : IAsyncLifetime
         Assert.Equal(Named, await ProductServiceAttributeTests.ActingUser(response));
     }
 
-    // A token's sub means nothing here: the acting user is only ever the header.
     [Fact]
     public async Task GetProbe_TokenWithSubAndNoHeader_ActsForNobody()
     {
@@ -74,7 +72,6 @@ public sealed class DomainServiceSessionTests : IAsyncLifetime
         Assert.Null(await ProductServiceAttributeTests.ActingUser(response));
     }
 
-    // Nothing from a caller who isn't a service is carried onward either.
     [Fact]
     public async Task GetDownstreamProbe_PersonsTokenWithHeaders_CarriesNone()
     {
@@ -90,7 +87,6 @@ public sealed class DomainServiceSessionTests : IAsyncLifetime
         Assert.Equal("""{"v":1}""", sent[BitwardenHeaders.Context]);
     }
 
-    // From a service, the context travels on unchanged.
     [Fact]
     public async Task GetDownstreamProbe_ContextFromAService_CarriesItOn()
     {
@@ -106,7 +102,6 @@ public sealed class DomainServiceSessionTests : IAsyncLifetime
             Assert.Single(_service.Recorded.Downstream)[BitwardenHeaders.Context]);
     }
 
-    // Parsed strictly, and refused before anything reads it.
     [Theory]
     [InlineData("""{"v":1,"organization":"a0000000-0000-4000-8000-000000000001"}""")]
     [InlineData("""{"v":1,"clientIp":"198.51.100.1","clientIp":"198.51.100.2"}""")]

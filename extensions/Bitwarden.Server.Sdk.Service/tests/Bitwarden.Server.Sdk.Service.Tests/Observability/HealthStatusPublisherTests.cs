@@ -35,7 +35,6 @@ public sealed class HealthStatusPublisherTests
             logger.Entries);
     }
 
-    // The checks readiness asks are reported by readiness; only the others are this publisher's.
     [Fact]
     public async Task Publish_ACheckReadinessAsks_Ignored()
     {
@@ -64,7 +63,6 @@ public sealed class HealthStatusPublisherTests
         Assert.Equal("Outbox", check);
     }
 
-    // Registered by the platform for every service.
     [Fact]
     public async Task Service_RegistersThePublisher()
     {

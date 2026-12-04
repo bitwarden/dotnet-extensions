@@ -127,7 +127,6 @@ public sealed class InternalTlsServerTests : IDisposable
         await Assert.ThrowsAsync<InvalidOperationException>(() => app.StartAsync(Token));
     }
 
-    // The certificate from settings is served, and a caller trusting the internal authority reaches the service.
     [Fact]
     public async Task Start_WithRequireHttps_AndTheCertificateFromSettings_ServesHttps()
     {
@@ -142,7 +141,6 @@ public sealed class InternalTlsServerTests : IDisposable
         Assert.Equal("alive", answer);
     }
 
-    // A plain listener on the health port is allowed, and answers the probes alone.
     [Fact]
     public async Task HealthPort_AllowsAPlainListener_ThatAnswersOnlyTheProbes()
     {

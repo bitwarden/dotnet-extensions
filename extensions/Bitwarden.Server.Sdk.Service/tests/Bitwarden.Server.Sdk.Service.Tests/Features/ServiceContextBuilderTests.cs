@@ -52,8 +52,6 @@ public sealed class ServiceContextBuilderTests
         Assert.True(user.GetValue("organizations").IsNull);
     }
 
-    // The organizations attribute: the person's organizations, which a product service reads from the
-    // product token and a domain service from the context the product service carried.
     [Fact]
     public void Build_PersonsOrganizations_SetOnTheUserContextOnly()
     {
@@ -83,8 +81,6 @@ public sealed class ServiceContextBuilderTests
         Assert.Equal([organization.ToString()], user.GetValue("organizations").List.Select(value => value.AsString));
     }
 
-    // Below the product layer: a domain service's real context, from what a product service carried for the
-    // person on its call, and the same attribute the product service would have set.
     [Fact]
     public void Build_DomainService_OrganizationsTheProductServiceCarried()
     {
@@ -103,7 +99,6 @@ public sealed class ServiceContextBuilderTests
         Assert.Equal([organization.ToString()], user.GetValue("organizations").List.Select(value => value.AsString));
     }
 
-    // A product service's real context, from the product token's claim.
     [Fact]
     public void Build_ProductService_OrganizationsFromTheToken()
     {
@@ -161,7 +156,6 @@ public sealed class ServiceContextBuilderTests
         Assert.Equal(clientType, user.GetValue("client-type").AsInt);
     }
 
-    // Prerelease is only said alongside a version.
     [Fact]
     public void Build_NoClientVersion_NoVersionAttributes()
     {
@@ -201,7 +195,6 @@ public sealed class ServiceContextBuilderTests
         Assert.True(Kind(Builder(http).Build(), ContextKind.Default).GetValue("device-type").IsNull);
     }
 
-    // Is-Prerelease is a prerelease only as 1, and a version without it is not one.
     [Theory]
     [InlineData(null, false)]
     [InlineData("0", false)]
@@ -231,8 +224,6 @@ public sealed class ServiceContextBuilderTests
         Assert.Equal("2026.10.0", Kind(Builder(http).Build(), ContextKind.Default).GetValue("client-version").AsString);
     }
 
-    // Below the product layer, the version, prerelease and device type the product service carried, over whatever
-    // the call's own headers say.
     [Fact]
     public void Build_CarriedClientAttributes_WinOverTheRequestsHeaders()
     {
@@ -303,7 +294,6 @@ public sealed class ServiceContextBuilderTests
         Assert.False(context.TryGetContextByKind(Device, out _));
     }
 
-    // Below the product layer the device arrives in the context a product service carried.
     [Fact]
     public void Build_CarriedDeviceIdentifier_UsedWhenTheRequestNamesNone()
     {

@@ -9,7 +9,6 @@ namespace Bitwarden.Server.Sdk.Service.Tests;
 /// </summary>
 public sealed class OffsetConverterTests
 {
-    // Named on a member, it writes that member in UTC whatever the serializer's other settings.
     [Fact]
     public void OnAMember_WritesUtcWithZ()
     {
@@ -18,7 +17,6 @@ public sealed class OffsetConverterTests
         Assert.Equal("""{"At":"2026-10-11T16:00:00Z"}""", written);
     }
 
-    // A date keying a map is written, and read, as the same text.
     [Fact]
     public void AsAMapsKey_WrittenUtcWithZ_AndReadAsTheSameInstant()
     {

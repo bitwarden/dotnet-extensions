@@ -29,7 +29,6 @@ public sealed class DateTimeConverterTests
         Assert.Equal(new DateTime(2026, 10, 11, 16, 0, 0, DateTimeKind.Utc), read.At);
     }
 
-    // A dictionary keyed by date writes and reads its keys as its values are.
     [Fact]
     public void AsAKey_WritesUtcWithZ_AndReadsAUtcDate()
     {

@@ -454,7 +454,6 @@ public sealed class SessionHost : IAsyncDisposable
             services.AddSingleton(recorder);
             services.AddSingleton<IdempotencyProbeCounter>();
 
-            // Every outbound connection, the token request included, lands in the recorder.
             services.ConfigureHttpClientDefaults(client =>
                 client.ConfigurePrimaryHttpMessageHandler(() => new RecordingHandler(recorder)));
 
@@ -490,7 +489,6 @@ public sealed class SessionHost : IAsyncDisposable
             // sends from a service are signed, as Identity's exchange would sign them.
             services.AddSingleton<IStartupFilter>(new ContextSigner(this is not ProductProbeService));
 
-            // A product service authorizes a person from their standing now, which the test says.
             if (standing is not null)
             {
                 services.AddSingleton<ICurrentStanding>(standing);

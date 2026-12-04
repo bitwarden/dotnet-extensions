@@ -21,7 +21,6 @@ public sealed class IdempotencyStoreTests
     // is refused at startup (RedisUserCheck).
     private const string UnreachableRedis = "127.0.0.1:1,user=session-test-service,password=unused";
 
-    // A store that can't answer never stops a write: it runs, as it would without a key.
     [Fact]
     public async Task AStoreThatCannotAnswer_LetsTheWriteRun()
     {
@@ -86,7 +85,6 @@ public sealed class IdempotencyStoreTests
         }
     }
 
-    // The service-owned cache's setting is the cache's own: idempotency records follow Idempotency:Redis alone.
     [Fact]
     public async Task TheServiceCacheSetting_IsNotRead()
     {
@@ -106,7 +104,6 @@ public sealed class IdempotencyStoreTests
         }
     }
 
-    // Idempotency:Enabled false: keys are not honoured.
     [Fact]
     public async Task TurnedOff_KeysAreIgnored()
     {
@@ -121,7 +118,6 @@ public sealed class IdempotencyStoreTests
         Assert.Equal(2, counter.Count);
     }
 
-    // A body past the limit is run without a key rather than fingerprinted.
     [Fact]
     public async Task ABodyPastTheLimit_RunsWithoutAKey()
     {

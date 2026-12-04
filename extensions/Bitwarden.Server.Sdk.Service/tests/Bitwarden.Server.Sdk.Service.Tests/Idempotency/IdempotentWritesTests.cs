@@ -73,7 +73,6 @@ public sealed class IdempotentWritesTests : IAsyncLifetime
         Assert.Equal(2, Counter.Count);
     }
 
-    // A key names one request: another body, path or method under it is refused, and the first stands.
     [Theory]
     [InlineData("POST", "/api/v1/idempotency-probes", "b")]
     [InlineData("PUT", "/api/v1/idempotency-probes/one", "a")]
@@ -113,7 +112,6 @@ public sealed class IdempotentWritesTests : IAsyncLifetime
         Assert.Equal(1, Counter.Count);
     }
 
-    // A write that failed keeps nothing: its repeat runs again.
     [Theory]
     [InlineData("/api/v1/idempotency-probes/failing")]
     [InlineData("/api/v1/idempotency-probes/throwing")]
@@ -182,7 +180,6 @@ public sealed class IdempotentWritesTests : IAsyncLifetime
         Assert.Equal(ErrorDetails.InvalidRequest, await Detail(refused));
     }
 
-    // The body the operation binds is the body sent, after the fingerprint read it.
     [Fact]
     public async Task TheOperation_StillReadsTheBody()
     {
@@ -191,8 +188,6 @@ public sealed class IdempotentWritesTests : IAsyncLifetime
         Assert.Equal("the note", (await first.Content.ReadFromJsonAsync<IdempotencyProbeAnswer>(Token))!.Note);
     }
 
-    // End to end: the service's own client sends the key, its first answer is lost on the way back, and the client's
-    // retry is answered from the record. The write ran once.
     [Fact]
     public async Task AClientsRetryAfterALostAnswer_IsReplayed()
     {
@@ -207,7 +202,6 @@ public sealed class IdempotentWritesTests : IAsyncLifetime
         Assert.Equal(1, Counter.Count);
     }
 
-    // Within an operation run twice, the second run's writes are answered from the first's.
     [Fact]
     public async Task AnOperationRunAgain_IsAnsweredFromTheFirstRun()
     {
@@ -226,9 +220,6 @@ public sealed class IdempotentWritesTests : IAsyncLifetime
         Assert.Equal(2, Counter.Count);
     }
 
-    // A message handler that wrote and then failed is run again on the redelivery, under the operation the platform
-    // names for it and the envelope: the write it made is answered from the first run, in whatever order the second run
-    // makes its writes, and only the write it hadn't made runs.
     [Fact]
     public async Task AMessageRedeliveredAfterAFailurePartWay_ReplaysWhatTheFirstDeliveryWrote()
     {
@@ -240,7 +231,6 @@ public sealed class IdempotentWritesTests : IAsyncLifetime
         {
             using var one = await writer.WriteAsync("one", Token);
             Assert.False(one.Headers.Contains(IdempotencyKeys.ReplayedHeader));
-            // The handler fails here, before its second write, and the message is delivered again.
         }
 
         using (IdempotentOperation.Begin(operation, IdempotencySecret.ReadSecret(new ConfigurationBuilder().Build(), "Development", "tests")))
@@ -276,7 +266,6 @@ public sealed class IdempotentWritesTests : IAsyncLifetime
         Assert.Equal(2, Counter.Count);
     }
 
-    // A write asked only to be checked changes nothing: it is answered afresh each time, never from a record.
     [Theory]
     [InlineData("?validateOnly=true", 2)]
     [InlineData("?validateOnly=True", 2)]

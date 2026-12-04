@@ -37,7 +37,6 @@ public sealed class RequestNamedOwnerTests : IAsyncLifetime
         Assert.Equal(" None False", await Note(response));
     }
 
-    // Every call the operation makes carries it, with the person.
     [Fact]
     public async Task Path_Downstream_EveryCallCarriesTheOrganizationAndThePerson()
     {
@@ -55,7 +54,6 @@ public sealed class RequestNamedOwnerTests : IAsyncLifetime
         });
     }
 
-    // A session for an organization names that one, and only that one: it can't name another here.
     [Fact]
     public async Task Path_ASessionForAnOrganization_Forbidden()
     {
@@ -93,7 +91,6 @@ public sealed class RequestNamedOwnerTests : IAsyncLifetime
         Assert.False(sent.ContainsKey(BitwardenHeaders.Organization));
     }
 
-    // Any other operation's calls carry what the session names, and nothing a body says.
     [Fact]
     public async Task Undeclared_Downstream_CarriesNoOrganization()
     {

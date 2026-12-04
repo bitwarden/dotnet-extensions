@@ -50,7 +50,6 @@ public sealed class CreatesOrganizationAttributeTests : IAsyncLifetime
         Assert.Equal(Person.ToString(), sent[BitwardenHeaders.User]);
     }
 
-    // One organization per request: the first named is the only one a later call may name.
     [Fact]
     public async Task Creates_ASecondOrganizationInTheSameRequest_Refused()
     {

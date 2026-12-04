@@ -85,7 +85,6 @@ public sealed class ProductServiceAttributeTests : IAsyncLifetime
         Assert.Equal("A valid access token is required.", error.GetProperty("detail").GetString());
     }
 
-    // The scope is the credential's, checked against the person's token as in any other service.
     [Fact]
     public async Task GetProbe_PersonsTokenWithoutTheScope_Forbidden403()
     {
@@ -111,8 +110,6 @@ public sealed class ProductServiceAttributeTests : IAsyncLifetime
         Assert.False(sent.ContainsKey(BitwardenHeaders.Provider));
     }
 
-    // The credential is the kind of token the product service validated, and the device the
-    // session's signed claim; both travel in Bitwarden-Context.
     [Fact]
     public async Task GetDownstreamProbe_PersonsSession_CarriesTheCredentialAndDeviceInTheContextHeader()
     {
@@ -205,7 +202,6 @@ public sealed class ProductServiceAttributeTests : IAsyncLifetime
         Assert.Equal(255, attributes.GetProperty("note").GetProperty("maxLength").GetInt32());
     }
 
-    // Not offered as credentials where they are refused.
     [Theory]
     [InlineData("organization")]
     [InlineData("user")]
