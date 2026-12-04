@@ -141,7 +141,6 @@ public class SsrfProtectionHandlerTests
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.NotNull(inner.LastRequest);
-        // URI host should be rewritten to the IP
         Assert.Equal("8.8.8.8", inner.LastRequest!.RequestUri!.Host);
     }
 
@@ -282,7 +281,6 @@ public class SsrfProtectionHandlerTests
 
         var response = await client.GetAsync("http://8.8.8.8/start", TestContext.Current.CancellationToken);
 
-        // Should return the redirect response itself, not follow it
         Assert.Equal(HttpStatusCode.Found, response.StatusCode);
         Assert.Single(inner.AllRequests);
     }
@@ -521,7 +519,6 @@ public class SsrfProtectionHandlerTests
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(3, inner.AllRequests.Count);
-        // The third request should have resolved /relative-path against 1.1.1.1
         Assert.Equal("1.1.1.1", inner.AllRequests[2].Headers.Host);
     }
 
@@ -747,7 +744,6 @@ public class SsrfProtectionHandlerTests
         Assert.Empty(inner.AllRequests);
     }
 
-    // IPv4 is preferred when a name resolves to both families.
     [Fact]
     public async Task SendAsync_ANameResolvingToBothFamilies_IsSentOverIPv4()
     {
@@ -759,7 +755,6 @@ public class SsrfProtectionHandlerTests
         Assert.Equal("1.1.1.1", inner.SentUris.Single().Host);
     }
 
-    // A name resolving to IPv6 only is sent to that address.
     [Fact]
     public async Task SendAsync_ANameResolvingToIPv6Only_IsSentThere()
     {
@@ -771,7 +766,6 @@ public class SsrfProtectionHandlerTests
         Assert.Equal("[2606:4700::1111]", inner.SentUris.Single().Host);
     }
 
-    // A port that isn't the scheme's default stays in the Host header.
     [Theory]
     [InlineData("http://example.test:8080/", "example.test:8080")]
     [InlineData("https://example.test:8443/", "example.test:8443")]
@@ -786,7 +780,6 @@ public class SsrfProtectionHandlerTests
         Assert.Equal(new Uri(url).Port, inner.SentUris.Single().Port);
     }
 
-    // A Host header the caller set is sent as it is; the address the request connects to is still the checked one.
     [Fact]
     public async Task SendAsync_AHostHeaderTheCallerSet_IsKept()
     {
@@ -852,7 +845,6 @@ public class SsrfProtectionHandlerTests
         Assert.All(inner.SentUris, sent => Assert.Equal("93.184.216.34", sent.Host));
     }
 
-    // A send that fails still leaves the caller's request naming the host it asked for.
     [Fact]
     public async Task SendAsync_ASendThatFails_LeavesTheRequestNamingTheHost()
     {

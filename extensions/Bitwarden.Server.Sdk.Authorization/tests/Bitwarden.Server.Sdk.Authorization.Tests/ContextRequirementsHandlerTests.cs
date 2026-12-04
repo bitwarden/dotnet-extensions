@@ -56,7 +56,6 @@ public sealed class ContextRequirementsHandlerTests
         Assert.True(authorization.HasSucceeded);
     }
 
-    // An anonymous operation admits anybody, even with no token and a context it would otherwise refuse.
     [Fact]
     public async Task Handle_Anonymous_SucceedsWithoutAToken()
     {
@@ -98,7 +97,6 @@ public sealed class ContextRequirementsHandlerTests
         }
     }
 
-    // An empty scope is what a service that named no default scope settles: it demands none.
     [Fact]
     public async Task Handle_EmptyScope_DemandsNone()
     {
@@ -110,7 +108,6 @@ public sealed class ContextRequirementsHandlerTests
         Assert.True(authorization.HasSucceeded);
     }
 
-    // Below the product layer, each refusal names the header the calling service sent or didn't.
     [Theory]
     [InlineData("organization", ContextRequirement.Required, false, $"The '{BitwardenHeaders.Organization}' header is required.")]
     [InlineData("organization", ContextRequirement.Forbidden, true, $"The '{BitwardenHeaders.Organization}' header is not accepted by this operation.")]
@@ -128,7 +125,6 @@ public sealed class ContextRequirementsHandlerTests
         Assert.Equal(expected, Refusal(authorization));
     }
 
-    // In a product service the context is the session's, so each refusal says what the session names.
     [Theory]
     [InlineData("organization", ContextRequirement.Required, false, "The session must name an organization.")]
     [InlineData("organization", ContextRequirement.Forbidden, true, "This operation does not accept a session that names an organization.")]
@@ -146,7 +142,6 @@ public sealed class ContextRequirementsHandlerTests
         Assert.Equal(expected, Refusal(authorization));
     }
 
-    // The other way round each is met, and an optional member is met either way.
     [Theory]
     [InlineData("organization", ContextRequirement.Required, true)]
     [InlineData("organization", ContextRequirement.Forbidden, false)]
@@ -165,7 +160,6 @@ public sealed class ContextRequirementsHandlerTests
         Assert.True(authorization.HasSucceeded);
     }
 
-    // At least the role named: the role itself or any above it.
     [Theory]
     [InlineData(OrganizationRole.Owner, true)]
     [InlineData(OrganizationRole.Admin, true)]
@@ -220,7 +214,6 @@ public sealed class ContextRequirementsHandlerTests
         }
     }
 
-    // Checked in order: a caller missing the scope is told about the scope, not the context it also lacks.
     [Fact]
     public async Task Handle_SeveralUnmet_RefusesForTheFirst()
     {
@@ -234,9 +227,6 @@ public sealed class ContextRequirementsHandlerTests
         Assert.Equal("The 'vault.read' scope is required.", Refusal(authorization));
     }
 
-    // --- An organization credential, at a product service operation that accepts one -------------------------------
-
-    // The scope is the declared one in place of the operation's, and no person is asked for.
     [Fact]
     public async Task Handle_OrganizationCredential_HoldsTheDeclaredScopeAndNeedsNoPerson()
     {
@@ -251,7 +241,6 @@ public sealed class ContextRequirementsHandlerTests
         Assert.True(authorization.HasSucceeded);
     }
 
-    // A person's scope doesn't stand in for the declared one.
     [Fact]
     public async Task Handle_OrganizationCredential_WithoutTheDeclaredScope_Fails()
     {
@@ -265,7 +254,6 @@ public sealed class ContextRequirementsHandlerTests
         Assert.Equal("The 'api.organization' scope is required.", Refusal(authorization));
     }
 
-    // Below the product layer there is no organization credential: the operation's own demands apply.
     [Fact]
     public async Task Handle_OrganizationCredential_AtADomainService_IsNotRecognised()
     {
@@ -279,7 +267,6 @@ public sealed class ContextRequirementsHandlerTests
         Assert.Equal("The 'vault.read' scope is required.", Refusal(authorization));
     }
 
-    // A request that is not the HTTP context (no endpoint to read a declaration from) has no organization credential.
     [Fact]
     public async Task Handle_OrganizationCredential_WithoutTheRequestAsResource_IsNotRecognised()
     {

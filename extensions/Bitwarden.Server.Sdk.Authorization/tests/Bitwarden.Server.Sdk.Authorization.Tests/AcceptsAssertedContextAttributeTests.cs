@@ -17,7 +17,6 @@ public sealed class AcceptsAssertedContextAttributeTests
         Assert.True(Accepts.Admits(client));
     }
 
-    // Only the internal client of a named service, by its exact name.
     [Theory]
     [InlineData(null)]
     [InlineData("")]
