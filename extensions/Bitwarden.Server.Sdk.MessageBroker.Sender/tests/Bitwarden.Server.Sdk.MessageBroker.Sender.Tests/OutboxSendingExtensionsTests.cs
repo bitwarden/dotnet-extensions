@@ -38,8 +38,11 @@ public sealed class OutboxSendingExtensionsTests : IAsyncDisposable
         var host = await _outbox.BuildAsync(s => s.AddPublisher<OrderPlacedPayload, OrderPlaced>(Other));
         var direct = Sender<OrderPlacedPayload, OrderPlaced>(host.Services, Other);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => direct.Publish(new OrderPlaced(1))
+        var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => direct.Publish(new OrderPlaced(1))
             .SendLaterAsync(DateTimeOffset.UtcNow.AddMinutes(1), Token));
+        Assert.Equal(
+            "Only a publisher registered through the outbox (AddOutboxPublisher, AddOutboxCommandSender) can send later.",
+            refused.Message);
     }
 
     [Fact]

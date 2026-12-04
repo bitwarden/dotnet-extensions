@@ -24,8 +24,12 @@ public sealed class MessageOutboxServiceCollectionExtensionsTests : IAsyncDispos
         var services = new ServiceCollection();
         services.AddPublisher<OrderPlacedPayload, OrderPlaced>(Topic);
 
-        Assert.Throws<InvalidOperationException>(() =>
+        var refused = Assert.Throws<InvalidOperationException>(() =>
             services.AddOutboxPublisher<OrderPlacedPayload, OrderPlaced, ShopContext>(Topic));
+        Assert.Equal(
+            "'order.placed' to 'shop.events' is already registered to send straight to the broker. " +
+            "Register it through the outbox only, so a send can't be lost.",
+            refused.Message);
     }
 
     // One service sending to its own command queue.
@@ -46,7 +50,12 @@ public sealed class MessageOutboxServiceCollectionExtensionsTests : IAsyncDispos
         var services = new ServiceCollection();
         services.AddOutboxCommandSender<SendReceiptPayload, SendReceipt, ShopContext>(Queue);
 
-        Assert.Throws<InvalidOperationException>(() =>
+        var refused = Assert.Throws<InvalidOperationException>(() =>
             services.AddCommandConsumer<ImpostorReceiptPayload, ImpostorReceipt, ImpostorReceiptConsumer>(Queue));
+        Assert.Equal(
+            "Topic 'mail.commands' already has family wire name 'send.receipt' claimed by payload 'SendReceiptPayload'. " +
+            "Cannot also claim it for 'ImpostorReceiptPayload'. " +
+            "Each family wire name must identify exactly one payload shape within a topic.",
+            refused.Message);
     }
 }

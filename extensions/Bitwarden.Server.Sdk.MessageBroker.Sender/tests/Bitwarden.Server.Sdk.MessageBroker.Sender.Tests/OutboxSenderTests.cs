@@ -65,8 +65,12 @@ public sealed class OutboxSenderTests : IAsyncDisposable
         var host = await _outbox.BuildAsync();
         await using var scope = host.Services.CreateAsyncScope();
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => scope.ServiceProvider.GetRequiredService<IOutboxSender>()
+        var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => scope.ServiceProvider.GetRequiredService<IOutboxSender>()
             .SendAsync<RefundIssuedPayload, RefundIssued>(new RefundIssued(1), cancellationToken: Token));
+        Assert.Equal(
+            "'refund.issued' isn't registered to be sent through the outbox. Register it with " +
+            "AddOutboxPublisher, AddOutboxCommandSender or AddOutboxLocalHandler.",
+            refused.Message);
     }
 
     [Fact]
@@ -77,7 +81,10 @@ public sealed class OutboxSenderTests : IAsyncDisposable
 
         var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => scope.ServiceProvider.GetRequiredService<IOutboxSender>()
             .SendAsync<OrderPlacedPayload, OrderPlaced>(new OrderPlaced(1), cancellationToken: Token));
-        Assert.Contains("audit.events", refused.Message, StringComparison.Ordinal);
+        Assert.Equal(
+            "'order.placed' is registered to be sent to shop.events, audit.events. Send it with the " +
+            "publisher keyed for the destination meant.",
+            refused.Message);
     }
 
     [Fact]
@@ -86,7 +93,8 @@ public sealed class OutboxSenderTests : IAsyncDisposable
         var host = await _outbox.BuildAsync();
         await using var scope = host.Services.CreateAsyncScope();
 
-        await Assert.ThrowsAsync<ArgumentException>(() => scope.ServiceProvider.GetRequiredService<IOutboxSender>()
+        var refused = await Assert.ThrowsAsync<ArgumentException>(() => scope.ServiceProvider.GetRequiredService<IOutboxSender>()
             .SendAsync<OrderPlacedPayload, OrderPlaced>(new OrderPlaced(1), new string('m', 129), cancellationToken: Token));
+        Assert.Equal("A message identifier can be at most 128 characters. (Parameter 'messageId')", refused.Message);
     }
 }
