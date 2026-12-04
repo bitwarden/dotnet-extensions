@@ -52,7 +52,6 @@ public sealed class CacheBulkWriteGuardTests(RedisFixture redis) : IClassFixture
             refusal.Message);
     }
 
-    // The erasure's tag, borrowed outside an erasure, lets nothing through.
     [Fact]
     public async Task ExecuteDelete_TaggedAsAnErasureOutsideOne_Refused()
     {

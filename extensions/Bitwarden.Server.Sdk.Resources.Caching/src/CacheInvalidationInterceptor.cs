@@ -104,7 +104,6 @@ internal sealed class CacheInvalidationInterceptor(
                 continue;
             }
 
-            // Every cacheable query of the table, each under its own key: a membership by identifier and by its person.
             foreach (var resource in registry.For(entry.Metadata.ClrType))
             {
                 Invalidations(resource, entry, registry.Service, changes);

@@ -99,7 +99,6 @@ internal static class OwnColumnsOnly
             $"{query.Name} {doing} {what}. A cached read-many reads only its own table's columns: only a change to one "
             + "of its rows invalidates its entry.");
 
-        // A column's type: a value, a string or bytes, never an entity or a collection of them.
         private static bool Scalar(Type type) =>
             type == typeof(string) || type == typeof(byte[])
             || (!typeof(IEnumerable).IsAssignableFrom(type) && (type.IsValueType || type.IsEnum));

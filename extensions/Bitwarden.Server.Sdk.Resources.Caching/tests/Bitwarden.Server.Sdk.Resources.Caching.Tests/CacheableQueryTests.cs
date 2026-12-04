@@ -44,7 +44,6 @@ public sealed class CacheableQueryTests(RedisFixture redis) : IClassFixture<Redi
         Assert.Contains("\"From the entry\"", second);
     }
 
-    // What the entry answers is exactly what the database answers.
     [Fact]
     public async Task Get_FromTheEntry_IsTheSameResponseAsFromTheDatabase()
     {
@@ -57,7 +56,6 @@ public sealed class CacheableQueryTests(RedisFixture redis) : IClassFixture<Redi
         Assert.Equal(fromDatabase, fromEntry);
     }
 
-    // A read asking for an attribute worked out per caller, or for every attribute, is answered from the database.
     [Theory]
     [InlineData("?fields[book]=title,shelfmark")]
     [InlineData("")]
@@ -73,7 +71,6 @@ public sealed class CacheableQueryTests(RedisFixture redis) : IClassFixture<Redi
         Assert.Contains("\"A-1\"", body);
     }
 
-    // An entry in a format this release doesn't know, or of another owner, is a miss: the database answers.
     [Theory]
     [InlineData(OwnedCacheEntry.Format, "0")]
     [InlineData(OwnedCacheEntry.Owner, "{\"organization\":\"00000000-0000-0000-0000-000000000001\"}")]
@@ -104,7 +101,6 @@ public sealed class CacheableQueryTests(RedisFixture redis) : IClassFixture<Redi
         Assert.Equal("The requested resource does not exist.", await ShelfHost.DetailAsync(response));
     }
 
-    // "Nothing recorded" under a key is the entry's answer too.
     [Fact]
     public async Task ReadByKey_NothingRecorded_TheEntrysNothing()
     {

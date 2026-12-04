@@ -83,7 +83,6 @@ public sealed partial class MultiKeyTests(RedisFixture redis) : IClassFixture<Re
         Assert.Equal(fromDatabase, fromEntry);
     }
 
-    // A change to the row tombstones its entry under every key the table's queries keep it by.
     [Fact]
     public async Task Change_Row_InvalidatesBothKeys()
     {
@@ -104,7 +103,6 @@ public sealed partial class MultiKeyTests(RedisFixture redis) : IClassFixture<Re
             Assert.Equal("1", entry[OwnedCacheEntry.Version]);
         }
 
-        // The version the change committed is filled again under both.
         (await host.GetAsync("/api/v1/loans/current", _organization, _borrower)).Dispose();
         Assert.Equal("2", (await Entry(ByBorrower(_borrower)))[OwnedCacheEntry.Version]);
         Assert.Contains("\"returned\":true", (await Entry(ByBorrower(_borrower)))[OwnedCacheEntry.Data]);
@@ -133,15 +131,12 @@ public sealed partial class MultiKeyTests(RedisFixture redis) : IClassFixture<Re
         Assert.Equal("1", (await Entry(ByBorrower(next)))[OwnedCacheEntry.Gone]);
         Assert.Equal("1", (await Entry(ById))[OwnedCacheEntry.Gone]);
 
-        // Answered by the database, filled under neither.
         using var moved = await host.GetAsync("/api/v1/loans/current", _organization, next);
         Assert.Equal(HttpStatusCode.OK, moved.StatusCode);
         Assert.Equal("1", (await Entry(ByBorrower(next)))[OwnedCacheEntry.Gone]);
         Assert.Equal(HttpStatusCode.NotFound, (await host.GetAsync("/api/v1/loans/current", _organization, _borrower)).StatusCode);
     }
 
-    // A second row under a key whose one row is cached: the entry is dead at every version, the first of the two is
-    // answered, and nothing is filled while two hold the key.
     [Fact]
     public async Task Add_SecondRowUnderACachedKey_InvalidatedAndNotRefilledWhileTwo()
     {
@@ -168,7 +163,6 @@ public sealed partial class MultiKeyTests(RedisFixture redis) : IClassFixture<Re
         }
     }
 
-    // Two rows under a key with nothing cached: the first is answered and nothing is filled.
     [Fact]
     public async Task Get_Current_TwoRows_AnswersTheFirstAndFillsNothing()
     {
@@ -187,7 +181,6 @@ public sealed partial class MultiKeyTests(RedisFixture redis) : IClassFixture<Re
         Assert.False(await Redis.KeyExistsAsync(ByBorrower(_borrower)));
     }
 
-    // "Nothing recorded" is cached with its owner, and a row arriving makes it dead at every version.
     [Fact]
     public async Task Get_Current_NothingRecorded_CachedUntilARowArrives()
     {
@@ -310,8 +303,6 @@ public sealed partial class MultiKeyTests(RedisFixture redis) : IClassFixture<Re
         Assert.Empty(await KeysAsync($"{ShelfHost.ServiceName}:loan:by-borrower:{_organization}:*"));
     }
 
-    // The service's own read about an owner its request doesn't name: narrowed by the owner named, filled, and then
-    // answered from the entry it filled.
     [Fact]
     public async Task ReadOwned_NoOwnerInContext_ReadsWithinTheOwnerNamedAndFills()
     {

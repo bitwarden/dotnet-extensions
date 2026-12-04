@@ -68,7 +68,6 @@ public sealed class CacheWritesTests(RedisFixture redis) : IClassFixture<RedisFi
             Assert.True(await database.Loans.AnyAsync(loan => loan.Id == _loan, TestContext.Current.CancellationToken)));
     }
 
-    // Outside a request (a message handler, a job) the save itself fails, and nothing commits.
     [Fact]
     public async Task Save_OutsideARequest_CacheUnreachable_ThrowsAndCommitsNothing()
     {

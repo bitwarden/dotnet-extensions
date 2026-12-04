@@ -40,7 +40,6 @@ public sealed class CacheCascadeCheckTests(RedisFixture redis) : IClassFixture<R
             refusal.Message);
     }
 
-    // One warning names every undeclared key, of every read.
     [Fact]
     public async Task Start_UndeclaredCascade_Elsewhere_WarnsOnceAndStarts()
     {
@@ -68,7 +67,6 @@ public sealed class CacheCascadeCheckTests(RedisFixture redis) : IClassFixture<R
         await using var host = await ShelfHost.StartAsync(null, services => Register(services, query).AddOwnedCache<ShelfContext>());
     }
 
-    // A declaration that isn't true of the model refuses the host wherever it runs.
     [Theory]
     [ClassData(typeof(UntrueCascadeDeclarations))]
     public async Task Start_DeclarationUntrueOfTheModel_RefusedEverywhere(Type query, string expected)
@@ -130,7 +128,6 @@ public sealed class CacheCascadeCheckTests(RedisFixture redis) : IClassFixture<R
             refusal.Message);
     }
 
-    // A key of several properties is declared by them all, in the key's order.
     [Fact]
     public void CascadeCovered_SeveralProperties_KeptInOrder()
     {

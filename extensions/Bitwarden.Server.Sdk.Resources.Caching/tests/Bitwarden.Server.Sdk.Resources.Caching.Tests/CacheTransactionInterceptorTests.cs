@@ -85,7 +85,6 @@ public sealed class CacheTransactionInterceptorTests(RedisFixture redis) : IClas
         Assert.Equal("Mine", await TitleAsync(host));
     }
 
-    // The committed version is filled over the tombstone; a slow reader's dead version isn't.
     [Fact]
     public async Task Fill_AfterTheChange_CommittedVersionAcceptedAndTheDeadOneRefused()
     {
@@ -190,7 +189,6 @@ public sealed class CacheTransactionInterceptorTests(RedisFixture redis) : IClas
             await first.SaveChangesAsync(TestContext.Current.CancellationToken);
             await second.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-            // Each context holds the version its own change moved the row to.
             Assert.Equal(2, mine.CacheVersion);
             Assert.Equal(3, theirs.CacheVersion);
         });

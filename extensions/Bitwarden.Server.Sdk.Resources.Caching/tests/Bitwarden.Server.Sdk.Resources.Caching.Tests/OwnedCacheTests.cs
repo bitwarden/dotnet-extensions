@@ -123,7 +123,6 @@ public sealed class OwnedCacheTests(RedisFixture redis) : IClassFixture<RedisFix
         Assert.False(await store.FillAsync(key, 5, null, "{\"five\":true}", TimeSpan.FromMinutes(1)));
         Assert.True(await store.FillAsync(key, 7, null, "{\"seven\":true}", TimeSpan.FromMinutes(1)));
 
-        // Marking 6 dead again keeps the committed 7.
         await store.InvalidateAsync([new Invalidation(key, 6)], TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1));
         Assert.Equal("{\"seven\":true}", (await Entry(key))[OwnedCacheEntry.Data]);
     }
@@ -337,7 +336,6 @@ public sealed class OwnedCacheTests(RedisFixture redis) : IClassFixture<RedisFix
             await database.SaveChangesAsync(TestContext.Current.CancellationToken);
         });
 
-        // "Nothing recorded" is dead; the row that arrived is filled over it.
         Assert.Equal("1", (await Entry(key))[OwnedCacheEntry.Gone]);
         Assert.Equal("-1", (await Entry(key))[OwnedCacheEntry.Version]);
         (await host.GetAsync($"/api/v1/quotas/{Theirs}", Theirs)).Dispose();
@@ -407,7 +405,6 @@ public sealed class OwnedCacheTests(RedisFixture redis) : IClassFixture<RedisFix
         Assert.Equal(Client.CachedAnswerKind.Hit, answer.Kind);
         Assert.Contains("\"title\":\"Dune\"", answer.Resource);
 
-        // A field the service computes per caller is never answered from the cache, nor is every field.
         Assert.Equal(Client.CachedAnswerKind.Miss, (await reads.ReadAsync("getBook", _book, ["title", "shelfmark"], TestContext.Current.CancellationToken)).Kind);
         Assert.Equal(Client.CachedAnswerKind.Miss, (await reads.ReadAsync("getBook", _book, [], TestContext.Current.CancellationToken)).Kind);
     }

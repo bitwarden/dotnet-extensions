@@ -54,7 +54,6 @@ internal sealed class CacheContractTransformer(CacheableQueries queries, IServic
 {
     public Task TransformAsync(OpenApiOperation operation, OpenApiOperationTransformerContext context, CancellationToken cancellationToken)
     {
-        // The handler behind the operation.
         if (Bitwarden.Server.Sdk.Resources.Endpoints.OperationMethods.Of(context.Description.ActionDescriptor) is not { } method)
         {
             return Task.CompletedTask;

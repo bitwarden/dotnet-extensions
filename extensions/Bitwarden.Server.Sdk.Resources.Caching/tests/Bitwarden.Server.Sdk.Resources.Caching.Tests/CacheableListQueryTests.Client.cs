@@ -11,8 +11,6 @@ namespace Bitwarden.Server.Sdk.Resources.Caching.Tests;
 /// </summary>
 public sealed partial class CacheableListQueryTests
 {
-    // A client of the cache answers a page of the read-many, of the person its call carries, sliced as the service
-    // pages it, and nothing else.
     [Fact]
     public async Task ClientFromThePublishedContract_ReadsAPageOfTheReadManyAndOnlyIt()
     {
@@ -35,12 +33,10 @@ public sealed partial class CacheableListQueryTests
             Assert.False(page.RootElement[0].GetProperty("attributes").TryGetProperty("organization", out _));
         }
 
-        // Past the last page: empty, with the whole count.
         var past = await reads.ReadManyAsync("listOpenLoans", 3, 1, [], Ct);
         Assert.Equal("[]", past.Resource);
         Assert.Equal(2, past.Total);
 
-        // A read of one resource, or a call carrying an organization: a miss.
         Assert.Equal(Client.CachedAnswerKind.Miss, (await reads.ReadCurrentAsync("listOpenLoans", ["title"], Ct)).Kind);
         var inOrganization = Reads(contract, new StatedContext { UserId = _borrower, OrganizationId = _library }, connection);
         Assert.Equal(Client.CachedAnswerKind.Miss, (await inOrganization.ReadManyAsync("listOpenLoans", 1, 10, ["title"], Ct)).Kind);

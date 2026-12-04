@@ -181,7 +181,6 @@ public sealed partial class CacheableListQueryTests(RedisFixture redis) : IClass
         };
         Assert.Equal(expected, after);
 
-        // Answered by the database while the tombstone lives, and filled again once it has gone.
         Assert.Equal("1", (await Entry(ListKey(_borrower)))[OwnedCacheEntry.Gone]);
         await WaitGoneAsync(ListKey(_borrower));
         Assert.Equal(expected, await IdsAsync(await host.GetAsync($"{Path}{Fields}", null, _borrower)));
@@ -215,7 +214,6 @@ public sealed partial class CacheableListQueryTests(RedisFixture redis) : IClass
         Assert.Equal([_second.ToString()], await IdsAsync(await host.GetAsync($"{Path}{Fields}", null, _borrower)));
     }
 
-    // At the store: once a change has marked every version dead, no fill of a read-many is written until the tombstone goes.
     [Fact]
     public async Task Fill_AfterTheTombstone_RefusedUntilItExpires()
     {
@@ -238,7 +236,6 @@ public sealed partial class CacheableListQueryTests(RedisFixture redis) : IClass
 
         try
         {
-            // Seeded without a cache, then served with one that can't be reached.
             await using (var seeding = await ShelfHost.StartAsync(null, ListOnly, databaseFile: file))
             {
                 await SeedAsync(seeding, cache: false);
@@ -322,7 +319,6 @@ public sealed partial class CacheableListQueryTests(RedisFixture redis) : IClass
         Assert.Equal(["some-service"], cache.GetProperty("assertedBy").EnumerateArray().Select(value => value.GetString()));
     }
 
-    // A page is a slice of the entry, in its order, with the borrower's whole count: the page the database gives.
     [Theory]
     [InlineData(1, 1)]
     [InlineData(2, 1)]
@@ -346,8 +342,6 @@ public sealed partial class CacheableListQueryTests(RedisFixture redis) : IClass
             body.RootElement.GetProperty("data").EnumerateArray().Select(loan => loan.GetProperty("id").GetString()));
     }
 
-    // A borrower with more open loans than an entry holds is never cached: every page is the database's, whole count
-    // and all.
     [Fact]
     public async Task Get_ReadMany_MoreRowsThanAnEntryHolds_NeverCachedAndPagedByTheDatabase()
     {
@@ -371,7 +365,6 @@ public sealed partial class CacheableListQueryTests(RedisFixture redis) : IClass
                 .Select(loan => loan.GetProperty("id").GetString()));
     }
 
-    // Exactly as many as an entry holds is cached.
     [Fact]
     public async Task Get_ReadMany_AsManyRowsAsAnEntryHolds_Cached()
     {

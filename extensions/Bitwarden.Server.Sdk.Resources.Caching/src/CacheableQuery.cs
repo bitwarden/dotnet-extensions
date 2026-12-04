@@ -391,7 +391,6 @@ public abstract class CacheableQuery<TEntity, TResource> : ICacheableQuery
             return true;
         }
 
-        // The owner the read named outright, else the one the request's context names.
         return (named ?? kind switch
         {
             Owner.Organization => context.OrganizationId,

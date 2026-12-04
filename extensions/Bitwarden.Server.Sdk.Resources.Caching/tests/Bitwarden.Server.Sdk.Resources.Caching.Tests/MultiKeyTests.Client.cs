@@ -10,7 +10,6 @@ namespace Bitwarden.Server.Sdk.Resources.Caching.Tests;
 /// </summary>
 public sealed partial class MultiKeyTests
 {
-    // A client of the cache fills the template from its call and reads what the service filled.
     [Fact]
     public async Task Client_ReadCurrent_ReadsTheEntryTheServiceFilled()
     {
@@ -23,11 +22,9 @@ public sealed partial class MultiKeyTests
         Assert.Equal(Client.CachedAnswerKind.Hit, hit.Kind);
         Assert.Contains(_loan.ToString(), hit.Resource);
 
-        // Read as another call: another borrower's key, which holds nothing.
         var other = await reads.ReadAsync("getCurrentLoan", null, ["returned"], new Client.OutgoingCallContext(_organization, Guid.NewGuid(), null, Asserted: false), Ct);
         Assert.Equal(Client.CachedAnswerKind.Miss, other.Kind);
 
-        // A call naming no person can't fill the template.
         var nobody = await reads.ReadAsync("getCurrentLoan", null, ["returned"], new Client.OutgoingCallContext(_organization, null, null, Asserted: false), Ct);
         Assert.Equal(Client.CachedAnswerKind.Miss, nobody.Kind);
     }
@@ -59,7 +56,6 @@ public sealed partial class MultiKeyTests
         }
     }
 
-    // A person's own context, delegated from the request behind the call, is answered whatever service makes it.
     [Fact]
     public async Task Client_DelegatedContext_AnsweredForAnyService()
     {
