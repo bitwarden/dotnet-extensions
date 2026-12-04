@@ -29,6 +29,7 @@
 
   <ItemGroup>
     <PackageReference Include="Bitwarden.Server.Sdk.Context" Version="0.1.0" />
+    <PackageReference Include="Bitwarden.Server.Sdk.CryptoPrimitives" Version="0.1.0" />
     <ProjectReference Include="..\..\Bitwarden.Server.Sdk.Errors\src\Bitwarden.Server.Sdk.Errors.csproj" />
     <PackageReference Include="Bitwarden.Server.Sdk.Http" Version="0.1.0" />
     <ProjectReference Include="..\..\Bitwarden.Server.Sdk.Idempotency.Abstractions\src\Bitwarden.Server.Sdk.Idempotency.Abstractions.csproj" />

@@ -8,6 +8,12 @@
         "resolved": "0.1.0",
         "contentHash": "abVwb8LU0nZ+E+MvSLna5JHAYA5n3IczsdDcF4plQ41Y4hPih1TuGopaol3J308lwLdw+BtXIVlMOpmubS7M0g=="
       },
+      "Bitwarden.Server.Sdk.CryptoPrimitives": {
+        "type": "Direct",
+        "requested": "[0.1.0, )",
+        "resolved": "0.1.0",
+        "contentHash": "g67cxy1PRAWWqEbTFxTP+hnttXZWHUPgBKtTHc9g8rlylDhtyisbRnX6Omixvpmj8bUujCUjrRO3Oterq5O/Kw=="
+      },
       "Bitwarden.Server.Sdk.Http": {
         "type": "Direct",
         "requested": "[0.1.0, )",
@@ -92,11 +98,6 @@
           "Pipelines.Sockets.Unofficial": "2.2.16",
           "System.IO.Hashing": "10.0.2"
         }
-      },
-      "Bitwarden.Server.Sdk.CryptoPrimitives": {
-        "type": "Transitive",
-        "resolved": "0.1.0",
-        "contentHash": "g67cxy1PRAWWqEbTFxTP+hnttXZWHUPgBKtTHc9g8rlylDhtyisbRnX6Omixvpmj8bUujCUjrRO3Oterq5O/Kw=="
       },
       "Bitwarden.Server.Sdk.Environment": {
         "type": "Transitive",

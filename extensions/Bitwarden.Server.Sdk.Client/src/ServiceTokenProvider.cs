@@ -2,9 +2,9 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using Bitwarden.Server.Sdk.Context;
+using Bitwarden.Server.Sdk.CryptoPrimitives;
 using Bitwarden.Server.Sdk.Errors;
 using Microsoft.Extensions.Logging;
 
@@ -154,7 +154,7 @@ public sealed class ServiceTokenProvider : IServiceTokenProvider, IDisposable
     /// renewal time. Bounded: past <see cref="MaximumContextTokens"/> the expired go, and if that is
     /// not enough, all of them.
     /// </summary>
-    private readonly ConcurrentDictionary<string, (string Token, DateTimeOffset RenewAt)> _contextTokens = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<CacheKey, (string Token, DateTimeOffset RenewAt)> _contextTokens = new();
 
     /// <summary>
     /// How many context tokens one client holds at most.
@@ -395,11 +395,24 @@ public sealed class ServiceTokenProvider : IServiceTokenProvider, IDisposable
     }
 
     /// <summary>
-    /// A digest of what a context token is for: the subject (or the service itself), and the context.
+    /// The secret context-token keys are derived with. The keys never leave this process, so one drawn at random when
+    /// it starts serves, and nothing needs configuring.
     /// </summary>
-    private static string ContextKey(ContextAssertion assertion, string? subjectToken) =>
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
-            $"{subjectToken ?? "-"}\n{assertion.Organization}\n{assertion.User}\n{assertion.Provider}\n{assertion.Context}")));
+    private static readonly CacheSecret ContextKeySecret = new(RandomNumberGenerator.GetBytes(CacheSecret.Length));
+
+    /// <summary>
+    /// A keyed digest of what a context token is for: the subject (or the service itself), and the context. The held
+    /// tokens are keyed by it, so they never hold a person's token as a key.
+    /// </summary>
+    private static CacheKey ContextKey(ContextAssertion assertion, string? subjectToken) =>
+        CacheKey.DeriveCacheKey(
+            ContextKeySecret,
+            subjectToken is null ? "service" : "subject",
+            subjectToken ?? "",
+            $"{assertion.Organization}",
+            $"{assertion.User}",
+            $"{assertion.Provider}",
+            assertion.Context ?? "");
 
     /// <summary>
     /// Whether a JWT is a context token, by its JOSE type; read, never trusted (Identity verifies it).
