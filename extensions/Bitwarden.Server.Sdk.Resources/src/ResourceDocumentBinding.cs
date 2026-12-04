@@ -65,7 +65,6 @@ internal static class ResourceDocumentBinding
             rootObject.Remove(member);
         }
 
-        // Level one: the document.
         if (Missing(rootObject, ResourceEnvelope.Data))
         {
             return Unprocessable([Required(ResourceEnvelope.Data, "/data")]);
@@ -76,7 +75,6 @@ internal static class ResourceDocumentBinding
             return Unprocessable([WrongType(ResourceEnvelope.Data, "an object", "/data")]);
         }
 
-        // Level two: the resource.
         var resourceErrors = ValidateResource(data, expectedResourceType);
 
         if (resourceErrors.Count > 0)
@@ -84,7 +82,6 @@ internal static class ResourceDocumentBinding
             return Unprocessable(resourceErrors);
         }
 
-        // Level three: the attributes.
         var attributes = (JsonObject)data[ResourceEnvelope.Attributes]!;
         var attributeErrors = ValidateAttributes(attributes, resource);
 
