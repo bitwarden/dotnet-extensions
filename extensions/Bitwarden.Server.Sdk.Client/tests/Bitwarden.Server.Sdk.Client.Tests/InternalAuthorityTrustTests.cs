@@ -129,7 +129,10 @@ public sealed class InternalAuthorityTrustTests : IDisposable
 
         var exception = Assert.Throws<InvalidOperationException>(() => SenderOf(provider, "internal"));
 
-        Assert.Contains("'internal'", exception.Message, StringComparison.Ordinal);
+        Assert.Equal(
+            "The 'internal' client calls the deployment's own services, so it trusts Tls:CertificateAuthorities, "
+            + "which needs a SocketsHttpHandler; it sends with HttpClientHandler.",
+            exception.Message);
     }
 
     // With no authority named, any handler is left as it was.
@@ -146,11 +149,12 @@ public sealed class InternalAuthorityTrustTests : IDisposable
     [Fact]
     public void AnAuthorityThatCannotBeRead_StopsTheHostAtStart()
     {
-        using var provider = Services([Path.Combine(_directory, "missing.pem")], services => services.AddHttpClient("internal").TrustInternalAuthorities());
+        var missing = Path.Combine(_directory, "missing.pem");
+        using var provider = Services([missing], services => services.AddHttpClient("internal").TrustInternalAuthorities());
 
         var exception = Assert.Throws<InvalidOperationException>(() => provider.GetRequiredService<IStartupValidator>().Validate());
 
-        Assert.Contains("Tls:CertificateAuthorities", exception.Message, StringComparison.Ordinal);
+        Assert.Equal($"Tls:CertificateAuthorities names '{missing}', which can't be read as PEM certificates.", exception.Message);
     }
 
     // The clients that call our own services get the authorities; any other client the host registers is left alone.

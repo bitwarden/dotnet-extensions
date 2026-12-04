@@ -85,6 +85,7 @@ public sealed class ServiceFaultHandlerTests
         var actual = await Assert.ThrowsAsync<ServiceCallException>(() => Send(invoker));
 
         Assert.Equal(HttpStatusCode.InternalServerError, actual.Status);
+        Assert.Equal("The service answered 500 InternalServerError.", actual.Message);
     }
 
     [Fact]
@@ -111,6 +112,7 @@ public sealed class ServiceFaultHandlerTests
             ["/data/0/attributes/folder", "/data/2/attributes/folder"],
             actual.Errors.Select(error => error.Source?.Pointer));
         Assert.Equal(422, ((IProvideErrors)actual).StatusCode);
+        Assert.Equal("First.", actual.Message);
     }
 
     [Fact]
@@ -122,9 +124,10 @@ public sealed class ServiceFaultHandlerTests
         var actual = await Assert.ThrowsAsync<InvalidRequestException>(() => Send(invoker));
 
         Assert.Equal("/ids", actual.Pointer);
+        Assert.Equal("Only.", actual.Message);
     }
 
-    // A service's own codes are left for its client to interpret, as before.
+    // A service's own codes are left for its client to interpret.
     [Fact]
     public async Task Send_ServiceRefusesWithCodesOfItsOwn_LeftForItsClient()
     {
@@ -134,6 +137,62 @@ public sealed class ServiceFaultHandlerTests
         var actual = await Assert.ThrowsAsync<ServiceCallException>(() => Send(invoker));
 
         Assert.Equal(2, actual.Response?.Errors.Count);
+        Assert.Equal("The service answered 422 UnprocessableEntity.", actual.Message);
+    }
+
+    // Each code the handler knows is the exception it means, with the callee's detail, or that exception's own wording
+    // where the callee gave none.
+    [Theory]
+    [ClassData(typeof(KnownCodes))]
+    public async Task Send_ServiceRefusesWithAKnownCode_TheExceptionItMeans(
+        HttpStatusCode status, string code, string? detail, Type expected, string message)
+    {
+        var error = detail is null
+            ? $$"""{"status":"{{(int)status}}","code":"{{code}}"}"""
+            : $$"""{"status":"{{(int)status}}","code":"{{code}}","detail":"{{detail}}"}""";
+        var invoker = Invoker(_ => Task.FromResult(new HttpResponseMessage(status)
+        {
+            Content = new StringContent($$"""{"errors":[{{error}}]}""", System.Text.Encoding.UTF8, "application/json"),
+        }));
+
+        var actual = await Assert.ThrowsAnyAsync<Exception>(() => Send(invoker));
+
+        Assert.IsType(expected, actual);
+        Assert.Equal(message, actual.Message);
+    }
+
+    public sealed class KnownCodes : TheoryData<HttpStatusCode, string, string?, Type, string>
+    {
+        public KnownCodes()
+        {
+            Add(new TheoryDataRow<HttpStatusCode, string, string?, Type, string>(
+                HttpStatusCode.NotFound, ErrorCodes.NotFound, "No such widget.", typeof(NotFoundException), "No such widget.")
+            { TestDisplayName = "Not found, with a detail" });
+            Add(new TheoryDataRow<HttpStatusCode, string, string?, Type, string>(
+                HttpStatusCode.NotFound, ErrorCodes.NotFound, null, typeof(NotFoundException), ErrorDetails.NotFound)
+            { TestDisplayName = "Not found, without a detail" });
+            Add(new TheoryDataRow<HttpStatusCode, string, string?, Type, string>(
+                HttpStatusCode.Conflict, ErrorCodes.Conflict, null, typeof(ConflictException), ErrorDetails.Conflict)
+            { TestDisplayName = "Conflict, without a detail" });
+            Add(new TheoryDataRow<HttpStatusCode, string, string?, Type, string>(
+                HttpStatusCode.Unauthorized, ErrorCodes.Unauthenticated, "Sign in again.", typeof(UnauthenticatedException), "Sign in again.")
+            { TestDisplayName = "Unauthenticated, with a detail" });
+            Add(new TheoryDataRow<HttpStatusCode, string, string?, Type, string>(
+                HttpStatusCode.Unauthorized, ErrorCodes.Unauthenticated, null, typeof(UnauthenticatedException), ErrorDetails.Unauthenticated)
+            { TestDisplayName = "Unauthenticated, without a detail" });
+            Add(new TheoryDataRow<HttpStatusCode, string, string?, Type, string>(
+                HttpStatusCode.Forbidden, ErrorCodes.Forbidden, "Not yours.", typeof(ForbiddenException), "Not yours.")
+            { TestDisplayName = "Forbidden, with a detail" });
+            Add(new TheoryDataRow<HttpStatusCode, string, string?, Type, string>(
+                HttpStatusCode.Forbidden, ErrorCodes.Forbidden, null, typeof(ForbiddenException), ErrorDetails.Forbidden)
+            { TestDisplayName = "Forbidden, without a detail" });
+            Add(new TheoryDataRow<HttpStatusCode, string, string?, Type, string>(
+                HttpStatusCode.NotImplemented, ErrorCodes.NotImplemented, "Not yet.", typeof(NotImplementedException), "Not yet.")
+            { TestDisplayName = "Not implemented, with a detail" });
+            Add(new TheoryDataRow<HttpStatusCode, string, string?, Type, string>(
+                HttpStatusCode.BadRequest, "out-of-stock", "Out of stock.", typeof(ServiceCallException), "Out of stock.")
+            { TestDisplayName = "A code of the service's own, with a detail" });
+        }
     }
 
     // A conflict is the platform's conflict.

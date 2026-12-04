@@ -119,6 +119,7 @@ public sealed class RetryHandlerTests
             () => services.GetRequiredService<Probe>().SendAsync(HttpMethod.Get, Token));
 
         Assert.Equal(Callee, unavailable.Service);
+        Assert.Equal("The callee-service service answered 502.", unavailable.Detail);
         Assert.Equal(3, callee.Attempts.Count);
     }
 
@@ -160,7 +161,7 @@ public sealed class RetryHandlerTests
         var unavailable = await Assert.ThrowsAsync<ServiceUnavailableException>(
             () => services.GetRequiredService<Probe>().SendAsync(HttpMethod.Post, Token));
 
-        Assert.Contains("still finishing an earlier attempt", unavailable.Detail, StringComparison.Ordinal);
+        Assert.Equal("The callee-service service is still finishing an earlier attempt of this write.", unavailable.Detail);
         Assert.Equal(3, callee.Attempts.Count);
     }
 
@@ -259,7 +260,7 @@ public sealed class RetryHandlerTests
             () => services.GetRequiredService<Probe>().SendAsync(HttpMethod.Get, Token));
 
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), $"Took {watch.Elapsed}.");
-        Assert.Contains("did not answer within 0.3 seconds", unavailable.Detail, StringComparison.Ordinal);
+        Assert.Equal("The callee-service service did not answer within 0.3 seconds.", unavailable.Detail);
     }
 
     // A statement of whom a call is about covers the call, all its attempts.
@@ -291,11 +292,12 @@ public sealed class RetryHandlerTests
     }
 
     [Theory]
-    [InlineData(3, 0, 5)]
-    [InlineData(-1, 0, 5)]
-    [InlineData(2, -1, 5)]
-    [InlineData(2, 0, -1)]
-    public void Options_OutOfBounds_AreRefused(int retries, int delayMilliseconds, int breakAfter)
+    [InlineData(3, 0, 5, 0)]
+    [InlineData(-1, 0, 5, 0)]
+    [InlineData(2, -1, 5, 0)]
+    [InlineData(2, 0, -1, 0)]
+    [InlineData(2, 0, 5, -1)]
+    public void Options_OutOfBounds_AreRefused(int retries, int delayMilliseconds, int breakAfter, int breakForMilliseconds)
     {
         var result = new BitwardenClientOptionsValidator(Callee).Validate(Callee, new BitwardenClientOptions
         {
@@ -306,8 +308,12 @@ public sealed class RetryHandlerTests
             Retries = retries,
             RetryDelay = TimeSpan.FromMilliseconds(delayMilliseconds),
             BreakAfter = breakAfter,
+            BreakFor = TimeSpan.FromMilliseconds(breakForMilliseconds),
         });
 
         Assert.True(result.Failed);
+        Assert.Equal(
+            $"The {Callee} client's Retries must be 0 to 2, BreakAfter 0 or more, and RetryDelay and BreakFor not negative.",
+            result.FailureMessage);
     }
 }
