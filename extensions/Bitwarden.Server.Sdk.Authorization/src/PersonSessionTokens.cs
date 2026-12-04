@@ -51,7 +51,6 @@ internal sealed class PersonSessionTokens : IPostConfigureOptions<JwtBearerOptio
         {
             await previous(validated);
 
-            // Something earlier already decided; its answer stands.
             if (validated.Result is not null)
             {
                 return;

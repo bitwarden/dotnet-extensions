@@ -160,7 +160,6 @@ public sealed class RequestRefusalTests
         Assert.Empty(errors);
     }
 
-    // Each of an array's values is checked, and the first that fails is the one named.
     [Fact]
     public void CheckSimple_ArrayWithBadValues_TheFirstNamed()
     {

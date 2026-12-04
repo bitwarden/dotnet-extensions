@@ -33,7 +33,6 @@ public sealed class AnyScopeHandlerTests
         Assert.True(context.HasSucceeded);
     }
 
-    // The refusal names every scope that would have admitted the caller.
     [Fact]
     public async Task Handle_HoldingNone_FailsNamingTheScopes()
     {

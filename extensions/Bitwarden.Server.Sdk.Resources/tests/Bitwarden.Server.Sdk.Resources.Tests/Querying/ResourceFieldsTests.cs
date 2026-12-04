@@ -20,7 +20,6 @@ public sealed class ResourceFieldsTests
         Assert.Equal(typeof(Item), query.Resource);
     }
 
-    // Matched as the caller may write it, in any case.
     [Fact]
     public void Require_FieldInAnotherCase_Passes()
     {

@@ -79,7 +79,6 @@ public sealed class FilterBindingTests
         Assert.Contains(expected, actual.Message, StringComparison.Ordinal);
     }
 
-    // By the name it is published under, not its CLR name.
     [Fact]
     public void Bind_Enumeration_IsReadByItsPublishedName()
     {

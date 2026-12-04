@@ -124,7 +124,6 @@ public sealed class ServiceFaultHandlerTests
         Assert.Equal("/ids", actual.Pointer);
     }
 
-    // A service's own codes are left for its client to interpret, as before.
     [Fact]
     public async Task Send_ServiceRefusesWithCodesOfItsOwn_LeftForItsClient()
     {
@@ -136,7 +135,6 @@ public sealed class ServiceFaultHandlerTests
         Assert.Equal(2, actual.Response?.Errors.Count);
     }
 
-    // A conflict is the platform's conflict.
     [Fact]
     public async Task Send_AnotherConflict_StillAConflict()
     {

@@ -65,7 +65,6 @@ internal sealed class IpRateLimiting
         var verb = http.Request.Method.ToLowerInvariant();
         var path = Normalized(http.Request.Path.Value);
 
-        // A whitelisted endpoint must match the normalized path, as verb:path or *:path.
         if (_endpointWhitelist.Any(endpoint => Matches(endpoint, $"{verb}:{path}") || Matches(endpoint, $"*:{path}")))
         {
             return null;

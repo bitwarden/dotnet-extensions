@@ -92,7 +92,6 @@ public sealed class IpRateLimitingTests
         Assert.Equal(429, await Send(limits, "POST", "/b"));
     }
 
-    // A *:path rule applies to every method, each counted apart.
     [Fact]
     public async Task APathRuleForEveryMethod_CountsEachMethodApart()
     {
@@ -105,7 +104,6 @@ public sealed class IpRateLimitingTests
         Assert.Equal(200, await Send(limits, "GET", "/y/1"));
     }
 
-    // Without EnableEndpointRateLimiting: only rules for every request apply, across all paths.
     [Fact]
     public async Task WithoutEndpointRateLimiting_OnlyRulesForEveryRequestApply_AcrossPaths()
     {
@@ -168,7 +166,6 @@ public sealed class IpRateLimitingTests
         Assert.Equal(["1s", "1s", "1m", "1s", "1m", "1s", "1m"], counters.Periods);
     }
 
-    // A rule that allows none refuses every request.
     [Fact]
     public async Task ALimitOfZero_RefusesEveryRequest()
     {
@@ -219,8 +216,6 @@ public sealed class IpRateLimitingTests
         Assert.Equal("b", read);
     }
 
-    // Security finding 02: a repeated grant_type reads as "password,password", which no rule lists, while the
-    // endpoint binds the first value and serves a password sign-in. A form naming no single grant counts.
     [Theory]
     [InlineData("grant_type=password&grant_type=password&username=a")]
     [InlineData("grant_type=password&grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Atoken-exchange")]
@@ -328,7 +323,6 @@ public sealed class IpRateLimitingTests
         Assert.Equal(200, await Send(limits, "POST", "/a", IPAddress.Parse("::ffff:172.18.3.4")));
     }
 
-    // Security finding 03: routing serves /connect/token/ as /connect/token, so the limiter counts it the same.
     [Theory]
     [InlineData("/connect/token/")]
     [InlineData("/connect/token//")]
@@ -418,10 +412,8 @@ public sealed class IpRateLimitingTests
             Assert.Equal(200, await Send(limits, "POST", "/Identity/Accounts/Register/Finish/"));
         }
 
-        // The whitelisted requests took nothing from the address's allowance.
         Assert.Equal(200, await Send(limits, "POST", "/a"));
         Assert.Equal(429, await Send(limits, "POST", "/a"));
-        // A GET is another verb, not whitelisted by a post: pattern.
         var gets = Limits(new IpRateLimitOptions
         {
             EndpointWhitelist = ["post:/identity/accounts/register/*"],
@@ -472,7 +464,6 @@ public sealed class IpRateLimitingTests
         Assert.Contains($"'{text}'", exception.Message, StringComparison.Ordinal);
     }
 
-    // A whitelist entry that is neither an address nor a network fails at startup, naming the entry.
     [Fact]
     public void AWhitelistEntry_NeitherAddressNorNetwork_Throws()
     {

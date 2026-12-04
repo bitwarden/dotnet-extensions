@@ -20,7 +20,6 @@ public sealed class DocumentFailureTests
         Assert.Equal(new DocumentFailure(422, errors), actual);
     }
 
-    // The binding's two outcomes: unparseable is 400, parseable but wrong is 422.
     [Theory]
     [InlineData("{", 400)]
     [InlineData("""{ "data": null }""", 422)]

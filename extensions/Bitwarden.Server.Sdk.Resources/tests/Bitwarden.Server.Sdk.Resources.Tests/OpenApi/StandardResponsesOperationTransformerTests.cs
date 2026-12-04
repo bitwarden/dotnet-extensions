@@ -40,7 +40,6 @@ public sealed class StandardResponsesOperationTransformerTests
         Assert.Same(ok, operation.Responses["200"]);
     }
 
-    // Only the inferred 200 is replaced; a success the operation declared otherwise stands.
     [Fact]
     public async Task TransformAsync_ReturnsNothingWithAnotherSuccess_IsLeftAlone()
     {

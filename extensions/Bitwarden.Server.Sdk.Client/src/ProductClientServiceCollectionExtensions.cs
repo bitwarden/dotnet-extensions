@@ -40,7 +40,6 @@ public static class ProductClientServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
         ArgumentException.ThrowIfNullOrWhiteSpace(serviceName);
 
-        // Counts what the request memo answered, on the host's meter factory.
         services.AddMetrics();
         services.TryAddSingleton<RequestMemoMetrics>();
 

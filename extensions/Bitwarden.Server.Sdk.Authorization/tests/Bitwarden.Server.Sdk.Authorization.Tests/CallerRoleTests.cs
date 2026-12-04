@@ -94,7 +94,6 @@ public sealed class CallerRoleTests
         Assert.Equal(OrganizationRole.None, Role(Session(OrganizationA), Member(OrganizationRole.Owner), organization: OrganizationB).Role);
     }
 
-    // A session with no organization claim names no organization a role could count for.
     [Fact]
     public void Role_SessionNamingNoOrganization_None()
     {
@@ -127,7 +126,6 @@ public sealed class CallerRoleTests
         Assert.Throws<InvalidOperationException>(() => role.Holds(OrganizationPermission.ManageUsers));
     }
 
-    // An organization's API key acts as its owner, where the operation accepts one. No person, nothing to resolve.
     [Fact]
     public void Role_AnOrganizationCredentialWhereAccepted_Owner()
     {
@@ -141,7 +139,6 @@ public sealed class CallerRoleTests
         Assert.True(role.Holds(OrganizationPermission.ManageUsers));
     }
 
-    // And of no other organization.
     [Fact]
     public void Role_AnOrganizationCredentialForAnotherOrganization_None()
     {
@@ -160,7 +157,6 @@ public sealed class CallerRoleTests
         Assert.Equal(OrganizationRole.None, Role(Session(OrganizationA, person: false), standing: null, organization: OrganizationA).Role);
     }
 
-    // A person's session for the organization is the person's, whatever the operation accepts.
     [Fact]
     public void Role_APersonsSessionWhereAnOrganizationCredentialIsAccepted_IsTheirOwnRole()
     {
@@ -184,7 +180,6 @@ public sealed class CallerRoleTests
         Assert.Equal(ProviderRole.ProviderAdmin, role.ProviderRole);
     }
 
-    // A provider's staff member administering a client organization holds no membership there, only the provider role.
     [Fact]
     public void ProviderRole_StaffSessionForTheOrganizationInContext_IsTheRoleNow()
     {
@@ -218,7 +213,6 @@ public sealed class CallerRoleTests
         Assert.Equal(ProviderRole.None, role.ProviderRole);
     }
 
-    // A member's session holds no provider role, whatever the session carries.
     [Fact]
     public void ProviderRole_MembersSession_None()
     {
@@ -230,7 +224,6 @@ public sealed class CallerRoleTests
         Assert.Equal(ProviderRole.None, role.ProviderRole);
     }
 
-    // Asking for no permission asks nothing of the caller.
     [Fact]
     public void Holds_NoPermission_TrueForAnybody()
     {
@@ -262,7 +255,6 @@ public sealed class CallerRoleTests
         Assert.False(role.Holds(OrganizationPermission.ManageUsers));
     }
 
-    // Permissions belong to a custom role; a plain member holds none.
     [Fact]
     public void Holds_AMemberWithPermissions_HoldsNone()
     {
@@ -271,7 +263,6 @@ public sealed class CallerRoleTests
         Assert.False(role.Holds(OrganizationPermission.ManageUsers));
     }
 
-    // Granted in one organization, held in no other.
     [Fact]
     public void Holds_ACustomMemberOfAnotherOrganization_HoldsNone()
     {

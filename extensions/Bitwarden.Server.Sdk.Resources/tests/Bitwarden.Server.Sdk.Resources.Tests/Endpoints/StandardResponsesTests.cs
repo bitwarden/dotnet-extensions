@@ -23,7 +23,6 @@ public sealed class StandardResponsesTests
         Assert.Same(meta, actual.Meta);
     }
 
-    // The platform derives the address when the handler names none, empty included.
     [Theory]
     [InlineData(null)]
     [InlineData("")]
