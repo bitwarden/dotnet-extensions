@@ -34,7 +34,6 @@ internal static class Conventions
             "Bitwarden:ServiceName")
             ?? EntryAssemblyName();
 
-        // The callee's own name, which its client package registers it under.
         options.Audience = First(configuration, $"{section}:Audience") ?? serviceName;
 
         options.IdentityUri = First(configuration,
@@ -51,7 +50,6 @@ internal static class Conventions
             $"{section}:CallerSecret",
             "globalSettings:internalIdentityKey") ?? string.Empty;
 
-        // A service's own key, for every client it calls with (Bitwarden.Server.Sdk.Client.ClientAssertion).
         options.CallerKey = First(configuration,
             $"{section}:CallerKey",
             "Bitwarden:ClientKey") ?? string.Empty;
