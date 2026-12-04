@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using System.Text;
+using System.Text.Json;
 using Bitwarden.Server.Sdk.Authorization;
 using Bitwarden.Server.Sdk.Context;
 using Bitwarden.Server.Sdk.Errors;
@@ -31,6 +32,8 @@ public sealed class IdempotentWritesTests
     private readonly IDataProtectionProvider _keyRing = new EphemeralDataProtectionProvider();
 
     private readonly Operation _operation = new();
+
+    private const string InProgress = "A request with this Idempotency-Key is still being processed. Try again once it has finished.";
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
@@ -65,20 +68,28 @@ public sealed class IdempotentWritesTests
     }
 
     [Theory]
-    [InlineData("")]
-    [InlineData(" ")]
     [InlineData("widget:service")]
     [InlineData("widget{service")]
     [InlineData("widget}service")]
     public void Prefix_RefusesANameThatIsNotOne(string service)
     {
-        Assert.ThrowsAny<ArgumentException>(() => IdempotentWrites.Prefix(service));
+        var exception = Assert.Throws<ArgumentException>(() => IdempotentWrites.Prefix(service));
+
+        Assert.Equal("A name in a key may not contain ':', '{' or '}'. (Parameter 'service')", exception.Message);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(" ")]
+    public void Prefix_RefusesABlankName(string service)
+    {
+        Assert.Equal("service", Assert.ThrowsAny<ArgumentException>(() => IdempotentWrites.Prefix(service)).ParamName);
     }
 
     [Fact]
     public void Prefix_RefusesNull()
     {
-        Assert.Throws<ArgumentNullException>(() => IdempotentWrites.Prefix(null!));
+        Assert.Equal("service", Assert.Throws<ArgumentNullException>(() => IdempotentWrites.Prefix(null!)).ParamName);
     }
 
     [Theory]
@@ -190,6 +201,7 @@ public sealed class IdempotentWritesTests
         var refused = await Assert.ThrowsAsync<BadHttpRequestException>(() => SendAsync(Request(key: key)));
 
         Assert.Equal(StatusCodes.Status400BadRequest, refused.StatusCode);
+        Assert.Equal("Idempotency-Key must be one value of 1 to 255 visible ASCII characters.", refused.Message);
         Assert.Equal(0, _operation.Runs);
     }
 
@@ -200,6 +212,7 @@ public sealed class IdempotentWritesTests
             () => SendAsync(Request(key: new string('k', IdempotencyKeys.MaximumLength + 1))));
 
         Assert.Equal(StatusCodes.Status400BadRequest, refused.StatusCode);
+        Assert.Equal("Idempotency-Key must be one value of 1 to 255 visible ASCII characters.", refused.Message);
         Assert.Equal(0, _operation.Runs);
     }
 
@@ -212,6 +225,7 @@ public sealed class IdempotentWritesTests
         var refused = await Assert.ThrowsAsync<BadHttpRequestException>(() => SendAsync(http));
 
         Assert.Equal(StatusCodes.Status400BadRequest, refused.StatusCode);
+        Assert.Equal("Idempotency-Key must be one value of 1 to 255 visible ASCII characters.", refused.Message);
         Assert.Equal(0, _operation.Runs);
     }
 
@@ -343,7 +357,9 @@ public sealed class IdempotentWritesTests
         var refused = await Assert.ThrowsAsync<InvalidRequestException>(
             () => SendAsync(Request(method: method, path: path, query: query, body: body)));
 
-        Assert.Contains(IdempotencyKeys.Header, refused.Message, StringComparison.Ordinal);
+        Assert.Equal(
+            "This Idempotency-Key was used for a different request. A key names one request; send a new key for a new one.",
+            refused.Message);
         Assert.Equal(1, _operation.Runs);
 
         var repeat = await SendAsync(Request());
@@ -367,6 +383,7 @@ public sealed class IdempotentWritesTests
         Assert.Equal(StatusCodes.Status409Conflict, meanwhile.Response.StatusCode);
         Assert.Equal("1", meanwhile.Response.Headers.RetryAfter.ToString());
         Assert.Contains("\"code\":\"conflict\"", Body(meanwhile), StringComparison.Ordinal);
+        Assert.Equal(InProgress, Detail(meanwhile));
         Assert.False(meanwhile.Response.Headers.ContainsKey(IdempotencyKeys.ReplayedHeader));
 
         gate.SetResult();
@@ -496,6 +513,7 @@ public sealed class IdempotentWritesTests
         var refused = await SendAsync(Request(), keyRing: new EphemeralDataProtectionProvider());
 
         Assert.Equal(StatusCodes.Status409Conflict, refused.Response.StatusCode);
+        Assert.Equal(InProgress, Detail(refused));
         Assert.Equal("1", refused.Response.Headers.RetryAfter.ToString());
         Assert.Equal(1, _operation.Runs);
     }
@@ -506,6 +524,7 @@ public sealed class IdempotentWritesTests
         var refused = await SendAsync(Request(), store: new Holding("not a sealed record"));
 
         Assert.Equal(StatusCodes.Status409Conflict, refused.Response.StatusCode);
+        Assert.Equal(InProgress, Detail(refused));
         Assert.Equal(0, _operation.Runs);
     }
 
@@ -520,6 +539,7 @@ public sealed class IdempotentWritesTests
         var refused = await SendAsync(Request(), store: new Holding(sealedRecord));
 
         Assert.Equal(StatusCodes.Status409Conflict, refused.Response.StatusCode);
+        Assert.Equal(InProgress, Detail(refused));
         Assert.Equal(0, _operation.Runs);
     }
 
@@ -634,6 +654,12 @@ public sealed class IdempotentWritesTests
 
     private static string Body(HttpContext http) =>
         Encoding.UTF8.GetString(((MemoryStream)http.Response.Body).ToArray());
+
+    private static string? Detail(HttpContext http)
+    {
+        using var document = JsonDocument.Parse(Body(http));
+        return document.RootElement.GetProperty("errors")[0].GetProperty("detail").GetString();
+    }
 
     /// <summary>
     /// The operation behind the middleware: it counts its runs, reads the body, and answers as a create would.
