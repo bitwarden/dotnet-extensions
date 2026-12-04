@@ -37,7 +37,6 @@ public sealed class BitwardenClientServiceCollectionExtensionsTests
         Assert.Equal(["callee.read", "callee.write", "callee.admin"], options.Scopes);
     }
 
-    // The second registration doesn't apply the conventions again over what the first one's configure set.
     [Fact]
     public void TwoClientsForOneService_KeepTheFirstClientsOverrides()
     {
@@ -54,7 +53,6 @@ public sealed class BitwardenClientServiceCollectionExtensionsTests
         Assert.Equal("caller", options.CallerName);
     }
 
-    // One validator per service, so a client that isn't configured is reported once.
     [Fact]
     public void TwoClientsForOneService_ReportAMissingSettingOnce()
     {

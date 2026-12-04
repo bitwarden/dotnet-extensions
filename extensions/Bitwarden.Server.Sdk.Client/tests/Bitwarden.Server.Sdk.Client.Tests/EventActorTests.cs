@@ -58,7 +58,6 @@ public sealed class EventActorTests
         }
     }
 
-    // The service's own call, or one naming its person outright, is what a consumer makes.
     [Fact]
     public async Task Send_HandlingAnEventNamingAPerson_AsSystemOrNamingThePerson_Sent()
     {
@@ -101,7 +100,6 @@ public sealed class EventActorTests
         Assert.False(sent.Headers.Contains(BitwardenHeaders.User));
     }
 
-    // A job's own scope, or one a handler begins inside the event's to name somebody on purpose, is not the event's.
     [Fact]
     public async Task Send_InAScopeNotAnEvents_NoStatement_Sent()
     {
@@ -117,7 +115,6 @@ public sealed class EventActorTests
         Assert.Equal(context.UserId.ToString(), sent.Headers.GetValues(BitwardenHeaders.User).Single());
     }
 
-    // The options bind from OutgoingCall:RefuseEventActor, off unless set.
     [Theory]
     [InlineData(null, false)]
     [InlineData("true", true)]
