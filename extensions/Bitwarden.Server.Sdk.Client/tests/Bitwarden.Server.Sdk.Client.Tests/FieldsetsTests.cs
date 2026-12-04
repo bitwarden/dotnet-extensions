@@ -28,7 +28,9 @@ public sealed class FieldsetsTests
     [Fact]
     public void EveryExcept_ANameTheContractDoesNotPublish_Refused()
     {
-        Assert.Throws<ArgumentException>(() => Fieldsets.EveryExcept<NewtonsoftAttributes>("Usage"));
+        var refusal = Assert.Throws<ArgumentException>(() => Fieldsets.EveryExcept<NewtonsoftAttributes>("Usage"));
+
+        Assert.Equal("'Usage' is not an attribute of NewtonsoftAttributes. (Parameter 'leftOut')", refusal.Message);
     }
 
     [Fact]
@@ -46,7 +48,9 @@ public sealed class FieldsetsTests
     [Fact]
     public void Only_ANameTheContractDoesNotPublish_Refused()
     {
-        Assert.Throws<ArgumentException>(() => Fieldsets.Only<RequiringAttributes>("nope"));
+        var refusal = Assert.Throws<ArgumentException>(() => Fieldsets.Only<RequiringAttributes>("nope"));
+
+        Assert.Equal("'nope' is not an attribute of RequiringAttributes. (Parameter 'wanted')", refusal.Message);
     }
 
     /// <summary>

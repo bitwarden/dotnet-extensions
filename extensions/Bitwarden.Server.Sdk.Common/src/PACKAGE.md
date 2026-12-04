@@ -2,9 +2,13 @@
 
 ## About
 
-The types still shared here: the attributes that mark a field as Protected Data or as personal data. The error document, its codes and the standard exceptions are in
-Bitwarden.Server.Sdk.Errors, and the context headers, values and tokens are in
-Bitwarden.Server.Sdk.Context.
+The attributes that mark a field as Protected Data or as personal data, shared by a Bitwarden service and the code
+that calls it. The error document, its codes and the standard exceptions are in Bitwarden.Server.Sdk.Errors, the
+context headers, values, tokens and request memos in Bitwarden.Server.Sdk.Context, and the service-owned cache's
+entries and keys in Bitwarden.Server.Sdk.Resources.Caching.Abstractions.
+
+The package has almost no dependencies, so a program that only calls a service does not have to
+depend on the framework that hosts it.
 
 ## Installing
 

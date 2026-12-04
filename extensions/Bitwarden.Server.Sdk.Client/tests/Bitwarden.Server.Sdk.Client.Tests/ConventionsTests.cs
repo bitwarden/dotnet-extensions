@@ -37,16 +37,16 @@ public sealed class ConventionsTests
     }
 
     [Theory]
-    [InlineData("Timeout", "ten seconds")]
-    [InlineData("RetryDelay", "1s")]
-    [InlineData("Retries", "two")]
-    [InlineData("Retries", "1.5")]
-    public void ApplyTiming_AValueThatDoesNotParse_NamesItsKey(string setting, string value)
+    [InlineData("Timeout", "ten seconds", "must be a time span, such as 00:00:30.")]
+    [InlineData("RetryDelay", "1s", "must be a time span, such as 00:00:30.")]
+    [InlineData("Retries", "two", "must be a whole number.")]
+    [InlineData("Retries", "1.5", "must be a whole number.")]
+    public void ApplyTiming_AValueThatDoesNotParse_NamesItsKey(string setting, string value, string refusal)
     {
         var failure = Assert.Throws<InvalidOperationException>(
             () => Conventions.ApplyTiming(new BitwardenClientOptions(), Configuration((setting, value)), Callee));
 
-        Assert.Contains($"Services:{Callee}:{setting}", failure.Message, StringComparison.Ordinal);
+        Assert.Equal($"Services:{Callee}:{setting} {refusal}", failure.Message);
     }
 
     // The deployment's setting wins over the client package's own configure, and a setting the validator refuses still
@@ -64,7 +64,12 @@ public sealed class ConventionsTests
     {
         using var services = Services(Configuration(("Retries", "5")));
 
-        Assert.Throws<OptionsValidationException>(() => services.GetRequiredService<IOptionsMonitor<BitwardenClientOptions>>().Get(Callee));
+        var failure = Assert.Throws<OptionsValidationException>(
+            () => services.GetRequiredService<IOptionsMonitor<BitwardenClientOptions>>().Get(Callee));
+
+        Assert.Equal(
+            $"The {Callee} client's Retries must be 0 to 2, BreakAfter 0 or more, and RetryDelay and BreakFor not negative.",
+            failure.Message);
     }
 
     private static IConfiguration Configuration(params (string Setting, string Value)[] settings)

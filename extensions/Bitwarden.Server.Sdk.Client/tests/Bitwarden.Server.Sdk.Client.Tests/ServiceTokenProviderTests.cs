@@ -208,7 +208,12 @@ public sealed class ServiceTokenProviderTests
         var identity = new FakeIdentity(lifetimeSeconds: 300) { Refuse = true };
         using var provider = Provider(identity, new SettableClock());
 
-        await Assert.ThrowsAsync<ServiceCallException>(() => provider.GetContextTokenAsync(Assertion, "a.person.token", Token));
+        var failure = await Assert.ThrowsAsync<ServiceCallException>(() => provider.GetContextTokenAsync(Assertion, "a.person.token", Token));
+
+        Assert.Equal(
+            "internal.test could not obtain a context token for callee-service from http://identity.invalid, which answered 400. "
+            + "The subject or the asserted context was refused, or the credential is wrong.",
+            failure.Message);
     }
 
     // A success whose body is no token (a proxy's page, a misrouted address) is Identity not answering, raised as the
@@ -222,6 +227,9 @@ public sealed class ServiceTokenProviderTests
         var unavailable = await Assert.ThrowsAsync<ServiceUnavailableException>(() => provider.GetAsync(Token));
 
         Assert.Equal(ServiceTokenProvider.Issuer, unavailable.Service);
+        Assert.Equal(
+            "The identity service answered 200 with no readable token when asked for a token for calls to callee-service.",
+            unavailable.Detail);
         Assert.IsAssignableFrom<JsonException>(unavailable.InnerException);
     }
 
@@ -238,6 +246,7 @@ public sealed class ServiceTokenProviderTests
         var failure = await Assert.ThrowsAsync<ServiceCallException>(() => provider.GetAsync(Token));
 
         Assert.Equal(HttpStatusCode.InternalServerError, failure.Status);
+        Assert.Equal("The token endpoint returned no access token when asked for a token.", failure.Message);
     }
 
     private static ServiceTokenProvider Provider(FakeIdentity identity, TimeProvider clock) =>

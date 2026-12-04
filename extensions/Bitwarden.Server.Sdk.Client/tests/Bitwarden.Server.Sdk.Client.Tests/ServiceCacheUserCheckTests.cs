@@ -73,10 +73,11 @@ public sealed class ServiceCacheUserCheckTests
 
         // Refused, naming the setting and never echoing the connection string.
         var refusal = Assert.Throws<InvalidOperationException>(() => ServiceCacheUserCheck.Require(configuration, Setting, environment));
-        Assert.Contains(Setting, refusal.Message);
-        Assert.DoesNotContain("secret-value", refusal.Message);
-        Assert.DoesNotContain("localhost", refusal.Message);
-        Assert.DoesNotContain("shelf-service", refusal.Message);
+        Assert.Equal(
+            $"{Setting} must name a Redis user of this service's own (user=...) outside Development: without one "
+            + "the connection is Redis's default user, which access control can't confine to the service's prefix. "
+            + "Give each service its own user (ServiceCacheAcl).",
+            refusal.Message);
     }
 
     [Theory]
@@ -84,9 +85,9 @@ public sealed class ServiceCacheUserCheckTests
     [InlineData("")]
     [InlineData(" ")]
     public void Require_WithoutASettingName_Refused(string? setting) =>
-        Assert.ThrowsAny<ArgumentException>(() => ServiceCacheUserCheck.Require("localhost:6379", setting!, "Production"));
+        Assert.Equal("setting", Assert.ThrowsAny<ArgumentException>(() => ServiceCacheUserCheck.Require("localhost:6379", setting!, "Production")).ParamName);
 
     [Fact]
     public void Require_WithoutAnEnvironment_Refused() =>
-        Assert.Throws<ArgumentNullException>(() => ServiceCacheUserCheck.Require("localhost:6379", Setting, null!));
+        Assert.Equal("environmentName", Assert.Throws<ArgumentNullException>(() => ServiceCacheUserCheck.Require("localhost:6379", Setting, null!)).ParamName);
 }

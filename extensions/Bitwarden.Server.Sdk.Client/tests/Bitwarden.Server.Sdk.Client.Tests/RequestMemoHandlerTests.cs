@@ -219,6 +219,7 @@ public sealed class RequestMemoHandlerTests
 
         Assert.Single(callee.Attempts);
         Assert.Equal(first.GetType(), second.GetType());
+        Assert.Equal("d", first.Message);
         Assert.Equal(first.Message, second.Message);
     }
 

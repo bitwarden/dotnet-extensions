@@ -10,6 +10,15 @@ public sealed class OutgoingCallTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
+    private const string SecondCall =
+        "OutgoingCall states the context of one outgoing call, and a second call was made inside the same statement. "
+        + "Wrap only the call it is about, and begin a statement for each call.";
+
+    private const string ProductServiceRefusal =
+        "some-service is a product service: its calls are about the person and organization its session names, and "
+        + "OutgoingCall may not name others, but for the organization an operation declared to create one has just "
+        + "created, or leave its provider behind (WithoutProvider).";
+
     // A domain service names the person one call is about, inside a request that names someone
     // else or nobody.
     [Fact]
@@ -64,7 +73,9 @@ public sealed class OutgoingCallTests
         {
             await Send(new StatedContext());
 
-            await Assert.ThrowsAsync<InvalidOperationException>(() => Send(new StatedContext()));
+            var refusal = await Assert.ThrowsAsync<InvalidOperationException>(() => Send(new StatedContext()));
+
+            Assert.Equal(SecondCall, refusal.Message);
         }
     }
 
@@ -95,7 +106,9 @@ public sealed class OutgoingCallTests
             }
 
             // The caller's own statement is still used up: only a statement stated again covers a call.
-            await Assert.ThrowsAsync<InvalidOperationException>(() => Send(context));
+            var refusal = await Assert.ThrowsAsync<InvalidOperationException>(() => Send(context));
+
+            Assert.Equal(SecondCall, refusal.Message);
         }
 
         Assert.All([second, third], each =>
@@ -180,8 +193,10 @@ public sealed class OutgoingCallTests
 
         using (OutgoingCall.AboutUser(Guid.NewGuid()))
         {
-            await Assert.ThrowsAsync<InvalidOperationException>(
+            var refusal = await Assert.ThrowsAsync<InvalidOperationException>(
                 () => Send(new StatedContext(), new Identity(isProductService: true), recorder));
+
+            Assert.Equal(ProductServiceRefusal, refusal.Message);
         }
 
         Assert.Null(recorder.Sent);
@@ -204,10 +219,10 @@ public sealed class OutgoingCallTests
     [Fact]
     public void About_EmptyIdentifier_Throws()
     {
-        Assert.Throws<ArgumentException>(() => OutgoingCall.AboutUser(Guid.Empty));
-        Assert.Throws<ArgumentException>(() => OutgoingCall.AboutOrganization(Guid.Empty));
-        Assert.Throws<ArgumentException>(() => OutgoingCall.About(Guid.NewGuid(), Guid.Empty));
-        Assert.Throws<ArgumentException>(() => OutgoingCall.AsSystem(Guid.Empty));
+        Assert.Equal(EmptyIdentifier("user"), Assert.Throws<ArgumentException>(() => OutgoingCall.AboutUser(Guid.Empty)).Message);
+        Assert.Equal(EmptyIdentifier("organization"), Assert.Throws<ArgumentException>(() => OutgoingCall.AboutOrganization(Guid.Empty)).Message);
+        Assert.Equal(EmptyIdentifier("organization"), Assert.Throws<ArgumentException>(() => OutgoingCall.About(Guid.NewGuid(), Guid.Empty)).Message);
+        Assert.Equal(EmptyIdentifier("organization"), Assert.Throws<ArgumentException>(() => OutgoingCall.AsSystem(Guid.Empty)).Message);
     }
 
     // A service listing a person's items across organizations asks about each in turn; the request
@@ -382,8 +397,10 @@ public sealed class OutgoingCallTests
 
         using (OutgoingCall.AsSystemForProvider(Guid.NewGuid()))
         {
-            await Assert.ThrowsAsync<InvalidOperationException>(
+            var refusal = await Assert.ThrowsAsync<InvalidOperationException>(
                 () => Send(new StatedContext { UserId = Guid.NewGuid() }, new Identity(isProductService: true), recorder));
+
+            Assert.Equal(ProductServiceRefusal, refusal.Message);
         }
 
         Assert.Null(recorder.Sent);
@@ -391,7 +408,7 @@ public sealed class OutgoingCallTests
 
     [Fact]
     public void AsSystemForProvider_AnEmptyProvider_Throws() =>
-        Assert.Throws<ArgumentException>(() => OutgoingCall.AsSystemForProvider(Guid.Empty));
+        Assert.Equal(EmptyIdentifier("provider"), Assert.Throws<ArgumentException>(() => OutgoingCall.AsSystemForProvider(Guid.Empty)).Message);
 
     [Fact]
     public async Task Send_AsSystemAboutNobodyInAProductService_ThrowsAndSendsNothing()
@@ -400,8 +417,10 @@ public sealed class OutgoingCallTests
 
         using (OutgoingCall.AsSystem())
         {
-            await Assert.ThrowsAsync<InvalidOperationException>(
+            var refusal = await Assert.ThrowsAsync<InvalidOperationException>(
                 () => Send(new StatedContext { UserId = Guid.NewGuid() }, new Identity(isProductService: true), recorder));
+
+            Assert.Equal(ProductServiceRefusal, refusal.Message);
         }
 
         Assert.Null(recorder.Sent);
@@ -456,20 +475,22 @@ public sealed class OutgoingCallTests
 
         using (OutgoingCall.AboutOrganizationWithoutProvider(Guid.NewGuid()))
         {
-            await Assert.ThrowsAsync<InvalidOperationException>(
+            var refusal = await Assert.ThrowsAsync<InvalidOperationException>(
                 () => Send(new StatedContext { UserId = Guid.NewGuid(), ProviderId = Guid.NewGuid() }, new Identity(isProductService: true), recorder));
+
+            Assert.Equal(ProductServiceRefusal, refusal.Message);
         }
 
         Assert.Null(recorder.Sent);
-        Assert.Throws<ArgumentException>(() => OutgoingCall.AboutOrganizationWithoutProvider(Guid.Empty));
+        Assert.Equal(EmptyIdentifier("organization"), Assert.Throws<ArgumentException>(() => OutgoingCall.AboutOrganizationWithoutProvider(Guid.Empty)).Message);
     }
 
     [Fact]
     public void AsSystem_EmptyIdentifier_Throws()
     {
-        Assert.Throws<ArgumentException>(() => OutgoingCall.AsSystem(Guid.NewGuid(), recordedAs: Guid.Empty));
-        Assert.Throws<ArgumentException>(() => OutgoingCall.AsSystem(Guid.Empty, recordedAs: Guid.NewGuid()));
-        Assert.Throws<ArgumentException>(() => OutgoingCall.AsSystemAbout(Guid.Empty));
+        Assert.Equal(EmptyIdentifier("recordedAs"), Assert.Throws<ArgumentException>(() => OutgoingCall.AsSystem(Guid.NewGuid(), recordedAs: Guid.Empty)).Message);
+        Assert.Equal(EmptyIdentifier("organization"), Assert.Throws<ArgumentException>(() => OutgoingCall.AsSystem(Guid.Empty, recordedAs: Guid.NewGuid())).Message);
+        Assert.Equal(EmptyIdentifier("user"), Assert.Throws<ArgumentException>(() => OutgoingCall.AsSystemAbout(Guid.Empty)).Message);
     }
 
     [Fact]
@@ -479,8 +500,10 @@ public sealed class OutgoingCallTests
 
         using (OutgoingCall.AsSystem(Guid.NewGuid()))
         {
-            await Assert.ThrowsAsync<InvalidOperationException>(
+            var refusal = await Assert.ThrowsAsync<InvalidOperationException>(
                 () => Send(new StatedContext { UserId = Guid.NewGuid() }, new Identity(isProductService: true), recorder));
+
+            Assert.Equal(ProductServiceRefusal, refusal.Message);
         }
 
         Assert.Null(recorder.Sent);
@@ -512,4 +535,6 @@ public sealed class OutgoingCallTests
 
         Assert.Equal(acting.ToString(), sent.Headers.GetValues(BitwardenHeaders.User).Single());
     }
+
+    private static string EmptyIdentifier(string parameter) => $"An empty identifier names nothing. (Parameter '{parameter}')";
 }

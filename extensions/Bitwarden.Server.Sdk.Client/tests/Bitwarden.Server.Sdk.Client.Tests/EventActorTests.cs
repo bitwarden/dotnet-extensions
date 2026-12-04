@@ -14,6 +14,15 @@ public sealed class EventActorTests
 
     private static readonly Guid Publisher = Guid.NewGuid();
 
+    private const string Refusal =
+        "A call made while handling an event is inside an OutgoingCall statement that names no person and is "
+        + "not the system's (AboutOrganization, AboutOrganizationWithoutProvider or WithoutProvider), so it speaks "
+        + "for whoever is acting, and while an event is handled nobody is. "
+        + "A consumer acts with its own authority, and the event's actor is for the record only. "
+        + "Make the call the service's own with no statement, or with OutgoingCall.AsSystem(organization), AsSystem(), AsSystemAbout(user) "
+        + "or AsSystemForProvider(provider); name a person with OutgoingCall.AboutUser only where the callee declares "
+        + "[AcceptsAssertedContext] for this service. OutgoingCall:RefuseEventActor is on.";
+
     // A consumer of an event a person's request published: the event's context records them, never acting, so a call
     // with no statement is the service's own and carries them for the record only.
     [Fact]
@@ -31,7 +40,7 @@ public sealed class EventActorTests
         Assert.Equal(Publisher, Carried(sent).RecordedUser);
     }
 
-    // The defect the sweep found: AboutOrganization replaces the organization only, so the event's person goes along.
+    // AboutOrganization replaces the organization only, so the event's person would go along.
     // Held wrong even when the event names nobody, so a test publishing an empty context catches it.
     [Theory]
     [InlineData(true)]
@@ -43,7 +52,9 @@ public sealed class EventActorTests
         using (ContextScope.BeginForEvent(context))
         using (OutgoingCall.AboutOrganization(Guid.NewGuid()))
         {
-            await Assert.ThrowsAsync<InvalidOperationException>(() => SendHandlingAnEvent(context, refuse: true));
+            var refusal = await Assert.ThrowsAsync<InvalidOperationException>(() => SendHandlingAnEvent(context, refuse: true));
+
+            Assert.Equal(Refusal, refusal.Message);
         }
     }
 
