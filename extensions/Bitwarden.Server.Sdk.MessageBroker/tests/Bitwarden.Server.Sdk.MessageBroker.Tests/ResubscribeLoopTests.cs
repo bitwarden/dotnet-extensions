@@ -25,7 +25,6 @@ public class ResubscribeLoopTests
         }
     }
 
-    // These tests ignore the subscribed signal.
     private Task RunAsync(Func<Action, CancellationToken, Task> receiveAsync, CancellationToken stoppingToken) =>
         ResubscribeLoop.RunAsync(
             (_, onMessage, token) => receiveAsync(onMessage, token), _logger, "topic/subscription",
