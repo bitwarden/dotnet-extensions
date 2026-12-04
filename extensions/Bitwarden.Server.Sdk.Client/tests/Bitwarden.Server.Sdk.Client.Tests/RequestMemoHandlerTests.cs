@@ -591,7 +591,6 @@ public sealed class RequestMemoHandlerTests
             }
         }
 
-        // Not part of a product call: passed through, never remembered.
         (await invoker.SendAsync(Get(), Token)).Dispose();
         (await invoker.SendAsync(Get(), Token)).Dispose();
 

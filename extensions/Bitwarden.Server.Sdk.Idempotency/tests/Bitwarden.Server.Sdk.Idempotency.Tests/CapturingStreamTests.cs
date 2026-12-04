@@ -24,7 +24,6 @@ public sealed class CapturingStreamTests
         Assert.False(capture.Overflowed);
     }
 
-    // An answer exactly at the limit is kept; one byte more and nothing is.
     [Fact]
     public void PastTheLimit_OverflowsAndKeepsNothing_ButTheCallerGetsEverything()
     {

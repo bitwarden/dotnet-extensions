@@ -88,8 +88,6 @@ public sealed class HttpClientBuilderSsrfExtensionsTests
         Assert.False(primary.AllowAutoRedirect);
     }
 
-    // A client left with the factory's own primary handler sends through it, set up to connect only where the guard
-    // checked.
     [Fact]
     public void AClientWithTheFactorysPrimaryHandler_IsSetUp()
     {

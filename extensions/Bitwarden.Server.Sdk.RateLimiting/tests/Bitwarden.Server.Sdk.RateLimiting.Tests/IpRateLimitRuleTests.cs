@@ -15,7 +15,6 @@ public sealed class IpRateLimitRuleTests
         Assert.Empty(rule.Grants);
     }
 
-    // A rule configured without a limit allows nothing: it refuses every request it counts.
     [Fact]
     public void WithoutALimit_EveryRequestIsRefused()
     {

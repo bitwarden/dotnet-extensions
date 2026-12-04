@@ -47,7 +47,6 @@ internal sealed class InternalTrustFilter(IOptions<InternalAuthorities> authorit
                 + $"which needs a SocketsHttpHandler; it sends with {handler.GetType().Name}.");
         }
 
-        // A policy the client sets itself is kept.
         sockets.SslOptions.CertificateChainPolicy ??= InternalTls.ChainPolicy(certificates);
     };
 }

@@ -41,7 +41,6 @@ public sealed class FilterShapeTests
         Assert.Equal(new FilterShape(typeof(DateTime), Many: false, Range: true), FilterShape.Of(typeof(Filter<Range<DateTime>>)));
     }
 
-    // A generic type that is not one of the collections is a single value of that type.
     [Fact]
     public void Of_AnotherGeneric_IsOneValue()
     {

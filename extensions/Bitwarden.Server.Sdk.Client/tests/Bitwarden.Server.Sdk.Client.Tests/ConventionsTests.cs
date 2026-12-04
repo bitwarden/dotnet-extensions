@@ -49,8 +49,6 @@ public sealed class ConventionsTests
         Assert.Contains($"Services:{Callee}:{setting}", failure.Message, StringComparison.Ordinal);
     }
 
-    // The deployment's setting wins over the client package's own configure, and a setting the validator refuses still
-    // stops the service at startup.
     [Fact]
     public void AddBitwardenClient_ConfigurationOverridesTheClientPackage()
     {

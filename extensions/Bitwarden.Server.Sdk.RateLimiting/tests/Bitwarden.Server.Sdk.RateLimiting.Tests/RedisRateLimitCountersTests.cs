@@ -42,7 +42,6 @@ public sealed class RedisRateLimitCountersTests(RateLimitRedisFixture redis) : I
 {
     private static readonly CacheSecret Secret = new(Enumerable.Repeat((byte)1, CacheSecret.Length).ToArray());
 
-    // Two instances of one service draw on one allowance: what one counted, the other sees.
     [Fact]
     public async Task TwoInstances_ShareOneAllowance()
     {
@@ -57,11 +56,9 @@ public sealed class RedisRateLimitCountersTests(RateLimitRedisFixture redis) : I
         Assert.Equal(429, await Send(a, "POST", "/a"));
         Assert.Equal(429, await Send(b, "POST", "/a"));
 
-        // Another address keeps its own allowance.
         Assert.Equal(200, await Send(b, "POST", "/a", IPAddress.Parse("198.51.100.77")));
     }
 
-    // A window opens with its first request and lasts the rule's period.
     [Fact]
     public async Task AWindow_ClosesAfterItsPeriod()
     {
@@ -112,7 +109,6 @@ public sealed class RedisRateLimitCountersTests(RateLimitRedisFixture redis) : I
             $"{service}:ip-rate-limit:{Convert.ToHexStringLower(CacheKey.DeriveCacheKey(secret, "ip-rate-limit", "bucket").AsSpan())}";
     }
 
-    // The secret a host configures is the one its counts' keys are derived with.
     [Fact]
     public async Task AHost_DerivesKeysWithTheConfiguredSecret()
     {
@@ -144,7 +140,6 @@ public sealed class RedisRateLimitCountersTests(RateLimitRedisFixture redis) : I
             key.ToString());
     }
 
-    // Redis holds the address only inside a hash of what is counted, and every key expires.
     [Fact]
     public async Task Redis_HoldsNoAddress_AndEveryKeyExpires()
     {
@@ -166,7 +161,6 @@ public sealed class RedisRateLimitCountersTests(RateLimitRedisFixture redis) : I
         Assert.InRange(ttl.Value, TimeSpan.FromMinutes(59), TimeSpan.FromHours(1));
     }
 
-    // Limiting is skipped while Redis is away: every request is let through.
     [Fact]
     public async Task RedisAway_SkipsLimiting()
     {
@@ -197,7 +191,6 @@ public sealed class RedisRateLimitCountersTests(RateLimitRedisFixture redis) : I
             time,
             NullLogger<RedisRateLimitCounters>.Instance);
 
-        // One bucket with a limit of 1: every request is let through, failing or set aside.
         for (var i = 0; i < 5; i++)
         {
             Assert.True(await counters.TryTakeAsync("bucket", 1, TimeSpan.FromMinutes(1), TestContext.Current.CancellationToken));
@@ -242,7 +235,6 @@ public sealed class RedisRateLimitCountersTests(RateLimitRedisFixture redis) : I
         Assert.False(await counters.TryTakeAsync("bucket", 0, TimeSpan.FromMinutes(1), TestContext.Current.CancellationToken));
     }
 
-    // A connection string that doesn't parse fails at startup, not on a request.
     [Fact]
     public void Connect_AConnectionStringThatDoesNotParse_Throws() =>
         Assert.ThrowsAny<ArgumentException>(() => RedisRateLimitCounters.Connect("localhost,notAnOption=1"));
@@ -269,7 +261,6 @@ public sealed class RedisRateLimitCountersTests(RateLimitRedisFixture redis) : I
         Assert.Equal(0, connects);
     }
 
-    // While the connection is down, nothing is sent and every request is let through.
     [Fact]
     public async Task Disconnected_SendsNothing_AndLetsEveryRequestThrough()
     {

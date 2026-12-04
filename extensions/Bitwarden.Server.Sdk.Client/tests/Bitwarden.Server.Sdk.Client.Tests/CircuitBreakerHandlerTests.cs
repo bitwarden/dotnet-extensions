@@ -31,13 +31,11 @@ public sealed class CircuitBreakerHandlerTests
             await Assert.ThrowsAsync<ServiceUnavailableException>(() => probe.SendAsync(HttpMethod.Get, Token));
         }
 
-        // Open: refused without asking, as the callee being down would be answered.
         var refused = await Assert.ThrowsAsync<ServiceUnavailableException>(() => probe.SendAsync(HttpMethod.Get, Token));
         Assert.Equal(Callee, refused.Service);
         Assert.Contains("failed 3 calls in a row", refused.Detail, StringComparison.Ordinal);
         Assert.Equal(3, callee.Attempts.Count);
 
-        // Half open: one probe, which finds it back and closes the circuit.
         clock.Advance(TimeSpan.FromSeconds(5));
         using (var answered = await probe.SendAsync(HttpMethod.Get, Token))
         {
@@ -111,7 +109,6 @@ public sealed class CircuitBreakerHandlerTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
-    // A callee that doesn't answer within the deadline counts; a caller that gives up doesn't.
     [Fact]
     public async Task TheDeadlinePassing_Counts_TheCallerGivingUp_DoesNot()
     {
@@ -143,7 +140,6 @@ public sealed class CircuitBreakerHandlerTests
         Assert.Equal(5, callee.Attempts.Count);
     }
 
-    // Two clients of one callee share its circuit.
     [Fact]
     public async Task TwoClientsOfOneCallee_ShareItsCircuit()
     {

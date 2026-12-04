@@ -51,7 +51,6 @@ public sealed class MemoryIdempotencyStoreTests
         Assert.Equal(ClaimOutcome.Held, (await store.ClaimAsync("k", "again", Lease)).Outcome);
     }
 
-    // Only the write that holds the key lets go of it: never another's.
     [Fact]
     public async Task Release_LetsGoOnlyOfItsOwn()
     {
@@ -65,7 +64,6 @@ public sealed class MemoryIdempotencyStoreTests
         Assert.Equal(ClaimOutcome.Held, (await store.ClaimAsync("k", "x", Lease)).Outcome);
     }
 
-    // Once the write completed, its own release (a late one) leaves the answer.
     [Fact]
     public async Task Release_AfterTheAnswer_KeepsIt()
     {
@@ -78,7 +76,6 @@ public sealed class MemoryIdempotencyStoreTests
         Assert.Equal("answer", (await store.ClaimAsync("k", "x", Lease)).Existing);
     }
 
-    // A write whose lease ran out, and whose key another write then claimed, lets go of nothing.
     [Fact]
     public async Task Release_AfterAnotherClaimedTheKey_LeavesTheirs()
     {
@@ -104,7 +101,6 @@ public sealed class MemoryIdempotencyStoreTests
             await store.CompleteAsync($"k{key}", "answer", TimeSpan.FromMinutes(2 + key));
         }
 
-        // The soonest to expire made room for the last, and the latest stays.
         Assert.Equal(ClaimOutcome.Held, (await store.ClaimAsync("k0", "again", Lease)).Outcome);
         Assert.Equal(ClaimOutcome.Found, (await store.ClaimAsync($"k{MemoryIdempotencyStore.MaximumEntries}", "again", Lease)).Outcome);
     }
@@ -129,7 +125,6 @@ public sealed class MemoryIdempotencyStoreTests
         Assert.Equal("pending", repeat.Existing);
     }
 
-    // With every key held by a write still running there is no room, and a new write runs as it would without a key.
     [Fact]
     public async Task FullOfWritesStillRunning_ANewClaimIsUnavailable()
     {

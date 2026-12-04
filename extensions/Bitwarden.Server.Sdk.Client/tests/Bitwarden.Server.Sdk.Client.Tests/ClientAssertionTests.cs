@@ -96,7 +96,6 @@ public sealed class ClientAssertionTests
             Parts(assertion.Create("internal.test", Issuer, Now)).Payload.GetProperty("jti").GetString());
     }
 
-    // The kid is RFC 7638's thumbprint of the public key: checked against the RFC's own example, then against a key's.
     [Fact]
     public void KeyId_IsTheRfc7638Thumbprint()
     {
@@ -245,8 +244,6 @@ public sealed class ClientAssertionTests
         Assert.False(ClientAssertion.IsReadable(Convert.ToBase64String(rsa.ExportPkcs8PrivateKey())));
     }
 
-    // With a key, the request carries the assertion, addressed to the issuer Identity's discovery document names, and
-    // no secret; the issuer is read once.
     [Fact]
     public async Task Provider_WithAKey_SendsAnAssertionAndNoSecret()
     {
@@ -296,8 +293,6 @@ public sealed class ClientAssertionTests
         Assert.Empty(identity.Forms);
     }
 
-    // Configured by convention: Services:<callee>:CallerKey, else the service's own Bitwarden:ClientKey; with a key no
-    // secret is required, and a key that can't be read stops the service, naming the setting and never the value.
     [Fact]
     public void Options_TheServicesOwnKey_StandsInForTheSecret()
     {

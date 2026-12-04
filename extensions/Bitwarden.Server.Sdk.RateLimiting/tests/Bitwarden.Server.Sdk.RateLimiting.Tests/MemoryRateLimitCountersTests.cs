@@ -26,7 +26,6 @@ public sealed class MemoryRateLimitCountersTests
         time.Advance(TimeSpan.FromMilliseconds(1));
         Assert.True(await counters.TryTakeAsync("bucket", 1, TimeSpan.FromSeconds(1), Token));
 
-        // Long after, swept windows count afresh.
         time.Advance(TimeSpan.FromMinutes(5));
         Assert.True(await counters.TryTakeAsync("other", 1, TimeSpan.FromSeconds(1), Token));
         Assert.False(await counters.TryTakeAsync("other", 1, TimeSpan.FromSeconds(1), Token));
@@ -57,7 +56,6 @@ public sealed class MemoryRateLimitCountersTests
         Assert.False(await counters.TryTakeAsync("bucket", limit, TimeSpan.FromMinutes(1), Token));
     }
 
-    // Requests arriving together are each counted once: exactly the limit is let through.
     [Fact]
     public async Task ConcurrentRequests_AreCountedExactly()
     {
@@ -87,7 +85,6 @@ public sealed class MemoryRateLimitCountersTests
         Assert.False(bucket.TryGetTarget(out _));
     }
 
-    // Disposing forgets every window.
     [Fact]
     public async Task Dispose_ForgetsTheWindows()
     {
@@ -111,7 +108,6 @@ public sealed class MemoryRateLimitCountersTests
         return new WeakReference<string>(bucket);
     }
 
-    // Without a clock given, windows open and close by the system's.
     [Fact]
     public async Task WithoutAClock_CountsByTheSystemClock()
     {

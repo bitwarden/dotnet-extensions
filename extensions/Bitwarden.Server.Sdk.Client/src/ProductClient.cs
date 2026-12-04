@@ -63,7 +63,6 @@ public abstract class ProductClient
         }
         catch (Exception exception) when (product.Answered && exception is not OperationCanceledException)
         {
-            // The generated client's refusal, or a body it couldn't read: the answer is what came.
             return new ProductAnswer<T>(product.AnsweredStatus, product.Body, null);
         }
         finally
