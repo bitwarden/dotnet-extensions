@@ -144,4 +144,63 @@ public sealed class AmbientStackTests
 
         Assert.Equal(("own", "parent"), await child);
     }
+
+    // One flow disposing an entry out of order doesn't move another flow holding the same entry: a forked flow still
+    // returns to the value it started with.
+    [Fact]
+    public async Task Dispose_OutOfOrderOnTheParent_AForkedFlowStillReturnsToTheValueItStartedWith()
+    {
+        var stack = new AmbientStack<string>();
+        var disposed = new TaskCompletionSource();
+        Task<(string? Before, string? After)> child;
+
+        using (stack.Push("enclosing"))
+        {
+            var started = stack.Push("started");
+
+            child = Task.Run(async () =>
+            {
+                await disposed.Task;
+
+                var before = stack.Current;
+                using (stack.Push("own"))
+                {
+                }
+
+                return (before, stack.Current);
+            }, TestContext.Current.CancellationToken);
+
+            var inner = stack.Push("inner");
+            started.Dispose();
+            inner.Dispose();
+            disposed.SetResult();
+
+            Assert.Equal(("started", "started"), await child);
+        }
+    }
+
+    // A forked flow disposing its parent's entry out of order doesn't move the parent off that entry.
+    [Fact]
+    public async Task Dispose_OutOfOrderOnAForkedFlow_TheParentStillReturnsToItsEntry()
+    {
+        var stack = new AmbientStack<string>();
+
+        using (stack.Push("enclosing"))
+        {
+            using var mine = stack.Push("mine");
+
+            await Task.Run(() =>
+            {
+                var own = stack.Push("own");
+                mine.Dispose();
+                own.Dispose();
+            }, TestContext.Current.CancellationToken);
+
+            using (stack.Push("another"))
+            {
+            }
+
+            Assert.Equal("mine", stack.Current);
+        }
+    }
 }

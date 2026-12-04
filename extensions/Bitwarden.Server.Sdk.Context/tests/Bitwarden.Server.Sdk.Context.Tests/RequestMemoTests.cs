@@ -66,6 +66,64 @@ public sealed class RequestMemoTests
         Assert.Equal(2, reads);
     }
 
+    // An answer shared but not kept reaches the caller already waiting on it, and nobody after.
+    [Fact]
+    public async Task RememberAsync_SharedAnswerInFlight_ReachesItsWaiterAndIsNotKept()
+    {
+        using var memo = RequestMemo.Begin();
+        var release = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var reads = 0;
+
+        var first = memo.RememberAsync("k", false, async _ =>
+        {
+            reads++;
+            return new RequestMemoRead<int>(await release.Task, 4, RequestMemoKeep.Share);
+        }, Token);
+        var waiter = memo.RememberAsync("k", false, Counting(() => ++reads), Token);
+        release.SetResult(9);
+
+        Assert.Equal((9, RequestMemoOutcome.Joined), await waiter);
+        Assert.Equal(9, (await first).Value);
+        Assert.Equal(1, reads);
+
+        Assert.Equal((2, RequestMemoOutcome.Miss), await memo.RememberAsync("k", false, Counting(() => ++reads), Token));
+    }
+
+    // An answer that may not be shared never reaches the caller waiting on it: that caller reads for itself.
+    [Fact]
+    public async Task RememberAsync_UnshareableAnswerInFlight_ItsWaiterReadsForItself()
+    {
+        using var memo = RequestMemo.Begin();
+        var release = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var first = memo.RememberAsync(
+            "k", false, async _ => new RequestMemoRead<int>(await release.Task, 4, RequestMemoKeep.Alone), Token);
+        var waiter = memo.RememberAsync("k", false, Counting(() => 2), Token);
+        release.SetResult(9);
+
+        Assert.Equal((2, RequestMemoOutcome.Bypassed), await waiter);
+        Assert.Equal(9, (await first).Value);
+    }
+
+    // A waiting caller that is cancelled stops waiting; the read it waited on goes on and is kept.
+    [Fact]
+    public async Task RememberAsync_AWaitingCallerCancelled_StopsWaitingAndTheReadIsStillKept()
+    {
+        using var memo = RequestMemo.Begin();
+        using var waiter = new CancellationTokenSource();
+        var release = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var first = memo.RememberAsync(
+            "k", false, async _ => new RequestMemoRead<int>(await release.Task, 4, RequestMemoKeep.Keep), Token);
+        var second = memo.RememberAsync("k", false, Counting(() => 7), waiter.Token);
+        await waiter.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => second.WaitAsync(TimeSpan.FromSeconds(5), Token));
+        release.SetResult(9);
+        Assert.Equal((9, RequestMemoOutcome.Miss), await first);
+        Assert.Equal((9, RequestMemoOutcome.Hit), await memo.RememberAsync("k", false, Counting(() => 8), Token));
+    }
+
     [Fact]
     public async Task Forget_ForgetsTheCurrentMemo()
     {
@@ -145,15 +203,29 @@ public sealed class RequestMemoTests
         Assert.Equal((7, RequestMemoOutcome.Bypassed), await second);
     }
 
+    // Work started inside a memo and not awaited shares it, and has none once the memo ends.
     [Fact]
-    public async Task RememberAsync_AFlowForkedInside_SharesItUntilItEnds()
+    public async Task Current_OnAFlowForkedInside_IsNoneOnceTheMemoEnds()
     {
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var ended = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var memo = RequestMemo.Begin();
-        var forked = Task.Run(() => RequestMemo.Current, Token);
 
-        Assert.Same(memo, await forked);
+        var forked = Task.Run(async () =>
+        {
+            var before = RequestMemo.Current;
+            started.SetResult();
+            await ended.Task;
+
+            return (Before: before, After: RequestMemo.Current);
+        }, Token);
+        await started.Task.WaitAsync(Token);
         memo.Dispose();
-        Assert.Null(await Task.Run(() => RequestMemo.Current, Token));
+        ended.SetResult();
+
+        var (before, after) = await forked;
+        Assert.Same(memo, before);
+        Assert.Null(after);
     }
 
     [Theory]
@@ -240,6 +312,37 @@ public sealed class RequestMemoTests
         Assert.Equal((2, RequestMemoOutcome.Miss), fresh);
         Assert.Equal((2, RequestMemoOutcome.Hit), await memo.RememberAsync("k", false, Counting(() => 5), Token));
         Assert.Equal((3, RequestMemoOutcome.Hit), kept);
+    }
+
+    // The bound on bytes is on the answers kept together: once they fill it, a further answer that would fit alone is
+    // answered but not kept, and the ones kept stay.
+    [Fact]
+    public async Task RememberAsync_KeptAnswersFillMaxBytes_AFurtherAnswerNotKept()
+    {
+        using var memo = RequestMemo.Begin(maxEntries: 10, maxBytes: 4);
+        var reads = 0;
+
+        await memo.RememberAsync("a", false, Counting(() => ++reads), Token);
+        var further = await memo.RememberAsync("b", false, Counting(() => ++reads), Token);
+        var again = await memo.RememberAsync("b", false, Counting(() => ++reads), Token);
+        var kept = await memo.RememberAsync("a", false, Counting(() => ++reads), Token);
+
+        Assert.Equal((2, RequestMemoOutcome.Miss), further);
+        Assert.Equal((3, RequestMemoOutcome.Miss), again);
+        Assert.Equal((1, RequestMemoOutcome.Hit), kept);
+    }
+
+    // A fresh read that replaces a kept answer gives that answer's bytes back, so the memo can keep as much again.
+    [Fact]
+    public async Task RememberAsync_FreshReplacesAKeptAnswer_ItsBytesAreGivenBack()
+    {
+        using var memo = RequestMemo.Begin(maxEntries: 10, maxBytes: 8);
+
+        await memo.RememberAsync("k", false, Counting(() => 1), Token);
+        await memo.RememberAsync("k", true, Counting(() => 2), Token);
+        await memo.RememberAsync("other", false, Counting(() => 3), Token);
+
+        Assert.Equal((3, RequestMemoOutcome.Hit), await memo.RememberAsync("other", false, Counting(() => 4), Token));
     }
 
     // An answer that doesn't fit the bound on bytes, or gives no size, is answered but not kept.
