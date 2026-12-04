@@ -281,7 +281,6 @@ public static class CursorQueryable
             // refused here, by the reader.
             decoded = JsonSerializer.Deserialize<Issued>(Convert.FromBase64String(base64), Strict);
         }
-        // FromBase64String refuses what is not base64, and Deserialize what is not a cursor.
         catch (Exception exception) when (exception is FormatException or JsonException)
         {
             throw new InvalidCursorException(cursor, "it was not issued by this operation.");
