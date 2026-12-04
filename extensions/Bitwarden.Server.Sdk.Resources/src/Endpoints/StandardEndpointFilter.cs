@@ -288,7 +288,6 @@ internal static class StandardEndpointFilter
     {
         switch (result)
         {
-            // Nothing returned: the operation answers 204.
             case null or EmptyHttpResult:
                 return Results.NoContent();
 
