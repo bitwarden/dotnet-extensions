@@ -197,7 +197,6 @@ internal static class FilterBinding
 
     private static string Describe(Type type) => type == typeof(Guid) ? "identifier" : type.Name.ToLowerInvariant();
 
-    // By the described word's first letter, so it reads "an identifier", "an int32", "a string".
     private static string WithArticle(string described) =>
         ("aeiou".Contains(described[0], StringComparison.Ordinal) ? "an " : "a ") + described;
 }
