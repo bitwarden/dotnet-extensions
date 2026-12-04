@@ -35,8 +35,7 @@ public sealed class ResourceFieldsTests
         var actual = Assert.Throws<InvalidRequestException>(() => ResourceFields.Require(query, typeof(Item)));
 
         Assert.Equal("/filter", actual.Pointer);
-        Assert.Contains("'secret' is not a field this resource may be filtered on", actual.Message, StringComparison.Ordinal);
-        Assert.Contains("'count', 'owner'", actual.Message, StringComparison.Ordinal);
+        Assert.Equal("'secret' is not a field this resource may be filtered on. The fields available are 'count', 'owner'.", actual.Message);
         Assert.Null(query.Resource);
     }
 
@@ -45,7 +44,9 @@ public sealed class ResourceFieldsTests
     {
         var query = Read("""{ "or": [{ "==": [{ "var": "owner" }, "a"] }, { "!": { "==": [{ "var": "secret" }, "a"] } }] }""");
 
-        Assert.Throws<InvalidRequestException>(() => ResourceFields.Require(query, typeof(Item)));
+        var actual = Assert.Throws<InvalidRequestException>(() => ResourceFields.Require(query, typeof(Item)));
+
+        Assert.Equal("'secret' is not a field this resource may be filtered on. The fields available are 'count', 'owner'.", actual.Message);
     }
 
     [Fact]
@@ -54,7 +55,7 @@ public sealed class ResourceFieldsTests
         var actual = Assert.Throws<InvalidRequestException>(() =>
             ResourceFields.Require(Read("""{ "==": [{ "var": "secret" }, "a"] }"""), typeof(Unfilterable)));
 
-        Assert.Contains("declares no fields", actual.Message, StringComparison.Ordinal);
+        Assert.Equal("This resource declares no fields an expression may name, so it cannot be filtered this way.", actual.Message);
     }
 
     private static Query Read(string filter) => JsonSerializer.Deserialize<Query>(filter)!;

@@ -52,6 +52,7 @@ public sealed class ResourceDocumentReadingTests
         Assert.Null(document);
         Assert.NotNull(failure);
         Assert.Equal(StatusCodes.Status400BadRequest, failure.StatusCode);
+        Assert.Equal("The request body is empty.", Assert.Single(failure.Errors).Detail);
         Assert.Same(failure, http.Items[ResourceDocumentReading.FailureKey]);
     }
 

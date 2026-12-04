@@ -32,6 +32,6 @@ public sealed class InvalidSortExceptionTests
     {
         var actual = Assert.Single(new InvalidSortException("name", "nothing is sortable", []).Errors);
 
-        Assert.EndsWith("This collection cannot be sorted.", actual.Detail, StringComparison.Ordinal);
+        Assert.Equal("'name' cannot be used to sort: nothing is sortable. This collection cannot be sorted.", actual.Detail);
     }
 }

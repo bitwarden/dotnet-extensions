@@ -19,7 +19,9 @@ public sealed class CursorPageTests
     [InlineData(-1)]
     public void Size_LessThanOne_IsRefused(int size)
     {
-        Assert.Throws<InvalidQueryException>(() => new CursorPage { Size = size });
+        var actual = Assert.Throws<InvalidQueryException>(() => new CursorPage { Size = size });
+
+        Assert.Equal("The 'page[size]' parameter must be a whole number of 1 or more.", actual.Message);
     }
 
     [Fact]

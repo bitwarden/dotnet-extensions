@@ -37,7 +37,7 @@ public sealed class BulkChecksTests
     {
         var actual = Refused(new BulkDelete<Item> { Ids = ["a"], Filter = Filter("name") }, Targeting.Either);
 
-        Assert.StartsWith("Name the resources with 'ids' or describe them with 'filter', not both.", actual.Message, StringComparison.Ordinal);
+        Assert.Equal("Name the resources with 'ids' or describe them with 'filter', not both. They differ in what happens to a resource that is not there, so a request carrying both has not said which answer it wants.", actual.Message);
         Assert.Equal("/ids", actual.Pointer);
     }
 
@@ -77,7 +77,7 @@ public sealed class BulkChecksTests
     {
         var actual = Refused(Update(filter: Filter("secret")), Targeting.Either);
 
-        Assert.Contains("'secret' is not a field this resource may be filtered on", actual.Message, StringComparison.Ordinal);
+        Assert.Equal("'secret' is not a field this resource may be filtered on. The fields available are 'name'.", actual.Message);
         Assert.Equal("/filter", actual.Pointer);
     }
 
@@ -152,7 +152,7 @@ public sealed class BulkChecksTests
     {
         var actual = Refused(new BulkDelete<Item> { Ids = ["a"] }, Targeting.Either, Atomicity.AllOrNothing, Atomic("false"));
 
-        Assert.StartsWith("This operation is all-or-nothing and does not support 'atomic=false'.", actual.Message, StringComparison.Ordinal);
+        Assert.Equal("This operation is all-or-nothing and does not support 'atomic=false'. Every resource it touches succeeds, or none of them does.", actual.Message);
         Assert.Equal("/atomic", actual.Pointer);
     }
 
@@ -161,7 +161,7 @@ public sealed class BulkChecksTests
     {
         var actual = Refused(new BulkDelete<Item> { Ids = ["a"] }, Targeting.Either, Atomicity.BestEffort, Atomic("true"));
 
-        Assert.StartsWith("This operation is best-effort and does not support 'atomic=true'.", actual.Message, StringComparison.Ordinal);
+        Assert.Equal("This operation is best-effort and does not support 'atomic=true'. Each resource succeeds or fails on its own.", actual.Message);
         Assert.Equal("/atomic", actual.Pointer);
     }
 
@@ -196,7 +196,7 @@ public sealed class BulkChecksTests
             new BulkAction<Item, string> { Filter = Filter("name"), Data = new BulkInput<string> { Each = ["x"] } },
             Targeting.Either);
 
-        Assert.StartsWith("A body for each resource goes with 'ids'.", actual.Message, StringComparison.Ordinal);
+        Assert.Equal("A body for each resource goes with 'ids'. A filter names a set this service works out, so there is no order for the bodies to follow.", actual.Message);
         Assert.Equal("/data", actual.Pointer);
     }
 
@@ -207,7 +207,7 @@ public sealed class BulkChecksTests
             new BulkAction<Item, string> { Ids = ["a", "b", "c"], Data = new BulkInput<string> { Each = ["x"] } },
             Targeting.Either);
 
-        Assert.StartsWith("3 resources were named and 1 bodies were sent.", actual.Message, StringComparison.Ordinal);
+        Assert.Equal("3 resources were named and 1 bodies were sent. Each body is for the resource in the same position, so there must be one of each.", actual.Message);
         Assert.Equal("/data", actual.Pointer);
     }
 

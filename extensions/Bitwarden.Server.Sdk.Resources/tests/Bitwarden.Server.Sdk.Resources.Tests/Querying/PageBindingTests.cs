@@ -25,6 +25,7 @@ public sealed class PageBindingTests
         var actual = Assert.Throws<InvalidQueryException>(
             () => PageBinding.Bind(typeof(PageNumber), Query(PageNumber.Parameter, number), parameter: null));
 
+        Assert.Equal($"The 'page[number]' parameter must be a whole number from 1 to {Page.MaximumNumber}.", actual.Message);
         Assert.Equal(PageNumber.Parameter, Assert.Single(actual.Errors).Source?.Parameter);
         Assert.Equal("422", Assert.Single(actual.Errors).Status);
     }
@@ -32,8 +33,10 @@ public sealed class PageBindingTests
     [Fact]
     public void Bind_PageSizeNotAWholeNumber_IsRefused()
     {
-        Assert.Throws<InvalidQueryException>(
+        var actual = Assert.Throws<InvalidQueryException>(
             () => PageBinding.Bind(typeof(PageSize), Query(PageSize.Parameter, "-1"), parameter: null));
+
+        Assert.Equal("The 'page[size]' parameter must be a whole number of 1 or more.", actual.Message);
     }
 
     private static QueryCollection Query(string name, string value) =>

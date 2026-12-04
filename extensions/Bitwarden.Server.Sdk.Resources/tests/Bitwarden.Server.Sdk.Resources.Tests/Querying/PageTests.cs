@@ -20,7 +20,9 @@ public sealed class PageTests
     [InlineData(-1)]
     public void Size_LessThanOne_IsRefused(int size)
     {
-        Assert.Throws<InvalidQueryException>(() => new Page { Size = size });
+        var actual = Assert.Throws<InvalidQueryException>(() => new Page { Size = size });
+
+        Assert.Equal("The 'page[size]' parameter must be a whole number of 1 or more.", actual.Message);
     }
 
     [Theory]
@@ -28,7 +30,9 @@ public sealed class PageTests
     [InlineData(-1)]
     public void Number_LessThanOne_IsRefused(int number)
     {
-        Assert.Throws<InvalidQueryException>(() => new Page { Number = number });
+        var actual = Assert.Throws<InvalidQueryException>(() => new Page { Number = number });
+
+        Assert.Equal("The 'page[number]' parameter must be a whole number of 1 or more.", actual.Message);
     }
 
     // The farthest page whose rows, however many it holds, can still be counted to.
@@ -51,7 +55,9 @@ public sealed class PageTests
         var actual = Assert.Throws<InvalidQueryException>(() => new Page { Number = number, Size = Page.MaximumSize });
 
         Assert.Equal("page[number]", Assert.Single(actual.Errors).Source?.Parameter);
-        Assert.Contains($"from 1 to {Page.MaximumNumber}", Assert.Single(actual.Errors).Detail, StringComparison.Ordinal);
+        Assert.Equal(
+            $"The 'page[number]' parameter must be a whole number from 1 to {Page.MaximumNumber}, not '{number}'.",
+            Assert.Single(actual.Errors).Detail);
     }
 
     [Fact]
@@ -95,6 +101,8 @@ public sealed class PageTests
         var actual = Assert.Throws<InvalidQueryException>(() => new Page(new PageNumber(farthest + 1), new PageSize(1000, 1000)));
 
         Assert.Equal((long)(farthest - 1) * 1000, page.Skip);
-        Assert.Contains($"from 1 to {farthest}", Assert.Single(actual.Errors).Detail, StringComparison.Ordinal);
+        Assert.Equal(
+            $"The 'page[number]' parameter must be a whole number from 1 to {farthest}, not '{farthest + 1}'.",
+            Assert.Single(actual.Errors).Detail);
     }
 }

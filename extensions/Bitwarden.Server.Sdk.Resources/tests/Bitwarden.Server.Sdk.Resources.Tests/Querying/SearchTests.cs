@@ -31,6 +31,7 @@ public sealed class SearchTests
         var actual = Assert.Throws<InvalidRequestException>(() =>
             JsonSerializer.Deserialize<Search<Widget>>("""{ "filter": "a" }""", JsonSerializerOptions.Web));
 
+        Assert.Equal("A filter here must be a condition: a comparison such as '==' or 'in' between a field and a value, or 'and', 'or' or '!' over conditions.", actual.Message);
         Assert.Equal("/filter", actual.Pointer);
     }
 

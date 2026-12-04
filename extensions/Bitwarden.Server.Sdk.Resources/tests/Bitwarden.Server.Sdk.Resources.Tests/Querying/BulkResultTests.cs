@@ -46,7 +46,9 @@ public sealed class BulkResultTests
     [Fact]
     public void BestEffort_NoFailureList_Throws()
     {
-        Assert.Throws<ArgumentNullException>(() => BulkResult.BestEffort(0, null!));
+        var actual = Assert.Throws<ArgumentNullException>(() => BulkResult.BestEffort(0, null!));
+
+        Assert.Equal("failures", actual.ParamName);
     }
 
     [Fact]

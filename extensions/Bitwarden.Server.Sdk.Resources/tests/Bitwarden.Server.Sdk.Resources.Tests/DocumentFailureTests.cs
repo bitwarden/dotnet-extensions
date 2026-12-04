@@ -22,9 +22,9 @@ public sealed class DocumentFailureTests
 
     // The binding's two outcomes: unparseable is 400, parseable but wrong is 422.
     [Theory]
-    [InlineData("{", 400)]
-    [InlineData("""{ "data": null }""", 422)]
-    public void TryBind_Failure_StatusSaysWhichLevelFailed(string body, int status)
+    [InlineData("{", 400, "The request body is not valid JSON.")]
+    [InlineData("""{ "data": null }""", 422, "The 'data' field is required.")]
+    public void TryBind_Failure_StatusSaysWhichLevelFailed(string body, int status, string detail)
     {
         var options = new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)
         {
@@ -34,6 +34,7 @@ public sealed class DocumentFailureTests
         var actual = ResourceDocumentBinding.TryBind(body, options.GetTypeInfo(typeof(Probe)), "probe", new HashSet<string>(), out _);
 
         Assert.Equal(status, actual!.StatusCode);
+        Assert.Equal(detail, Assert.Single(actual.Errors).Detail);
     }
 
     public sealed record Probe : Resource;

@@ -41,7 +41,11 @@ public sealed class StandardBulkActionAttributeTests
     {
         var actual = Assert.Throws<InvalidOperationException>(() => new StandardBulkActionAttribute("api/v1/members", action));
 
-        Assert.Contains($"'{action.ToLowerInvariant()}' cannot be the name of a bulk action", actual.Message, StringComparison.Ordinal);
+        var name = action.ToLowerInvariant();
+        Assert.Equal(
+            $"'{name}' cannot be the name of a bulk action: it would publish api/v1/members:bulk-{name}, which is "
+            + $"the bulk {name} operation. Bulk actions share a namespace with the other bulk operations.",
+            actual.Message);
     }
 
     [Theory]
@@ -49,7 +53,9 @@ public sealed class StandardBulkActionAttributeTests
     [InlineData(" ")]
     public void Action_Blank_Refused(string action)
     {
-        Assert.ThrowsAny<ArgumentException>(() => new StandardBulkActionAttribute("api/v1/members", action));
+        var actual = Assert.ThrowsAny<ArgumentException>(() => new StandardBulkActionAttribute("api/v1/members", action));
+
+        Assert.Equal("action", actual.ParamName);
     }
 
     [Fact]

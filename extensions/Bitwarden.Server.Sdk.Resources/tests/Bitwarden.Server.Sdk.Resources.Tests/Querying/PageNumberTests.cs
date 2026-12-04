@@ -41,7 +41,9 @@ public sealed class PageNumberTests
     [Fact]
     public async Task BindAsync_NotAWholeNumber_IsRefused()
     {
-        await Assert.ThrowsAsync<InvalidQueryException>(async () => await PageNumber.BindAsync(Request("?page[number]=two"), Parameter()));
+        var actual = await Assert.ThrowsAsync<InvalidQueryException>(async () => await PageNumber.BindAsync(Request("?page[number]=two"), Parameter()));
+
+        Assert.Equal("The 'page[number]' parameter must be a whole number of 1 or more.", actual.Message);
     }
 
     private static DefaultHttpContext Request(string query)
