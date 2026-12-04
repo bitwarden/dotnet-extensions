@@ -26,7 +26,6 @@ internal sealed class OrganizationCreation(IHttpContextAccessor accessor, IConte
             return false;
         }
 
-        // The first organization named is the request's; any later call must name the same one.
         lock (Claiming)
         {
             if (http.Items.TryGetValue(Key, out var named))

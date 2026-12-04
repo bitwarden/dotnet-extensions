@@ -37,13 +37,13 @@ public static class EncryptedStringFormat
     /// </summary>
     private static readonly Dictionary<EncryptionType, int[]> Pieces = new()
     {
-        [EncryptionType.AesCbc256_B64] = [IvBytes, AnyLength], // iv|ct
-        [EncryptionType.AesCbc256_HmacSha256_B64] = [IvBytes, AnyLength, MacBytes], // iv|ct|mac
-        [EncryptionType.CoseEncrypt0B64] = [AnyLength], // COSE bytes
-        [EncryptionType.Rsa2048_OaepSha256_B64] = [AnyLength], // rsaCt
-        [EncryptionType.Rsa2048_OaepSha1_B64] = [AnyLength], // rsaCt
-        [EncryptionType.Rsa2048_OaepSha256_HmacSha256_B64] = [AnyLength, AnyLength], // rsaCt|mac
-        [EncryptionType.Rsa2048_OaepSha1_HmacSha256_B64] = [AnyLength, AnyLength], // rsaCt|mac
+        [EncryptionType.AesCbc256_B64] = [IvBytes, AnyLength],
+        [EncryptionType.AesCbc256_HmacSha256_B64] = [IvBytes, AnyLength, MacBytes],
+        [EncryptionType.CoseEncrypt0B64] = [AnyLength],
+        [EncryptionType.Rsa2048_OaepSha256_B64] = [AnyLength],
+        [EncryptionType.Rsa2048_OaepSha1_B64] = [AnyLength],
+        [EncryptionType.Rsa2048_OaepSha256_HmacSha256_B64] = [AnyLength, AnyLength],
+        [EncryptionType.Rsa2048_OaepSha1_HmacSha256_B64] = [AnyLength, AnyLength],
     };
 
     /// <summary>

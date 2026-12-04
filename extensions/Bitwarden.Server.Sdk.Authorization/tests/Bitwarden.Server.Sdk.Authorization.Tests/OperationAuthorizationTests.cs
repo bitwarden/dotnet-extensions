@@ -10,9 +10,6 @@ public sealed class OperationAuthorizationTests
 {
     private const string Operation = "GetWidget";
 
-    // --- Settle ------------------------------------------------------------------------------------------------------
-
-    // The operation, then its class, then the service, each member on its own.
     [Fact]
     public void Settle_MostSpecificWinsMemberByMember()
     {
@@ -28,7 +25,6 @@ public sealed class OperationAuthorizationTests
         Assert.Equal(ContextRequirement.Forbidden, settled.Provider);
     }
 
-    // Where the operation and its class both say something, the operation wins.
     [Fact]
     public void Settle_OperationAndClassBothDeclare_TheOperationWins()
     {
@@ -102,14 +98,12 @@ public sealed class OperationAuthorizationTests
         Assert.Equal(expected, settled.Scope);
     }
 
-    // A service naming no scope settles an empty one, which demands none.
     [Fact]
     public void Settle_NoScopeAnywhere_IsEmpty()
     {
         Assert.Equal(string.Empty, OperationAuthorization.Settle(null, null, new AuthorizationDefaults(), reads: true).Scope);
     }
 
-    // A role, a permission and Anonymous are the operation's alone: a class setting them sets nothing.
     [Fact]
     public void Settle_RolePermissionAndAnonymous_AreNeverInherited()
     {
@@ -152,8 +146,6 @@ public sealed class OperationAuthorizationTests
         Assert.True(settled.Anonymous);
     }
 
-    // --- Apply and SettledIn -----------------------------------------------------------------------------------------
-
     // An anonymous operation also says so to the framework, which otherwise challenges before any requirement runs.
     [Theory]
     [InlineData(true)]
@@ -169,7 +161,6 @@ public sealed class OperationAuthorizationTests
         Assert.Equal(anonymous, metadata.OfType<AllowAnonymousAttribute>().Any());
     }
 
-    // The declared attributes stay where an author wrote them; the settled one is added beside them.
     [Fact]
     public void Apply_KeepsTheDeclaredAttributes()
     {
@@ -182,7 +173,6 @@ public sealed class OperationAuthorizationTests
         Assert.Equal([declared, settled], metadata);
     }
 
-    // Only a settled attribute demands anything, so only it is found.
     [Fact]
     public void SettledIn_FindsOnlyTheSettledAttribute()
     {
@@ -192,9 +182,6 @@ public sealed class OperationAuthorizationTests
         Assert.Same(settled, Assert.Single(OperationAuthorization.SettledIn(metadata)));
     }
 
-    // --- ApplyAnyScope -----------------------------------------------------------------------------------------------
-
-    // Scopes only, with its provider optional or forbidden: the one requirement is replaced, not refused.
     [Theory]
     [InlineData(ContextRequirement.Optional, false)]
     [InlineData(ContextRequirement.Forbidden, true)]
@@ -274,8 +261,6 @@ public sealed class OperationAuthorizationTests
         Assert.Contains("no settled authorization to replace", refusal.Message, StringComparison.Ordinal);
     }
 
-    // --- CheckNamesOwner ---------------------------------------------------------------------------------------------
-
     [Theory]
     [InlineData(true, false, "organizationId", typeof(Guid))]
     [InlineData(true, false, "body", typeof(NamedOrganization))]
@@ -299,7 +284,6 @@ public sealed class OperationAuthorizationTests
             new List<object> { NamesOwner() });
     }
 
-    // The route value is matched exactly; a body naming the other kind of owner names nothing here.
     [Theory]
     [InlineData(true, false, "id", typeof(Guid), "{organizationId}")]
     [InlineData(true, false, "OrganizationId", typeof(Guid), "{organizationId}")]
@@ -350,7 +334,6 @@ public sealed class OperationAuthorizationTests
         Assert.Contains("must require a person", refusal.Message, StringComparison.Ordinal);
     }
 
-    // Naming only a provider, the session may still carry its organization; only the named kind is forbidden.
     [Fact]
     public void CheckNamesOwner_NamingAProviderWithTheOrganizationOptional_Accepted()
     {
@@ -402,8 +385,6 @@ public sealed class OperationAuthorizationTests
         Assert.Contains("can't also accept", refusal.Message, StringComparison.Ordinal);
     }
 
-    // --- CheckAcceptsSendCredential ----------------------------------------------------------------------------------
-
     [Fact]
     public void CheckAcceptsSendCredential_ScopedAndForbiddingUserAndOrganization_Accepted()
     {
@@ -435,7 +416,6 @@ public sealed class OperationAuthorizationTests
         {
             "none-settled" => new List<object>(),
 
-            // The author's own attribute in the right shape demands nothing until it is settled.
             "only-declared" => new List<object>
             {
                 new AuthorizationAttribute
@@ -472,8 +452,6 @@ public sealed class OperationAuthorizationTests
 
         Assert.Contains("can't also accept an organization's", refusal.Message, StringComparison.Ordinal);
     }
-
-    // --- CheckCreatesOrganization ------------------------------------------------------------------------------------
 
     [Fact]
     public void CheckCreatesOrganization_ForbiddingOneAndRequiringAPerson_Accepted()
