@@ -47,7 +47,7 @@ public sealed class IpRateLimitingServiceCollectionExtensionsTests
 
         var exception = Assert.Throws<InvalidOperationException>(() => provider.GetRequiredService<IRateLimitCounters>());
 
-        Assert.Contains(RateLimitSecret.SecretKey, exception.Message);
+        Assert.Equal("RateLimiting:Secret must be set when counts are shared in Redis outside Development.", exception.Message);
     }
 
     [Fact]
@@ -76,7 +76,7 @@ public sealed class IpRateLimitingServiceCollectionExtensionsTests
 
         var exception = Assert.Throws<InvalidOperationException>(() => provider.GetRequiredService<IpRateLimiting>());
 
-        Assert.Contains(RateLimitSecret.SecretKey, exception.Message);
+        Assert.Equal("RateLimiting:Secret must be set when counts are shared in Redis outside Development.", exception.Message);
     }
 
     [Fact]

@@ -33,7 +33,6 @@ public sealed class IpRateLimitRules
         EnableEndpointRateLimiting = enableEndpointRateLimiting;
         _rules = [.. rules
             .Select(rule => (rule, Pattern: rule.Endpoint.Trim().ToLowerInvariant()))
-            // Without endpoint limiting, only the rules for every request are read.
             .Where(rule => enableEndpointRateLimiting || rule.Pattern == "*")
             .Select(rule =>
             {

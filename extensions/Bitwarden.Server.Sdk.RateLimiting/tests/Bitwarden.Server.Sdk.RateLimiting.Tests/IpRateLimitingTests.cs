@@ -219,7 +219,7 @@ public sealed class IpRateLimitingTests
         Assert.Equal("b", read);
     }
 
-    // Security finding 02: a repeated grant_type reads as "password,password", which no rule lists, while the
+    // Joined, a repeated grant_type reads as "password,password", which no rule lists, while the
     // endpoint binds the first value and serves a password sign-in. A form naming no single grant counts.
     [Theory]
     [InlineData("grant_type=password&grant_type=password&username=a")]
@@ -328,7 +328,7 @@ public sealed class IpRateLimitingTests
         Assert.Equal(200, await Send(limits, "POST", "/a", IPAddress.Parse("::ffff:172.18.3.4")));
     }
 
-    // Security finding 03: routing serves /connect/token/ as /connect/token, so the limiter counts it the same.
+    // Routing serves /connect/token/ as /connect/token, so the limiter counts it the same.
     [Theory]
     [InlineData("/connect/token/")]
     [InlineData("/connect/token//")]
@@ -469,7 +469,7 @@ public sealed class IpRateLimitingTests
     {
         var exception = Assert.Throws<InvalidOperationException>(() => IpRateLimiting.Period(text));
 
-        Assert.Contains($"'{text}'", exception.Message, StringComparison.Ordinal);
+        Assert.Equal($"'{text}' is not a rate limit period: a number and s, m, h or d.", exception.Message);
     }
 
     // A whitelist entry that is neither an address nor a network fails at startup, naming the entry.
@@ -479,7 +479,9 @@ public sealed class IpRateLimitingTests
         var exception = Assert.Throws<InvalidOperationException>(
             () => Limits(new IpRateLimitOptions { IpWhitelist = ["not-an-address"], GeneralRules = [Rule("*", "1m", 1)] }));
 
-        Assert.Contains("'not-an-address'", exception.Message, StringComparison.Ordinal);
+        Assert.Equal(
+            "'not-an-address' in IpRateLimitOptions:IpWhitelist is neither an address nor a network.",
+            exception.Message);
     }
 
     // A request with no client address (one not over a socket) has nothing to count it by, and goes on.

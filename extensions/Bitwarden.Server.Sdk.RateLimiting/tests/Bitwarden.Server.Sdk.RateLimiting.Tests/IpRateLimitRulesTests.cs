@@ -49,8 +49,13 @@ public sealed class IpRateLimitRulesTests
     }
 
     [Fact]
-    public void ARuleWithAPeriodNotInItsForm_FailsWhenRead() =>
-        Assert.Throws<InvalidOperationException>(() => new IpRateLimitRules([Rule("*", "a minute", 1)], enableEndpointRateLimiting: true));
+    public void ARuleWithAPeriodNotInItsForm_FailsWhenRead()
+    {
+        var exception = Assert.Throws<InvalidOperationException>(
+            () => new IpRateLimitRules([Rule("*", "a minute", 1)], enableEndpointRateLimiting: true));
+
+        Assert.Equal("'a minute' is not a rate limit period: a number and s, m, h or d.", exception.Message);
+    }
 
     // Two rules differing only in their limit, or their grants, keep counts of their own.
     [Fact]
