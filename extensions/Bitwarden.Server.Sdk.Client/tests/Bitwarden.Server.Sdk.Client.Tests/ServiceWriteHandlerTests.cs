@@ -37,7 +37,6 @@ public sealed class ServiceWriteHandlerTests
         Assert.Equal([Callee, Callee], Assert.Single(guard.Told));
     }
 
-    // Reads, and writes whose address says they only read, are not writes.
     [Theory]
     [InlineData("GET", "things")]
     [InlineData("HEAD", "things")]
@@ -55,7 +54,6 @@ public sealed class ServiceWriteHandlerTests
         Assert.Empty(operation.Steps);
     }
 
-    // A write-method operation the client declares reading (ReadingPaths) is not a write; one beside it is.
     [Theory]
     [InlineData("users/1/actions/verify-password", false)]
     [InlineData("users/1/actions/verify-password?x=1", false)]

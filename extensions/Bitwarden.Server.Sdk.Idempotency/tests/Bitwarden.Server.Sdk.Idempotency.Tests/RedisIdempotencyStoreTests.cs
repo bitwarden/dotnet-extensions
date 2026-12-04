@@ -51,7 +51,6 @@ public sealed class IdempotencyRedisFixture : IAsyncLifetime
 /// </summary>
 public sealed class RedisIdempotencyStoreTests(IdempotencyRedisFixture redis) : IClassFixture<IdempotencyRedisFixture>
 {
-    // Two instances receiving one key: one runs it, the other finds it held.
     [Fact]
     public async Task TwoInstances_ClaimingOneKey_OneHoldsIt()
     {
@@ -108,7 +107,6 @@ public sealed class RedisIdempotencyStoreTests(IdempotencyRedisFixture redis) : 
         Assert.Equal(ClaimOutcome.Held, (await store.ClaimAsync(key, "again", TimeSpan.FromMinutes(1))).Outcome);
     }
 
-    // Redis away: the write runs without its key.
     [Fact]
     public async Task RedisAway_IsUnavailable()
     {
@@ -121,7 +119,6 @@ public sealed class RedisIdempotencyStoreTests(IdempotencyRedisFixture redis) : 
         await store.ReleaseAsync(Key(), "pending");
     }
 
-    // A record that expires between the SET and the GET is gone: the second SET takes it.
     [Fact]
     public async Task ARecordThatExpiresBetweenTheSetAndTheGet_IsTakenByTheSecondSet()
     {
@@ -146,7 +143,6 @@ public sealed class RedisIdempotencyStoreTests(IdempotencyRedisFixture redis) : 
         Assert.Equal("pending", (string?)await Database().StringGetAsync(key));
     }
 
-    // Redis failing mid-command: a claim is unavailable, and the write runs without its key.
     [Theory]
     [MemberData(nameof(Failures))]
     public async Task RedisFailing_AClaimIsUnavailable(Exception failure)
@@ -156,7 +152,6 @@ public sealed class RedisIdempotencyStoreTests(IdempotencyRedisFixture redis) : 
         Assert.Equal(ClaimOutcome.Unavailable, (await store.ClaimAsync(Key(), "pending", TimeSpan.FromMinutes(1))).Outcome);
     }
 
-    // Redis failing mid-command: an answer that can't be kept, or a key that can't be let go of, never fails the write.
     [Theory]
     [MemberData(nameof(Failures))]
     public async Task RedisFailing_CompleteAndReleaseDoNotThrow(Exception failure)

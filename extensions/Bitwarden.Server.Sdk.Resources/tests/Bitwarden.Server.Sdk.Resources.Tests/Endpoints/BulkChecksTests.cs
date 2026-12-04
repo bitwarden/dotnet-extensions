@@ -91,7 +91,6 @@ public sealed class BulkChecksTests
         Assert.Equal(Atomicity.AllOrNothing, request.Atomicity);
     }
 
-    // A search names its resources one way only, but its expression is still checked.
     [Fact]
     public void Check_SearchOnAFieldNotFilterable_Refused()
     {

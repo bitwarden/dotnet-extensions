@@ -86,7 +86,6 @@ public sealed class StandardEndpointConventionTests
         Assert.Equal(0, Assert.Single(endpoint.Metadata.OfType<EndpointFilters>()).Count);
     }
 
-    // A read as a cacheable one is written: the identifier, the fieldset, a cancellation token and a dependency.
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

@@ -125,7 +125,6 @@ public sealed class OwnedCacheEntryTests
             $"widget-service:widget:by-maker:{organization}:{Id}",
             OwnedCacheEntry.Key("widget-service:widget:by-maker:{organization}:{key}", Id, organization, null, null));
 
-        // A placeholder the call doesn't fill is no key at all.
         Assert.Null(OwnedCacheEntry.Key(current, Id, organization, null, null));
         Assert.Null(OwnedCacheEntry.Key(current, null, Guid.Empty, Id, null));
     }
@@ -176,7 +175,6 @@ public sealed class OwnedCacheEntryTests
         Assert.Null(OwnedCacheEntry.Key(template, Id, null, null, null));
     }
 
-    // A template naming no placeholder this package fills is no key at all.
     [Fact]
     public void Key_AnUnknownPlaceholder_IsNull()
     {

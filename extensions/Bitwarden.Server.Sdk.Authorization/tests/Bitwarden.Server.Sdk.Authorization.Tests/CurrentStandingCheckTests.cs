@@ -44,7 +44,6 @@ public sealed class CurrentStandingCheckTests
         Assert.Equal(["membership"], _standing.Asked);
     }
 
-    // Permissions belong to a custom member alone.
     [Fact]
     public async Task Invoke_AdminWithPermissions_KeepsNone()
     {
@@ -183,7 +182,6 @@ public sealed class CurrentStandingCheckTests
         Assert.Empty(_standing.Asked);
     }
 
-    // A client that goes away stops the reading too.
     [Fact]
     public async Task Invoke_PassesTheRequestsCancellation()
     {

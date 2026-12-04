@@ -101,7 +101,6 @@ public class SsrfProtectionHandlerTests
         Assert.Empty(inner.AllRequests);
     }
 
-    // A public address in a URL is sent, pinned to itself.
     [Theory]
     [InlineData("http://8.8.8.8/test", "8.8.8.8")]
     [InlineData("http://[2606:4700::1111]/test", "2606:4700::1111")]
@@ -204,7 +203,6 @@ public class SsrfProtectionHandlerTests
 
         var response = await client.GetAsync("http://8.8.8.8/start", TestContext.Current.CancellationToken);
 
-        // Should return the redirect response itself, not follow it
         Assert.Equal(HttpStatusCode.Found, response.StatusCode);
         Assert.Single(inner.AllRequests);
     }
@@ -442,7 +440,6 @@ public class SsrfProtectionHandlerTests
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(3, inner.AllRequests.Count);
-        // The third request should have resolved /relative-path against 1.1.1.1
         Assert.Equal(new Uri("http://1.1.1.1/relative-path"), inner.SentUris[2]);
     }
 
@@ -876,7 +873,6 @@ public class SsrfProtectionHandlerTests
         Assert.Empty(inner.AllRequests);
     }
 
-    // IPv4 is preferred when a name resolves to both families; a name resolving to IPv6 only is pinned to it.
     [Theory]
     [InlineData(new[] { "2606:4700::1111", "1.1.1.1" }, "1.1.1.1")]
     [InlineData(new[] { "2606:4700::1111" }, "2606:4700::1111")]

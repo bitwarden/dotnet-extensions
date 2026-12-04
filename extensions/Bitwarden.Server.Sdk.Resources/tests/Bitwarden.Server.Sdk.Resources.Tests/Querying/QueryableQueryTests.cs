@@ -39,7 +39,6 @@ public sealed class QueryableQueryTests
         Assert.Throws<InvalidOperationException>(() => Rows.Matching(query).ToList());
     }
 
-    // Built from terms in code rather than read from text, it names the entity's own properties.
     [Fact]
     public void Matching_ExpressionBuiltInCode_NamesTheEntitysProperties()
     {

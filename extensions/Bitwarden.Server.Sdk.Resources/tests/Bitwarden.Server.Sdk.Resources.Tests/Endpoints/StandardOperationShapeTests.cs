@@ -52,7 +52,6 @@ public sealed class StandardOperationShapeTests
         Assert.Equal(typeof(ResourceDocument<Shaped>), StandardOperationShape.UnwrapReturnType(returnType));
     }
 
-    // A generic type that is not a wrapper is itself the response.
     [Fact]
     public void UnwrapReturnType_OtherGeneric_Kept()
     {

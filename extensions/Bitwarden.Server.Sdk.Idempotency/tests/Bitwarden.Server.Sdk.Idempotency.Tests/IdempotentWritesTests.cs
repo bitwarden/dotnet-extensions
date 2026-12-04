@@ -95,7 +95,6 @@ public sealed class IdempotentWritesTests
         Assert.Equal(0, _store.Claims);
     }
 
-    // A browser's write runs every time it arrives, whatever headers it carries.
     [Theory]
     [InlineData("web")]
     [InlineData("internal.")]
@@ -275,7 +274,6 @@ public sealed class IdempotentWritesTests
         Assert.Equal(1, _operation.Runs);
     }
 
-    // Only the headers that describe the answer are kept, not whatever else the operation set.
     [Fact]
     public async Task ARepeat_CarriesOnlyTheKeptHeaders()
     {
@@ -378,7 +376,6 @@ public sealed class IdempotentWritesTests
         Assert.Equal(1, _operation.Runs);
     }
 
-    // A write that failed keeps nothing: its repeat runs again.
     [Theory]
     [InlineData(StatusCodes.Status500InternalServerError)]
     [InlineData(StatusCodes.Status503ServiceUnavailable)]
@@ -428,7 +425,6 @@ public sealed class IdempotentWritesTests
         Assert.Same(original, http.Response.Body);
     }
 
-    // An answer too large to keep still reaches the caller in full; only its record is let go.
     [Fact]
     public async Task AnAnswerPastTheLimit_IsNotKept()
     {
@@ -471,7 +467,6 @@ public sealed class IdempotentWritesTests
         Assert.Equal(body, _operation.LastBody);
     }
 
-    // A store that can't answer never stops a write: it runs, as it would without a key.
     [Fact]
     public async Task AStoreThatCannotAnswer_LetsTheWriteRun()
     {
@@ -509,7 +504,6 @@ public sealed class IdempotentWritesTests
         Assert.Equal(0, _operation.Runs);
     }
 
-    // A record that unseals under this instance's keys but isn't a record is refused as running, never run past.
     [Theory]
     [InlineData("not json")]
     [InlineData("{\"s\":201}")]
@@ -523,7 +517,6 @@ public sealed class IdempotentWritesTests
         Assert.Equal(0, _operation.Runs);
     }
 
-    // A record is kept per caller: another service using the same key has its own write done.
     [Fact]
     public async Task TwoCallersWithOneKey_BothRun()
     {

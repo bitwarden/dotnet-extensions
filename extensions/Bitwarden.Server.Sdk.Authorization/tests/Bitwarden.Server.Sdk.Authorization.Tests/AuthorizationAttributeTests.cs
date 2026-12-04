@@ -8,8 +8,6 @@ namespace Bitwarden.Server.Sdk.Authorization.Tests;
 /// </summary>
 public sealed class AuthorizationAttributeTests
 {
-    // Unset, so an operation saying nothing about a context member inherits its class's or service's answer; no
-    // role, permission or provider role; and a token required.
     [Fact]
     public void Defaults_InheritTheContextAndDemandNoRole()
     {
@@ -54,7 +52,6 @@ public sealed class AuthorizationAttributeTests
         Assert.Null(declared.Roles);
     }
 
-    // On a class to set what its handlers share, or on one operation; once at either.
     [Fact]
     public void TheDeclaration_IsMadeOnceOnAClassOrAnOperation()
     {

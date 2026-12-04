@@ -137,7 +137,6 @@ public sealed class RetryHandlerTests
         Assert.Single(callee.Attempts);
     }
 
-    // The callee still running an earlier attempt of this write (409 with Retry-After): waited for, then the answer.
     [Fact]
     public async Task AWrite_StillRunningAtTheCallee_IsWaitedFor()
     {
@@ -187,7 +186,6 @@ public sealed class RetryHandlerTests
         Assert.Equal(retries + 1, callee.Attempts.Count);
     }
 
-    // A real conflict (a stale version, a duplicate) is the callee refusing: the writes before it are taken back.
     [Fact]
     public async Task AWrite_RefusedAsAConflict_IsARefusal_AndTakesBackTheWritesBefore()
     {
@@ -207,7 +205,6 @@ public sealed class RetryHandlerTests
         Assert.Single(callee.Attempts);
     }
 
-    // A conflict without Retry-After is the callee's answer.
     [Fact]
     public async Task AConflict_IsTheCalleesAnswer()
     {
@@ -243,7 +240,6 @@ public sealed class RetryHandlerTests
         Assert.Single(callee.Attempts);
     }
 
-    // Retries and their waits are inside the call's one deadline.
     [Fact]
     public async Task Retries_StayWithinTheDeadline()
     {
@@ -262,7 +258,6 @@ public sealed class RetryHandlerTests
         Assert.Contains("did not answer within 0.3 seconds", unavailable.Detail, StringComparison.Ordinal);
     }
 
-    // A statement of whom a call is about covers the call, all its attempts.
     [Fact]
     public async Task AStatedCall_Retried_KeepsItsStatement()
     {

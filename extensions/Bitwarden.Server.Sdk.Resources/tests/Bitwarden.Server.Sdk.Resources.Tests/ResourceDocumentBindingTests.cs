@@ -83,7 +83,6 @@ public sealed class ResourceDocumentBindingTests
         AssertError(Assert.Single(failure!.Errors), "422", ErrorCodes.InvalidType, ErrorTitles.InvalidType, "The 'data' field must be an object.", "/data");
     }
 
-    // Both resource-level errors at once, and nothing about attributes that are not there.
     [Fact]
     public void TryBind_TypeAndAttributesMissing_BothRequired()
     {
@@ -245,7 +244,6 @@ public sealed class ResourceDocumentBindingTests
             "/data/attributes/colour");
     }
 
-    // A caller sending a list is told which entries are wrong, by index.
     [Theory]
     [InlineData("colours")]
     [InlineData("palette")]
@@ -259,7 +257,6 @@ public sealed class ResourceDocumentBindingTests
         Assert.All(failure.Errors, error => Assert.Equal(ErrorCodes.InvalidValue, error.Code));
     }
 
-    // Errors at the attribute level are all reported together.
     [Fact]
     public void TryBind_SeveralAttributesWrong_EveryOneReported()
     {

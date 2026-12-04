@@ -95,7 +95,6 @@ public sealed class ProductClientTests
             service.Sent.Select(sent => sent.Authorization).Order());
     }
 
-    // The same named client may carry other requests, made without a product call: they go as they are.
     [Fact]
     public async Task ARequestOutsideACall_PassesThroughUntouched()
     {
@@ -180,7 +179,6 @@ public sealed class ProductClientTests
         }
     }
 
-    // A named client is the consumer's: its address and its checks are its own.
     [Fact]
     public void OverANamedClient_NoAddressIsChecked()
     {
@@ -197,8 +195,6 @@ public sealed class ProductClientTests
         provider.GetRequiredService<IStartupValidator>().Validate();
     }
 
-    // A product service's client package may register more than one client for it, each adding its own handler to the
-    // same named client: a call through either is still one request, carrying the call's token.
     [Theory]
     [InlineData(null)]
     [InlineData("my-client")]
@@ -226,8 +222,6 @@ public sealed class ProductClientTests
         Assert.Equal(["Bearer person-token", "Bearer other-token"], service.Sent.Select(sent => sent.Authorization));
     }
 
-    // A handler above that sends the same request again (a retry) is still a second request inside the call, with two
-    // product clients' handlers stacked as with one.
     [Fact]
     public async Task TwoClientsForOneService_ARequestSentAgainFromAbove_Throws()
     {

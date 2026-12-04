@@ -77,8 +77,6 @@ public sealed class CurrentContextTests
         Assert.False(context.ClientVersionIsPrerelease);
     }
 
-    // ---- what flags are evaluated for ----
-
     [Fact]
     public void FlagSubject_DomainService_WhatTheCallingServiceCarried()
     {
@@ -116,7 +114,6 @@ public sealed class CurrentContextTests
         Assert.Equal([Organization], context.UserOrganizationIds);
     }
 
-    // A Send is nobody in particular, whatever else its token says.
     [Fact]
     public void FlagSubject_ProductService_ASendIsNobody()
     {
@@ -138,7 +135,6 @@ public sealed class CurrentContextTests
         Assert.Equal(Organization, byOrganization);
     }
 
-    // No session, nobody: a token not yet authenticated says nothing.
     [Fact]
     public void FlagSubject_ProductService_Unauthenticated_Nobody()
     {
@@ -205,7 +201,6 @@ public sealed class CurrentContextTests
         Assert.Equal([Organization, OtherOrganization], context.UserOrganizationIds);
     }
 
-    // Whatever was kept, only an internal service token's caller is believed.
     [Theory]
     [InlineData("web")]
     [InlineData("internal.")]
@@ -235,7 +230,6 @@ public sealed class CurrentContextTests
         AssertEmpty(Domain(http));
     }
 
-    // A domain service's connection only ever shows the peer that called it.
     [Fact]
     public void ClientIpAddress_DomainService_NeverTheConnections()
     {
@@ -299,7 +293,6 @@ public sealed class CurrentContextTests
         }
     }
 
-    // A consumer handed IContext sees an event's actor recorded, never acting.
     [Fact]
     public void IsEvent_NoRequest_InAnEventsScope_True()
     {
@@ -326,7 +319,6 @@ public sealed class CurrentContextTests
         }
     }
 
-    // No header says a request is an event's, and a scope is never honoured inside a request.
     [Fact]
     public void IsEvent_DuringARequest_False_WhateverTheScope()
     {
@@ -351,7 +343,6 @@ public sealed class CurrentContextTests
         Assert.Equal(Person, context.UserId);
     }
 
-    // Claims on a principal that never authenticated prove nothing.
     [Fact]
     public void Owners_ProductService_Unauthenticated_None()
     {
@@ -380,8 +371,6 @@ public sealed class CurrentContextTests
         Assert.Null(context.RecordedProviderId);
     }
 
-    // A provider's staff member's session for a client organization is about the organization, on the provider's
-    // authority.
     [Fact]
     public void ProviderId_ProductService_ASessionForAClientOrganization_IsNone_AndRecordedAsTheProvider()
     {
@@ -401,7 +390,6 @@ public sealed class CurrentContextTests
         Assert.Equal(expected, Product(Request([C(claim, Person.ToString()), C("organization", Organization.ToString())])).Credential);
     }
 
-    // An organization's API key: an organization and no person.
     [Fact]
     public void Credential_ProductService_AnOrganizationsKey_Organization()
     {
@@ -414,7 +402,6 @@ public sealed class CurrentContextTests
         Assert.Null(Product(Request([C(SendCredential.Claim, "a-send-id")])).Credential);
     }
 
-    // A person's request is recorded as the person, whatever a header says.
     [Fact]
     public void RecordedUserId_ProductService_Never()
     {
@@ -516,7 +503,6 @@ public sealed class CurrentContextTests
         Assert.Null(Product(http).DeviceType);
     }
 
-    // An unauthenticated principal's claim is not the session's.
     [Fact]
     public void DeviceType_ProductService_UnauthenticatedClaim_None()
     {
