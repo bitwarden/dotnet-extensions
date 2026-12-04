@@ -149,10 +149,12 @@ public class RabbitTopologyCheckTests : IClassFixture<RabbitBehaviorTests.Rabbit
 
         Assert.Equal(1, exitCode());
         var critical = Assert.Single(host.Services.GetFakeLogCollector().GetSnapshot(), r => r.Level == LogLevel.Critical);
-        Assert.Contains($"topic exchange '{Topic}' doesn't exist", critical.Message);
-        Assert.Contains($"subscription queue '{Topic}.vault' doesn't exist", critical.Message);
-        Assert.Contains($"command queue '{OwnQueue}' doesn't exist", critical.Message);
-        Assert.Contains($"exchange of the command queue '{OtherQueue}' doesn't exist", critical.Message);
+        Assert.Equal(
+            "The message broker is missing topology this service needs, or the service may not use it: " +
+            $"topic exchange '{Topic}' doesn't exist; subscription queue '{Topic}.vault' doesn't exist; " +
+            $"command queue '{OwnQueue}' doesn't exist; exchange of the command queue '{OtherQueue}' doesn't exist. " +
+            "Provision the broker's topology, then start the service again. Stopping.",
+            critical.Message);
     }
 
     // RabbitMQ refuses a passive declare of an object the user has no rights to, whether or not it exists.
@@ -182,8 +184,12 @@ public class RabbitTopologyCheckTests : IClassFixture<RabbitBehaviorTests.Rabbit
 
         Assert.Equal(1, exitCode());
         var critical = Assert.Single(host.Services.GetFakeLogCollector().GetSnapshot(), r => r.Level == LogLevel.Critical);
-        Assert.Contains($"topic exchange '{missingTopic}' is missing or the service may not use it", critical.Message);
-        Assert.Contains($"topic exchange '{Topic}' is missing or the service may not use it", critical.Message);
+        Assert.Equal(
+            "The message broker is missing topology this service needs, or the service may not use it: " +
+            $"topic exchange '{Topic}' is missing or the service may not use it; " +
+            $"topic exchange '{missingTopic}' is missing or the service may not use it. " +
+            "Provision the broker's topology, then start the service again. Stopping.",
+            critical.Message);
     }
 
     [Fact(Timeout = 60 * 1000)]
