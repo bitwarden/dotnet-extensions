@@ -51,7 +51,6 @@ public static class BitwardenClientServiceCollectionExtensions
                     environment.EnvironmentName))
             .ValidateOnStart();
 
-        // Counts what the request memo answered, on the host's meter factory.
         services.AddMetrics();
         services.TryAddSingleton<RequestMemoMetrics>();
 
@@ -104,7 +103,6 @@ public static class BitwardenClientServiceCollectionExtensions
 
         var keyed = KeyedOperations.FromAssembly(typeof(TImplementation).Assembly);
 
-        // Counts what the request memo answered, on the host's meter factory.
         services.AddMetrics();
         services.TryAddSingleton<RequestMemoMetrics>();
 
