@@ -30,8 +30,6 @@ public sealed class CallerProofTests
     private static CallerProof Proof(HttpContext? http, bool productService, CallerCredential? credential = CallerCredential.User) =>
         new(new Accessor(http), new StatedContext(credential), productService);
 
-    // --- A product service: the session it validated ----------------------------------------------------------------
-
     [Theory]
     [InlineData(CallerCredential.User)]
     [InlineData(CallerCredential.Organization)]
@@ -79,8 +77,6 @@ public sealed class CallerProofTests
 
         Assert.Null(Proof(http, productService: true).SubjectToken);
     }
-
-    // --- A domain service: the context token its call carried, once verified -----------------------------------------
 
     [Fact]
     public void DomainService_AVerifiedContextToken_IsThatToken()

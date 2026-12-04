@@ -43,7 +43,6 @@ public sealed class OrganizationCredentialTests
         Assert.Equal(Organization, OrganizationCredential.Of(Token(Organization.ToString())));
     }
 
-    // A person's organization session carries both, and is a person's, whatever its sub says.
     [Theory]
     [InlineData("a1000000-0000-4000-8000-00000000000a")]
     [InlineData("not-a-person")]
@@ -88,7 +87,6 @@ public sealed class OrganizationCredentialTests
         Assert.Null(OrganizationCredential.Accepted(Request(Token(Organization.ToString()), accepted: false)));
     }
 
-    // Claims on a principal that never authenticated prove nothing.
     [Fact]
     public void Accepted_Unauthenticated_Null()
     {

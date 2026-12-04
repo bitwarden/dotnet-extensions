@@ -4,8 +4,6 @@ using Microsoft.Extensions.Configuration;
 
 namespace Bitwarden.Server.Sdk.Authorization.Tests;
 
-// Forwarded headers: the address a request came from is its connection's, or the one a proxy it
-// trusts was connected from, and never one a client wrote itself.
 public sealed class ForwardedClientAddressTests
 {
     private static readonly IPAddress Proxy = IPAddress.Parse("172.18.0.9");
@@ -22,7 +20,6 @@ public sealed class ForwardedClientAddressTests
     [Fact]
     public async Task FromAKnownProxyByName_TheLastForwardedAddressIsTheClients()
     {
-        // The proxy appends who connected to it; what the client wrote before that is not believed.
         var actual = await Address(Proxy, "198.51.100.66, 203.0.113.9", Proxies(knownProxies: "proxy"));
 
         Assert.Equal(Browser, actual);
@@ -35,7 +32,6 @@ public sealed class ForwardedClientAddressTests
         Assert.Equal(Browser, await Address(Proxy, "203.0.113.9", Proxies(knownNetworks: "172.18.0.0/16")));
     }
 
-    // A client connecting directly says whatever it likes, and keeps its own address.
     [Fact]
     public async Task FromAnyoneElse_TheHeaderIsIgnored()
     {
@@ -88,14 +84,12 @@ public sealed class ForwardedClientAddressTests
         Assert.Equal(expected, await Scheme(IPAddress.Loopback, forwarded, Proxies()));
     }
 
-    // A proxy that took the request over plain http says so, over a connection of its own that is https.
     [Fact]
     public async Task FromAKnownProxy_AForwardedHttp_IsTheRequestsOverAnHttpsConnection()
     {
         Assert.Equal("http", await Scheme(Proxy, "http", Proxies(knownProxies: "proxy"), connection: "https"));
     }
 
-    // A client connecting directly can't make its plain request https.
     [Fact]
     public async Task FromAnyoneElse_TheForwardedSchemeIsIgnored()
     {
@@ -114,7 +108,6 @@ public sealed class ForwardedClientAddressTests
         Assert.Equal("http", await Scheme(Proxy, forwarded, Proxies(knownProxies: "proxy")));
     }
 
-    // A proxy that starts after the service is trusted once it can be found, without a restart.
     [Fact]
     public async Task AProxyThatCouldNotBeFound_IsLookedForAgainLater()
     {
