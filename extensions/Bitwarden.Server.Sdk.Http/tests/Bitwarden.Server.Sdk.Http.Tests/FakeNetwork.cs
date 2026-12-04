@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Sockets;
+using System.Security.Cryptography.X509Certificates;
 
 namespace Bitwarden.Server.Sdk.Http.Tests;
 
@@ -34,6 +35,7 @@ internal sealed class FakeNetwork(ScriptedServer? server, params (string Name, s
         var sender = Handler(proxy);
         sender.AllowAutoRedirect = false;
         sender.UseCookies = false;
+        sender.SslOptions.CertificateChainPolicy = new X509ChainPolicy { DisableCertificateDownloads = true };
         return sender;
     }
 

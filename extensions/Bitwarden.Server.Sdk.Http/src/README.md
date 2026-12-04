@@ -12,6 +12,48 @@ depends on ASP.NET Core. Serving TLS (a host's certificate, its listeners) belon
 
 ## How it works
 
+A guarded client's handlers, in the order a request passes through them:
+
+```mermaid
+flowchart LR
+    caller["Sending service's code<br/>(HttpClient)"] --> own["Handlers the client adds<br/>(credentials, retries)"]
+    own --> guard["SSRF guard<br/>(SsrfProtectionHandler)"]
+    guard --> logging["Factory's logging handler"]
+    logging --> sender["Sender<br/>(SocketsHttpHandler:<br/>no redirects, cookies or<br/>certificate downloads)"]
+    sender --> remote["Receiving service<br/>(an address someone else chose)"]
+    guard -. resolves and checks each hop .-> dns["DNS<br/>(SsrfResolver)"]
+```
+
+One request that the receiving service redirects once:
+
+```mermaid
+sequenceDiagram
+    participant Caller as Sending service
+    participant Guard as SSRF guard
+    participant DNS
+    participant Sender as Sender (SocketsHttpHandler)
+    participant First as Receiving service (first hop)
+    participant Next as Receiving service (redirect target)
+
+    Caller->>Guard: GET https://hooks.example/start
+    Guard->>DNS: Resolve hooks.example
+    DNS-->>Guard: Addresses
+    Note over Guard: Refuse if any address is internal or none resolves
+    Guard->>Sender: GET to the checked IP, Host: hooks.example
+    Sender->>First: Request
+    First-->>Sender: 302, Location: https://next.example/
+    Sender-->>Guard: 302
+    Note over Guard: Never follow https to http. Build the next hop fresh, without the original headers.
+    Guard->>DNS: Resolve next.example
+    DNS-->>Guard: Addresses
+    Guard->>Sender: GET to the checked IP, Host: next.example
+    Sender->>Next: Request
+    Next-->>Sender: 200
+    Sender-->>Guard: 200
+    Note over Guard: Put the host back on the request and the response's request
+    Guard-->>Caller: 200
+```
+
 `AddSsrfProtection()` and `AddCloudSsrfProtection()` register three things on a named client:
 
 - `SsrfProtectionHandler`, an additional delegating handler. It skips adding itself when the client already has one: a
@@ -22,14 +64,15 @@ depends on ASP.NET Core. Serving TLS (a host's certificate, its listeners) belon
   guard to the end of the additional handlers, so the client's own handlers never see a redirect hop; only a handler a
   filter registered earlier adds afterwards (the factory's logging handler) sits below it. It requires the primary
   handler to be a `SocketsHttpHandler`, not a `DelegatingHandler` wrapping one, which would see every hop. It turns that
-  handler's redirects and cookies off (cookies would be kept by the address each request is sent to, which many hosts
-  can share) and gives it to the guard as its `Sender`. Anything else fails the client's creation. A client whose
+  handler's redirects, cookies and certificate downloads off (cookies would be kept by the address each request is sent
+  to, which many hosts can share) and gives it to the guard as its `Sender`. Anything else fails the client's creation,
+  as does a chain policy with `CustomRootTrust`: a guarded client never trusts the internal authorities. A client whose
   handlers were cleared after the guard was added has no guard, and is left alone.
 
 The guard refuses to send unless its `Sender` is below it and still set up that way, so a filter that runs later and
-swaps or changes the primary handler can't turn redirects or cookies back on. It refuses a request that may use HTTP/3:
-a server's `Alt-Svc` header can name another host, which `SocketsHttpHandler` reaches over QUIC by resolving the name
-itself.
+swaps or changes the primary handler can't turn redirects, cookies or certificate downloads back on, or give it
+`CustomRootTrust`. It refuses a request that may use HTTP/3: a server's `Alt-Svc` header can name another host, which
+`SocketsHttpHandler` reaches over QUIC by resolving the name itself.
 
 For each hop, `SsrfProtectionHandler.CheckAsync` resolves the host (its `IdnHost` form for a name), refuses when any
 address is internal or none resolves, and picks the first IPv4 address (else the first address). `SendCheckedAsync`
