@@ -6,10 +6,12 @@ using Microsoft.Extensions.Hosting;
 
 namespace Bitwarden.Server.Sdk.MessageBroker.Tests;
 
+// The slow-commands queue and the slow subscription hold a message's lock for five seconds, the
+// shortest the broker allows, so a handler outlasts it quickly.
 [Collection(AzureServiceBusCollection.Name)]
 public class AzureServiceBusLockRenewalTests : IAsyncLifetime
 {
-    private static readonly TimeSpan PastTheLock = TimeSpan.FromSeconds(40);
+    private static readonly TimeSpan PastTheLock = TimeSpan.FromSeconds(8);
 
     private readonly AzureServiceBusFixture _fixture;
     private IHost? _host;
@@ -19,8 +21,8 @@ public class AzureServiceBusLockRenewalTests : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         await using var client = new ServiceBusClient(_fixture.GetConnectionString());
-        await DrainAsync(client.CreateReceiver("behavior", "behavior", Drain));
-        await DrainAsync(client.CreateReceiver("commands", Drain));
+        await DrainAsync(client.CreateReceiver("slow", "slow", Drain));
+        await DrainAsync(client.CreateReceiver("slow-commands", Drain));
     }
 
     private static readonly ServiceBusReceiverOptions Drain = new() { ReceiveMode = ServiceBusReceiveMode.ReceiveAndDelete };
@@ -68,12 +70,12 @@ public class AzureServiceBusLockRenewalTests : IAsyncLifetime
     {
         var host = await StartHostAsync(services =>
         {
-            services.AddPublisher<MyItemPayload, MyItem>("behavior");
-            services.AddMessageConsumer<MyItemPayload, MyItem, SlowItemConsumer>("behavior", "behavior");
+            services.AddPublisher<MyItemPayload, MyItem>("slow");
+            services.AddMessageConsumer<MyItemPayload, MyItem, SlowItemConsumer>("slow", "slow");
         });
         var id = Random.Shared.Next();
 
-        await host.Services.GetRequiredKeyedService<Publisher<MyItemPayload, MyItem>>(MessageBrokerKeys.Publisher<MyItemPayload>("behavior"))
+        await host.Services.GetRequiredKeyedService<Publisher<MyItemPayload, MyItem>>(MessageBrokerKeys.Publisher<MyItemPayload>("slow"))
             .Publish(new MyItem(id)).SendAsync(TestContext.Current.CancellationToken);
 
         await host.Services.GetRequiredService<SlowHandling>().AssertHandledOnceAsync(id);
@@ -84,12 +86,12 @@ public class AzureServiceBusLockRenewalTests : IAsyncLifetime
     {
         var host = await StartHostAsync(services =>
         {
-            services.AddCommandSender<SendMailPayload, SendMail>("commands");
-            services.AddCommandConsumer<SendMailPayload, SendMail, SlowMailConsumer>("commands");
+            services.AddCommandSender<SendMailPayload, SendMail>("slow-commands");
+            services.AddCommandConsumer<SendMailPayload, SendMail, SlowMailConsumer>("slow-commands");
         });
         var id = Random.Shared.Next();
 
-        await host.Services.GetRequiredKeyedService<Publisher<SendMailPayload, SendMail>>(MessageBrokerKeys.Publisher<SendMailPayload>("commands"))
+        await host.Services.GetRequiredKeyedService<Publisher<SendMailPayload, SendMail>>(MessageBrokerKeys.Publisher<SendMailPayload>("slow-commands"))
             .Publish(new SendMail(id)).SendAsync(TestContext.Current.CancellationToken);
 
         await host.Services.GetRequiredService<SlowHandling>().AssertHandledOnceAsync(id);
@@ -98,16 +100,16 @@ public class AzureServiceBusLockRenewalTests : IAsyncLifetime
     [Fact(Timeout = 120 * 1000)]
     public async Task AHandlerThatOutlastsTheRenewalBoundLosesItsCommand()
     {
-        // Renewal stops after two seconds, so the 40-second handler's 30-second lock expires.
+        // Renewal stops after two seconds, so the 8-second handler's 5-second lock expires.
         var host = await StartHostAsync(services =>
         {
-            services.AddCommandSender<SendMailPayload, SendMail>("commands");
-            services.AddCommandConsumer<SendMailPayload, SendMail, SlowMailConsumer>("commands");
+            services.AddCommandSender<SendMailPayload, SendMail>("slow-commands");
+            services.AddCommandConsumer<SendMailPayload, SendMail, SlowMailConsumer>("slow-commands");
         }, new() { ["MaxLockRenewalDuration"] = "00:00:02" });
         var id = Random.Shared.Next();
         var handling = host.Services.GetRequiredService<SlowHandling>();
 
-        await host.Services.GetRequiredKeyedService<Publisher<SendMailPayload, SendMail>>(MessageBrokerKeys.Publisher<SendMailPayload>("commands"))
+        await host.Services.GetRequiredKeyedService<Publisher<SendMailPayload, SendMail>>(MessageBrokerKeys.Publisher<SendMailPayload>("slow-commands"))
             .Publish(new SendMail(id)).SendAsync(TestContext.Current.CancellationToken);
 
         while (!handling.Started.Any(s => s.Id == id && s.DeliveryCount == 2))
