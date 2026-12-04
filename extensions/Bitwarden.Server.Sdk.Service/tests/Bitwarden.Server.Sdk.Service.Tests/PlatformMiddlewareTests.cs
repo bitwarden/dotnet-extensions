@@ -101,6 +101,9 @@ public sealed class PlatformMiddlewareTests
 
         Assert.Equal(HttpStatusCode.NoContent, first.StatusCode);
         Assert.Equal(HttpStatusCode.TooManyRequests, second.StatusCode);
+        Assert.Equal(
+            "Slow down! Too many requests. Try again in 1m.",
+            (await ProductServiceAttributeTests.FirstError(second)).GetProperty("detail").GetString());
         Assert.Equal(1, seen.Handled);
     }
 
@@ -117,6 +120,9 @@ public sealed class PlatformMiddlewareTests
         using var response = await service.Client().PostAsync(SpanningPath, content: null, Token);
 
         Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        Assert.Equal(
+            "An unexpected error occurred. Quote the error id when reporting this.",
+            (await ProductServiceAttributeTests.FirstError(response)).GetProperty("detail").GetString());
         Assert.Equal(0, seen.Handled);
     }
 

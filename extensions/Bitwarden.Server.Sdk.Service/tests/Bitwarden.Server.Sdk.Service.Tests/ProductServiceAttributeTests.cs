@@ -21,6 +21,10 @@ public sealed class ProductServiceAttributeTests : IAsyncLifetime
     private static readonly Guid PersonA = new("a1000000-0000-4000-8000-00000000000a");
     private static readonly Guid PersonB = new("b2000000-0000-4000-8000-00000000000b");
 
+    private const string UserHeaderRefused =
+        "The 'Bitwarden-User' header is not accepted by this service. It is a product service, called by "
+        + "people, so whom a request concerns is what the session token names.";
+
     private SessionHost _service = null!;
 
     public async ValueTask InitializeAsync() => _service = await SessionHost.StartAsync(productService: true);
@@ -38,7 +42,7 @@ public sealed class ProductServiceAttributeTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var error = await FirstError(response);
         Assert.Equal("invalid-request", error.GetProperty("code").GetString());
-        Assert.Contains(BitwardenHeaders.User, error.GetProperty("detail").GetString(), StringComparison.Ordinal);
+        Assert.Equal(UserHeaderRefused, error.GetProperty("detail").GetString());
         Assert.Equal(BitwardenHeaders.User, error.GetProperty("source").GetProperty("header").GetString());
     }
 
@@ -53,6 +57,7 @@ public sealed class ProductServiceAttributeTests : IAsyncLifetime
         using var response = await _service.Client().SendAsync(request, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(UserHeaderRefused, (await FirstError(response)).GetProperty("detail").GetString());
     }
 
     [Fact]
@@ -75,7 +80,9 @@ public sealed class ProductServiceAttributeTests : IAsyncLifetime
         using var response = await _service.Client().SendAsync(request, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
-        Assert.Equal("unauthenticated", (await FirstError(response)).GetProperty("code").GetString());
+        var error = await FirstError(response);
+        Assert.Equal("unauthenticated", error.GetProperty("code").GetString());
+        Assert.Equal("A valid access token is required.", error.GetProperty("detail").GetString());
     }
 
     // The scope is the credential's, checked against the person's token as in any other service.
@@ -87,6 +94,7 @@ public sealed class ProductServiceAttributeTests : IAsyncLifetime
         using var response = await _service.Client().SendAsync(request, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Equal($"The '{SessionHost.Scope}' scope is required.", (await FirstError(response)).GetProperty("detail").GetString());
     }
 
     [Fact]
@@ -242,6 +250,7 @@ public sealed class ProductServiceAttributeTests : IAsyncLifetime
 
         Assert.True(derived.Identity.IsProductService);
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(UserHeaderRefused, (await FirstError(response)).GetProperty("detail").GetString());
     }
 
     internal static HttpRequestMessage Get(string path, string token)
@@ -290,7 +299,7 @@ public sealed class ProductServiceAttributeTests : IAsyncLifetime
                 : null;
     }
 
-    private static async Task<JsonElement> FirstError(HttpResponseMessage response)
+    internal static async Task<JsonElement> FirstError(HttpResponseMessage response)
     {
         using var document = JsonDocument.Parse(
             await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));

@@ -28,6 +28,10 @@ public sealed class ContextHeadersTests : IAsyncLifetime
 
     public async ValueTask DisposeAsync() => await _domain.DisposeAsync();
 
+    private const string AssertedPersonRefused =
+        "This operation acts for a person only on their own request: the call's context must be delegated from "
+        + "their token, not asserted by the calling service.";
+
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     private static DefaultHttpContext Request() => new()
@@ -124,7 +128,7 @@ public sealed class ContextHeadersTests : IAsyncLifetime
     {
         var response = await Probe(SessionHost.SignedContext(user: Named, mode: ContextToken.Asserted));
 
-        await AssertRefused(response, HttpStatusCode.Forbidden, BitwardenHeaders.Delegation);
+        await AssertRefused(response, HttpStatusCode.Forbidden, BitwardenHeaders.Delegation, AssertedPersonRefused);
     }
 
     // A further hop of an asserted context was admitted where it was first asserted: only a live call into a service
@@ -161,7 +165,7 @@ public sealed class ContextHeadersTests : IAsyncLifetime
             mode: ContextToken.Asserted,
             claims: new Dictionary<string, object?> { [ContextToken.ActorClaim] = actor }));
 
-        await AssertRefused(response, HttpStatusCode.Forbidden, BitwardenHeaders.Delegation);
+        await AssertRefused(response, HttpStatusCode.Forbidden, BitwardenHeaders.Delegation, AssertedPersonRefused);
     }
 
     // Naming nobody, it is the service's own call, bounded by its scopes.
@@ -184,10 +188,14 @@ public sealed class ContextHeadersTests : IAsyncLifetime
 
         using var response = await _domain.Client().SendAsync(request, Token);
 
-        Assert.Equal(expected, response.StatusCode);
         if (expected == HttpStatusCode.OK)
         {
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             Assert.Equal(Named, await ProductServiceAttributeTests.ActingUser(response));
+        }
+        else
+        {
+            await AssertRefused(response, expected, BitwardenHeaders.Delegation, AssertedPersonRefused);
         }
     }
 
@@ -199,12 +207,13 @@ public sealed class ContextHeadersTests : IAsyncLifetime
         return await _domain.Client().SendAsync(request, Token);
     }
 
-    private static async Task AssertRefused(HttpResponseMessage response, HttpStatusCode status, string header)
+    private static async Task AssertRefused(HttpResponseMessage response, HttpStatusCode status, string header, string detail)
     {
         Assert.Equal(status, response.StatusCode);
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Token));
         var error = document.RootElement.GetProperty("errors")[0];
         Assert.Equal(header, error.GetProperty("source").GetProperty("header").GetString());
+        Assert.Equal(detail, error.GetProperty("detail").GetString());
     }
 
     private static async Task<JsonElement> Error(HttpContext http)

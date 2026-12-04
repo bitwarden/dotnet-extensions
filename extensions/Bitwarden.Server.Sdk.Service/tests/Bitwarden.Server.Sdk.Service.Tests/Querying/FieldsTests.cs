@@ -56,6 +56,9 @@ public sealed class FieldsTests
         var refusal = Assert.Throws<InvalidFieldsException>(() => new Fields<Probe>(["note", "nope"]));
 
         Assert.Equal("fields[probe]", Assert.Single(refusal.Errors).Source!.Parameter);
+        Assert.Equal(
+            "The 'fields[probe]' parameter names 'nope', which is not one of the resource's attributes.",
+            refusal.Message);
     }
 
     [Fact]
@@ -90,6 +93,9 @@ public sealed class FieldsTests
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         var error = body.RootElement.GetProperty("errors")[0];
         Assert.Equal("fields[probe]", error.GetProperty("source").GetProperty("parameter").GetString());
+        Assert.Equal(
+            "The 'fields[probe]' parameter names 'nope', which is not one of the resource's attributes.",
+            error.GetProperty("detail").GetString());
     }
 
     [Fact]

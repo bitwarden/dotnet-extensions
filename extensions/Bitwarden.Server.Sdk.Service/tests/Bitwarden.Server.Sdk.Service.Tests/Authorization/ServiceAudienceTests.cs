@@ -1,6 +1,8 @@
 using System.Net;
+using System.Text.Json;
 using Bitwarden.Server.Sdk.Authorization;
 using Bitwarden.Server.Sdk.Context;
+using Bitwarden.Server.Sdk.Errors;
 using Bitwarden.Server.Sdk.Service.Tests.TestHost;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.DependencyInjection;
@@ -68,7 +70,7 @@ public sealed class ServiceAudienceTests
 
         using var response = await Send(service, [AnotherProduct], Person);
 
-        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        await AssertUnauthenticated(response);
     }
 
     // The bare session: its one use is as the subject of Identity's exchange.
@@ -79,7 +81,7 @@ public sealed class ServiceAudienceTests
 
         using var response = await Send(service, [Session], Person);
 
-        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        await AssertUnauthenticated(response);
     }
 
     // The platform's audience is a service's; a person's token naming it is no product's.
@@ -90,7 +92,7 @@ public sealed class ServiceAudienceTests
 
         using var response = await Send(service, [TokenAudience.Platform], Person);
 
-        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        await AssertUnauthenticated(response);
     }
 
     [Fact]
@@ -100,7 +102,7 @@ public sealed class ServiceAudienceTests
 
         using var response = await Send(service, [], Person);
 
-        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        await AssertUnauthenticated(response);
     }
 
     // RFC 7519: a token naming several audiences is for each of them.
@@ -134,7 +136,7 @@ public sealed class ServiceAudienceTests
 
         using var response = await Send(service, [TokenAudience.Platform], user: null);
 
-        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        await AssertUnauthenticated(response);
     }
 
     // A token Identity issued another service's caller for another callee.
@@ -145,7 +147,7 @@ public sealed class ServiceAudienceTests
 
         using var response = await Send(service, ["another-domain-service"], user: null);
 
-        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        await AssertUnauthenticated(response);
     }
 
     // A person's product token never reaches a domain service; if one did, it is refused.
@@ -156,7 +158,7 @@ public sealed class ServiceAudienceTests
 
         using var response = await Send(service, [AnotherProduct], user: null);
 
-        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        await AssertUnauthenticated(response);
     }
 
     [Fact]
@@ -166,7 +168,7 @@ public sealed class ServiceAudienceTests
 
         using var response = await Send(service, [Session], Person);
 
-        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        await AssertUnauthenticated(response);
     }
 
     // --- What a service can and can't change ---------------------------------------------------
@@ -200,7 +202,7 @@ public sealed class ServiceAudienceTests
 
         using var response = await Send(service, [AnotherProduct], Person);
 
-        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        await AssertUnauthenticated(response);
     }
 
     // Only the bearer scheme a service authenticates its callers with: another scheme's audiences are its own business.
@@ -216,6 +218,13 @@ public sealed class ServiceAudienceTests
         Assert.Equal("another-audience", options.TokenValidationParameters.ValidAudience);
         Assert.Null(options.TokenValidationParameters.ValidAudiences);
         Assert.False(options.TokenValidationParameters.ValidateAudience);
+    }
+
+    private static async Task AssertUnauthenticated(HttpResponseMessage response)
+    {
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(ErrorDetails.Unauthenticated, document.RootElement.GetProperty("errors")[0].GetProperty("detail").GetString());
     }
 
     private static async Task<HttpResponseMessage> Send(SessionHost service, string[] audiences, Guid? user)

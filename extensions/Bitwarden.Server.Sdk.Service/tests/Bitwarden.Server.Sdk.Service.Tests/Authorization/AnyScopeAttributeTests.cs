@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using Bitwarden.Server.Sdk.Context;
+using Bitwarden.Server.Sdk.Errors;
 using Bitwarden.Server.Sdk.Service.Tests.TestHost;
 
 namespace Bitwarden.Server.Sdk.Service.Tests.Authorization;
@@ -11,7 +12,7 @@ namespace Bitwarden.Server.Sdk.Service.Tests.Authorization;
 /// </summary>
 public sealed class AnyScopeAttributeTests
 {
-    private static async Task<(HttpStatusCode Status, string? Note)> Get(SessionHost service, string? token)
+    private static async Task<(HttpStatusCode Status, string? Note, string? Detail)> Get(SessionHost service, string? token)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/probes/any-scope");
         if (token is not null)
@@ -20,13 +21,13 @@ public sealed class AnyScopeAttributeTests
         }
 
         using var response = await service.Client().SendAsync(request, TestContext.Current.CancellationToken);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         if (response.StatusCode != HttpStatusCode.OK)
         {
-            return (response.StatusCode, null);
+            return (response.StatusCode, null, Detail(document));
         }
 
-        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
-        return (response.StatusCode, document.RootElement.GetProperty("data").GetProperty("attributes").GetProperty("note").GetString());
+        return (response.StatusCode, document.RootElement.GetProperty("data").GetProperty("attributes").GetProperty("note").GetString(), null);
     }
 
     [Theory]
@@ -36,7 +37,7 @@ public sealed class AnyScopeAttributeTests
     {
         await using var service = await SessionHost.StartAsync(productService: false);
 
-        var (status, note) = await Get(service, SessionHost.Token(null, scope));
+        var (status, note, _) = await Get(service, SessionHost.Token(null, scope));
 
         Assert.Equal(HttpStatusCode.OK, status);
         Assert.Equal(expected, note);
@@ -47,9 +48,10 @@ public sealed class AnyScopeAttributeTests
     {
         await using var service = await SessionHost.StartAsync(productService: false);
 
-        var (status, _) = await Get(service, SessionHost.Token(null, SessionHost.WriteScope));
+        var (status, _, detail) = await Get(service, SessionHost.Token(null, SessionHost.WriteScope));
 
         Assert.Equal(HttpStatusCode.Forbidden, status);
+        Assert.Equal("One of the 'probes.read', 'probes.other' scopes is required.", detail);
     }
 
     [Fact]
@@ -57,9 +59,10 @@ public sealed class AnyScopeAttributeTests
     {
         await using var service = await SessionHost.StartAsync(productService: false);
 
-        var (status, _) = await Get(service, null);
+        var (status, _, detail) = await Get(service, null);
 
         Assert.Equal(HttpStatusCode.Unauthorized, status);
+        Assert.Equal(ErrorDetails.Unauthenticated, detail);
     }
 
     // Its provider left forbidden, as by default: a call naming one is refused, whichever scope it holds.
@@ -74,5 +77,10 @@ public sealed class AnyScopeAttributeTests
         using var response = await service.Client().SendAsync(request, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Equal($"The '{BitwardenHeaders.Provider}' header is not accepted by this operation.", Detail(document));
     }
+
+    private static string? Detail(JsonDocument document) =>
+        document.RootElement.GetProperty("errors")[0].GetProperty("detail").GetString();
 }

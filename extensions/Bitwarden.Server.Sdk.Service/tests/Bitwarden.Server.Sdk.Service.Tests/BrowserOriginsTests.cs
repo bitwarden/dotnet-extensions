@@ -102,6 +102,10 @@ public sealed class BrowserOriginsTests
         using var response = await Send(service, request);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(
+            "The 'Bitwarden-Organization' header is not accepted by this service. It is a product service, called by "
+            + "people, so whom a request concerns is what the session token names.",
+            (await ProductServiceAttributeTests.FirstError(response)).GetProperty("detail").GetString());
         Assert.Equal(WebVault, Header(response, "Access-Control-Allow-Origin"));
     }
 
@@ -230,6 +234,9 @@ public sealed class BrowserOriginsTests
         using var response = await Send(service, request);
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal(
+            "A valid access token is required.",
+            (await ProductServiceAttributeTests.FirstError(response)).GetProperty("detail").GetString());
         Assert.Equal(WebVault, Header(response, "Access-Control-Allow-Origin"));
     }
 
@@ -243,6 +250,10 @@ public sealed class BrowserOriginsTests
         using var response = await Send(service, request);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(
+            "The 'Bitwarden-User' header is not accepted by this service. It is a product service, called by "
+            + "people, so whom a request concerns is what the session token names.",
+            (await ProductServiceAttributeTests.FirstError(response)).GetProperty("detail").GetString());
         Assert.Equal(WebVault, Header(response, "Access-Control-Allow-Origin"));
     }
 
@@ -261,13 +272,35 @@ public sealed class BrowserOriginsTests
     [Theory]
     [InlineData("*")]
     [InlineData("")]
+    public async Task Build_AnyOrigin_RefusedAtStartup(string origin)
+    {
+        var failure = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => Start(productService: false, origin));
+
+        Assert.Equal(
+            $"'{origin}' in Service:BrowserOrigins is not a browser origin. Name each origin; admitting any origin is not supported.",
+            failure.Message);
+    }
+
+    [Theory]
+    [InlineData("http://web.*.localhost:8888")]
+    [InlineData("http://*web.localhost:8888")]
+    [InlineData("http://*.*.localhost:8888")]
+    public async Task Build_WildcardNotLeadingTheHost_RefusedAtStartup(string origin)
+    {
+        var failure = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => Start(productService: false, origin));
+
+        Assert.Equal(
+            $"'{origin}' in Service:BrowserOrigins is not a browser origin. A wildcard may only lead the host, as in 'http://*.example.com'.",
+            failure.Message);
+    }
+
+    [Theory]
     [InlineData("http://web.localhost:8888/")]
     [InlineData("http://web.localhost:8888/vault")]
     [InlineData("web.localhost:8888")]
     [InlineData("ftp://web.localhost:8888")]
-    [InlineData("http://web.*.localhost:8888")]
-    [InlineData("http://*web.localhost:8888")]
-    [InlineData("http://*.*.localhost:8888")]
     [InlineData("http://web.localhost:80")]
     [InlineData("http://user@web.localhost:8888")]
     public async Task Build_OriginABrowserNeverSends_RefusedAtStartup(string origin)
@@ -275,7 +308,9 @@ public sealed class BrowserOriginsTests
         var failure = await Assert.ThrowsAsync<InvalidOperationException>(
             () => Start(productService: false, origin));
 
-        Assert.Contains("Service:BrowserOrigins", failure.Message, StringComparison.Ordinal);
+        Assert.Equal(
+            $"'{origin}' in Service:BrowserOrigins is not a browser origin. Write it as a browser sends it: scheme, host and any non-default port, with no path or trailing slash.",
+            failure.Message);
     }
 
     [Fact]
@@ -322,7 +357,9 @@ public sealed class BrowserOriginsTests
             productService: false,
             new Dictionary<string, string?> { ["Service:PublicIdentityUrl"] = "identity.localhost:8888" }));
 
-        Assert.Contains("Service:PublicIdentityUrl", failure.Message, StringComparison.Ordinal);
+        Assert.Equal(
+            "'identity.localhost:8888' in Service:PublicIdentityUrl is not an absolute http or https URL.",
+            failure.Message);
     }
 
     private static Task<SessionHost> Start(bool productService, params string[] origins)

@@ -121,16 +121,16 @@ public sealed class InternalTlsTrustTests : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData("missing.pem")]
-    [InlineData("empty.pem")]
-    public void Start_AnAuthorityThatCantBeRead_Throws(string file)
+    [InlineData("missing.pem", "can't be read as PEM certificates")]
+    [InlineData("empty.pem", "holds no certificate")]
+    public void Start_AnAuthorityThatCantBeRead_Throws(string file, string problem)
     {
         File.WriteAllText(Path.Combine(_directory, "empty.pem"), "not a certificate");
 
         var exception = Assert.Throws<InvalidOperationException>(
             () => new ServiceTls { CertificateAuthorities = [Path.Combine(_directory, file)] }.LoadAuthorities());
 
-        Assert.Contains(file, exception.Message, StringComparison.Ordinal);
+        Assert.Equal($"Tls:CertificateAuthorities names '{Path.Combine(_directory, file)}', which {problem}.", exception.Message);
     }
 
     // Checked as the service starts, not when the first request needs Identity's keys.
@@ -150,7 +150,9 @@ public sealed class InternalTlsTrustTests : IAsyncLifetime
 
         var exception = await Assert.ThrowsAsync<OptionsValidationException>(() => app.StartAsync(Token));
 
-        Assert.Contains("Tls:RequireHttps", exception.Message, StringComparison.Ordinal);
+        Assert.Equal(
+            "Tls:RequireHttps is set, and the bearer handler's authority, 'http://identity.internal', is not https.",
+            exception.Message);
     }
 
     // Tls:RequireHttps: Identity's keys are fetched from an https authority or the service doesn't start.

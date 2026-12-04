@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using Bitwarden.Server.Sdk.Authorization;
 using Bitwarden.Server.Sdk.Context;
+using Bitwarden.Server.Sdk.Errors;
 using Bitwarden.Server.Sdk.Service.Tests.TestHost;
 
 namespace Bitwarden.Server.Sdk.Service.Tests.Authorization;
@@ -112,6 +113,8 @@ public sealed class RequestNamedOwnerTests : IAsyncLifetime
         using var response = await _service.Client().SendAsync(request, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(ErrorDetails.Unauthenticated, document.RootElement.GetProperty("errors")[0].GetProperty("detail").GetString());
     }
 
     private async Task<HttpResponseMessage> Post(string path, object body)

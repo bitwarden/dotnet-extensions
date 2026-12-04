@@ -68,7 +68,9 @@ public sealed class StandardActionAttributeTests
     [InlineData(" ")]
     public void Template_Blank_Refused(string template)
     {
-        Assert.ThrowsAny<ArgumentException>(() => new StandardActionAttribute("mark", template));
+        var refusal = Assert.ThrowsAny<ArgumentException>(() => new StandardActionAttribute("mark", template));
+
+        Assert.Equal("template", refusal.ParamName);
     }
 
     [Fact]

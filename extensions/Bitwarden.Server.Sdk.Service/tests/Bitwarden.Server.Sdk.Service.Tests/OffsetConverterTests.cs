@@ -37,8 +37,12 @@ public sealed class OffsetConverterTests
     {
         var converter = new UtcDates.OffsetConverter();
 
-        Assert.Throws<ArgumentNullException>(() => converter.Write(null!, DateTimeOffset.UnixEpoch, JsonSerializerOptions.Default));
-        Assert.Throws<ArgumentNullException>(() => converter.WriteAsPropertyName(null!, DateTimeOffset.UnixEpoch, JsonSerializerOptions.Default));
+        Assert.Equal(
+            "writer",
+            Assert.Throws<ArgumentNullException>(() => converter.Write(null!, DateTimeOffset.UnixEpoch, JsonSerializerOptions.Default)).ParamName);
+        Assert.Equal(
+            "writer",
+            Assert.Throws<ArgumentNullException>(() => converter.WriteAsPropertyName(null!, DateTimeOffset.UnixEpoch, JsonSerializerOptions.Default)).ParamName);
     }
 
     private sealed record Stamped([property: JsonConverter(typeof(UtcDates.OffsetConverter))] DateTimeOffset At);

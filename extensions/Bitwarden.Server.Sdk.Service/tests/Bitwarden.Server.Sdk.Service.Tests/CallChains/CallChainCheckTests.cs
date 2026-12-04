@@ -3,9 +3,11 @@ using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using System.Net;
 using System.Security.Claims;
+using System.Text.Json;
 using Bitwarden.Server.Sdk.Authorization;
 using Bitwarden.Server.Sdk.Authorization.CallChains;
 using Bitwarden.Server.Sdk.Context;
+using Bitwarden.Server.Sdk.Errors;
 using Bitwarden.Server.Sdk.Service.Tests.TestHost;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
@@ -81,6 +83,10 @@ public sealed class CallChainCheckTests
         using var response = await Send(host, "downstream", SessionHost.Token(Guid.NewGuid(), SessionHost.Scope), $"forged-service,{Self}");
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(
+            $"The '{BitwardenHeaders.CallChain}' header is not accepted by this service. It is a product service, called by "
+            + "people, so whom a request concerns is what the session token names.",
+            await Detail(response));
         Assert.Empty(host.Recorded.Downstream);
     }
 
@@ -145,6 +151,7 @@ public sealed class CallChainCheckTests
         using var response = await Send(host, "downstream", ServiceToken(), $"organization-service,{Self},billing-service");
 
         Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        Assert.Equal(ErrorDetails.InternalError, await Detail(response));
         Assert.Empty(host.Recorded.Downstream);
     }
 
@@ -218,7 +225,12 @@ public sealed class CallChainCheckTests
 
         if (refused)
         {
-            await Assert.ThrowsAsync<CallReentryException>(() => check.InvokeAsync(http));
+            var refusal = await Assert.ThrowsAsync<CallReentryException>(() => check.InvokeAsync(http));
+            Assert.Equal(
+                "Refused a re-entry into (unmatched): it was called back while a request of this service waited on the call "
+                + "(call chain identity-service,organization-service,identity-service). "
+                + "Remove the loop-back, or declare it with [AcceptsReentry]; CallChain:RefuseReentry is on.",
+                refusal.Message);
             Assert.False(passed);
         }
         else
@@ -249,7 +261,8 @@ public sealed class CallChainCheckTests
     public void AcceptsReentry_SaysWhy()
     {
         Assert.Equal("Why.", new AcceptsReentryAttribute("Why.").Reason);
-        Assert.Throws<ArgumentException>(() => new AcceptsReentryAttribute(" "));
+        var refusal = Assert.Throws<ArgumentException>(() => new AcceptsReentryAttribute(" "));
+        Assert.Equal("An accepted re-entry says why. (Parameter 'reason')", refusal.Message);
 
         var usage = (AttributeUsageAttribute)Attribute.GetCustomAttribute(
             typeof(AcceptsReentryAttribute), typeof(AttributeUsageAttribute))!;
@@ -269,6 +282,12 @@ public sealed class CallChainCheckTests
     /// A service's token, as <c>internal.some-service</c>.
     /// </summary>
     private static string ServiceToken() => SessionHost.Token(user: null, SessionHost.Scope);
+
+    private static async Task<string?> Detail(HttpResponseMessage response)
+    {
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Token));
+        return document.RootElement.GetProperty("errors")[0].GetProperty("detail").GetString();
+    }
 
     private static async Task<HttpResponseMessage> Send(SessionHost host, string probe, string token, string? chain)
     {

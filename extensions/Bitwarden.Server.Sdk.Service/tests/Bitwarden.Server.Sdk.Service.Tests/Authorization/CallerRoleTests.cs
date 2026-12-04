@@ -47,6 +47,7 @@ public sealed class CallerRoleTests : IAsyncLifetime
         var error = await FirstError(response);
         Assert.Equal("invalid-request", error.GetProperty("code").GetString());
         Assert.Equal(header, error.GetProperty("source").GetProperty("header").GetString());
+        Assert.Equal(ProductServiceRefusal(header), error.GetProperty("detail").GetString());
     }
 
     // Refused before authentication: the answer is the same whatever the token, or with none.
@@ -59,6 +60,9 @@ public sealed class CallerRoleTests : IAsyncLifetime
         using var response = await _service.Client().SendAsync(request, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(
+            ProductServiceRefusal(BitwardenHeaders.Organization),
+            (await FirstError(response)).GetProperty("detail").GetString());
     }
 
     // A role claim with no organization claim names no organization it could count for.
@@ -202,6 +206,7 @@ public sealed class CallerRoleTests : IAsyncLifetime
         using var response = await _service.Client().SendAsync(request, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal(ErrorDetails.NotFound, (await FirstError(response)).GetProperty("detail").GetString());
     }
 
     [Fact]
@@ -310,7 +315,10 @@ public sealed class CallerRoleTests : IAsyncLifetime
             productService: true,
             services: services => services.RemoveAll<ICurrentStanding>()));
 
-        Assert.Contains(nameof(ICurrentStanding), failure.Message, StringComparison.Ordinal);
+        Assert.Equal(
+            "A product service authorizes a person from their current standing, and no ICurrentStanding is "
+            + "registered. Register the implementation the standing's owner provides.",
+            failure.Message);
     }
 
     [Fact]
@@ -369,6 +377,10 @@ public sealed class CallerRoleTests : IAsyncLifetime
 
         return document.RootElement.GetProperty("data").GetProperty("attributes").GetProperty("note").GetString();
     }
+
+    private static string ProductServiceRefusal(string header) =>
+        $"The '{header}' header is not accepted by this service. It is a product service, called by "
+        + "people, so whom a request concerns is what the session token names.";
 
     private static async Task<JsonElement> FirstError(HttpResponseMessage response)
     {

@@ -17,7 +17,9 @@ public sealed class ProductDomainServiceAttributeTests
     {
         var error = Assert.Throws<InvalidOperationException>(() => new BothKindsProbe());
 
-        Assert.Contains("[ProductService] and [ProductDomainService]", error.Message);
+        Assert.Equal(
+            "BothKindsProbe is marked both [ProductService] and [ProductDomainService]; a service is one or the other.",
+            error.Message);
     }
 
     [ProductDomainService]

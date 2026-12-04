@@ -48,6 +48,7 @@ public sealed class FeatureCheckTests
         var error = document.RootElement.GetProperty("errors")[0];
         Assert.Equal("404", error.GetProperty("status").GetString());
         Assert.Equal("not-found", error.GetProperty("code").GetString());
+        Assert.Equal("No resource exists at this address.", error.GetProperty("detail").GetString());
     }
 
     // A flag nobody configured is off.
@@ -60,6 +61,9 @@ public sealed class FeatureCheckTests
         using var response = await service.Client().SendAsync(request, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal(
+            "No resource exists at this address.",
+            (await ProductServiceAttributeTests.FirstError(response)).GetProperty("detail").GetString());
     }
 
     // Authorization first: a caller without a session learns nothing
@@ -74,6 +78,9 @@ public sealed class FeatureCheckTests
         using var response = await service.Client().GetAsync(Path, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal(
+            "A valid access token is required.",
+            (await ProductServiceAttributeTests.FirstError(response)).GetProperty("detail").GetString());
     }
 
     // An operation with no flag is untouched by the check.

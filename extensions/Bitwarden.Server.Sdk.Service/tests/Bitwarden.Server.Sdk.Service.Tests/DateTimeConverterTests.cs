@@ -44,8 +44,17 @@ public sealed class DateTimeConverterTests
     }
 
     [Fact]
-    public void Write_NoWriter_Throws() =>
-        Assert.Throws<ArgumentNullException>(() => new UtcDates.DateTimeConverter().Write(null!, DateTime.UnixEpoch, JsonSerializerOptions.Default));
+    public void Write_NoWriter_Throws()
+    {
+        var converter = new UtcDates.DateTimeConverter();
+
+        Assert.Equal(
+            "writer",
+            Assert.Throws<ArgumentNullException>(() => converter.Write(null!, DateTime.UnixEpoch, JsonSerializerOptions.Default)).ParamName);
+        Assert.Equal(
+            "writer",
+            Assert.Throws<ArgumentNullException>(() => converter.WriteAsPropertyName(null!, DateTime.UnixEpoch, JsonSerializerOptions.Default)).ParamName);
+    }
 
     private sealed record Stamped([property: JsonConverter(typeof(UtcDates.DateTimeConverter))] DateTime At);
 }

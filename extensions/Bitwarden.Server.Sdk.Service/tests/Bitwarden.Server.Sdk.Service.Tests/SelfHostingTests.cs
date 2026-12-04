@@ -1,5 +1,4 @@
 using System.Net;
-using System.Text.Json;
 using Bitwarden.Server.Sdk.Environment;
 using Bitwarden.Server.Sdk.Resources;
 using Bitwarden.Server.Sdk.Service.Tests.TestHost;
@@ -65,10 +64,9 @@ public sealed class SelfHostingTests
         await using var service = await SessionHost.StartAsync(productService: false, selfHosted ? SelfHosted : null);
 
         using var response = await Get(service, probe);
-        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
-        Assert.Contains(detail, JsonDocument.Parse(body).RootElement.GetRawText());
+        Assert.Equal(detail, (await ProductServiceAttributeTests.FirstError(response)).GetProperty("detail").GetString());
     }
 
     [Theory]

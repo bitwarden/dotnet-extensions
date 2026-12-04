@@ -51,8 +51,10 @@ public sealed class DecimalSchemaTransformerTests
     [Fact]
     public async Task TransformAsync_NoContext_Throws()
     {
-        await Assert.ThrowsAsync<ArgumentNullException>(() =>
+        var refusal = await Assert.ThrowsAsync<ArgumentNullException>(() =>
             new DecimalSchemaTransformer().TransformAsync(new OpenApiSchema(), null!, TestContext.Current.CancellationToken));
+
+        Assert.Equal("context", refusal.ParamName);
     }
 
     private static Task Transform(OpenApiSchema schema, Type type) =>

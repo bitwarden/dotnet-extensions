@@ -32,9 +32,7 @@ public sealed class OperationWritesTests
             () => host.Client.PostAsync("/undeclared", content: null, Token));
 
         Assert.Equal(1, Writes.Made("undeclared"));
-        Assert.Contains("database, then billing-service", refused.Message, StringComparison.Ordinal);
-        Assert.Contains("[SpansServices(SpanShape.", refused.Message, StringComparison.Ordinal);
-        Assert.Contains("Bitwarden.Server.Sdk.Sagas PACKAGE.md", refused.Message, StringComparison.Ordinal);
+        Assert.Equal(Refusal(Assert.Single(host.Spans).Operation), refused.Message);
         Assert.Contains(host.Logs, log => log.Level == LogLevel.Warning && log.Message.Contains("Undeclared writes across services", StringComparison.Ordinal));
         Assert.Contains(host.Spans, span => span.Operation.Contains("Undeclared", StringComparison.Ordinal) && !span.Declared);
     }
@@ -97,8 +95,22 @@ public sealed class OperationWritesTests
     {
         await using var host = await Host.StartAsync(refuse: true);
 
-        await Assert.ThrowsAsync<UndeclaredSpanException>(() => host.Client.PostAsync("/caught", content: null, Token));
+        var refused = await Assert.ThrowsAsync<UndeclaredSpanException>(() => host.Client.PostAsync("/caught", content: null, Token));
+
+        Assert.Equal(Refusal(Assert.Single(host.Spans).Operation), refused.Message);
     }
+
+    private static string Refusal(string operation) =>
+        $"Refused a write of {operation}: it writes in more than one place (database, then billing-service), at least one of them "
+        + "another service called synchronously, and doesn't say how it handles a failure part way. "
+        + "Nothing rolls such writes back together, so a failure after the first leaves the operation half done. "
+        + "Decide how this operation recovers, make the code do it, then declare it on the endpoint's handler "
+        + "method (or the message handler's, outbox handler's or job's class): "
+        + "[SpansServices(SpanShape.X, \"how it does it, and the decision\")], where X is Compensated, "
+        + "IrreversibleLast, RetrySafeByState or StageThenCommit (combine with |). Never declare a shape the code "
+        + "doesn't implement. If the later writes can wait until after the commit, send them through the outbox "
+        + "instead and nothing needs declaring. "
+        + "Read the Bitwarden.Server.Sdk.Sagas PACKAGE.md to choose the shape. SpansServices:RefuseUndeclared is on.";
 
     /// <summary>
     /// The writes each endpoint made, standing in for a service client and a database.

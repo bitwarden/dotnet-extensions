@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Bitwarden.Server.Sdk.Errors;
 using Bitwarden.Server.Sdk.Service.Tests.TestHost;
 
 namespace Bitwarden.Server.Sdk.Service.Tests.Authorization;
@@ -51,6 +52,7 @@ public sealed class SendCredentialTests : IAsyncLifetime
         using var response = await Get("/api/v1/probes/current", SendToken(Send, SessionHost.Scope));
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal(ErrorDetails.Unauthenticated, await Detail(response));
     }
 
     [Fact]
@@ -59,6 +61,7 @@ public sealed class SendCredentialTests : IAsyncLifetime
         using var response = await Get("/api/v1/probes/send", SendToken(Send, SessionHost.Scope));
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Equal("The 'probes.send' scope is required.", await Detail(response));
     }
 
     // A token naming no person and no Send is still nobody's.
@@ -68,6 +71,7 @@ public sealed class SendCredentialTests : IAsyncLifetime
         using var response = await Get("/api/v1/probes/send", SendToken(null, SessionHost.SendScope));
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal(ErrorDetails.Unauthenticated, await Detail(response));
     }
 
     // A person's session is refused: it names a user, which the operation forbids.
@@ -77,5 +81,12 @@ public sealed class SendCredentialTests : IAsyncLifetime
         using var response = await Get("/api/v1/probes/send", SessionHost.Token(Person, SessionHost.SendScope));
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Equal("This operation does not accept a session that names a person.", await Detail(response));
+    }
+
+    private static async Task<string?> Detail(HttpResponseMessage response)
+    {
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        return document.RootElement.GetProperty("errors")[0].GetProperty("detail").GetString();
     }
 }

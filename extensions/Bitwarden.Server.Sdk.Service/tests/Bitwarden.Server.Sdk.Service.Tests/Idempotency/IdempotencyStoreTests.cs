@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Bitwarden.Server.Sdk.Idempotency;
 using Bitwarden.Server.Sdk.Service.Tests.TestHost;
 using Microsoft.AspNetCore.DataProtection;
@@ -49,6 +50,7 @@ public sealed class IdempotencyStoreTests
         using var refused = await SendAsync(service, "key-1");
 
         Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+        Assert.Equal("A request with this Idempotency-Key is still being processed. Try again once it has finished.", await Detail(refused));
         Assert.NotNull(refused.Headers.RetryAfter);
         Assert.Equal(0, counter.Count);
     }
@@ -132,6 +134,12 @@ public sealed class IdempotencyStoreTests
         using var second = await SendAsync(service, "key-1", "a note longer than ten bytes");
 
         Assert.Equal(2, counter.Count);
+    }
+
+    private static async Task<string?> Detail(HttpResponseMessage response)
+    {
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Token));
+        return document.RootElement.GetProperty("errors")[0].GetProperty("detail").GetString();
     }
 
     private static async Task<HttpResponseMessage> SendAsync(SessionHost service, string key, string note = "a")

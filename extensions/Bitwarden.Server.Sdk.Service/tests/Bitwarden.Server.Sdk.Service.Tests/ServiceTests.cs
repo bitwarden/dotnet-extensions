@@ -118,7 +118,10 @@ public sealed class ServiceTests
         var exception = Assert.Throws<ArgumentException>(() => new Named(name, "Widget Service"));
 
         Assert.Equal("name", exception.ParamName);
-        Assert.Contains("title", exception.Message, StringComparison.Ordinal);
+        Assert.Equal(
+            $"A service name must be lowercase letters, digits and hyphens; '{name}' is not. "
+            + "The human-readable form belongs in the title. (Parameter 'name')",
+            exception.Message);
     }
 
     [Theory]

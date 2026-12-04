@@ -59,7 +59,7 @@ public sealed class ServiceTlsTests : IDisposable
         var exception = Assert.Throws<InvalidOperationException>(() =>
             new ServiceTls { ServerCertificate = certificate ? c : null, ServerKey = key ? k : " " }.LoadServerCertificate());
 
-        Assert.Contains("go together", exception.Message);
+        Assert.Equal("Tls:ServerCertificate and Tls:ServerKey go together: set both, or neither.", exception.Message);
     }
 
     // The messages name the settings, never a value: the key is a secret.
@@ -72,8 +72,7 @@ public sealed class ServiceTlsTests : IDisposable
         var exception = Assert.Throws<InvalidOperationException>(() =>
             new ServiceTls { ServerCertificate = certificate, ServerKey = other }.LoadServerCertificate());
 
-        Assert.Contains("Tls:ServerKey", exception.Message);
-        Assert.DoesNotContain(other, exception.Message);
+        Assert.Equal("Tls:ServerKey can't be read as a base64 PKCS #8 private key of Tls:ServerCertificate.", exception.Message);
     }
 
     [Theory]
@@ -84,7 +83,7 @@ public sealed class ServiceTlsTests : IDisposable
         var exception = Assert.Throws<InvalidOperationException>(() =>
             new ServiceTls { ServerCertificate = certificate, ServerKey = key }.LoadServerCertificate());
 
-        Assert.Contains("Tls:ServerCertificate", exception.Message);
+        Assert.Equal("Tls:ServerCertificate can't be read as a base64 DER certificate.", exception.Message);
     }
 
     // A key that isn't base64, with a certificate that can be read, names the key's setting.
@@ -131,7 +130,8 @@ public sealed class ServiceTlsTests : IDisposable
         var exception = Assert.Throws<InvalidOperationException>(() =>
             new ServiceTls { ServerCertificate = certificate, ServerKey = key }.LoadServerCertificate());
 
-        Assert.Contains("not valid now", exception.Message);
+        using var read = X509CertificateLoader.LoadCertificate(Convert.FromBase64String(certificate));
+        Assert.Equal($"Tls:ServerCertificate is not valid now: from {read.NotBefore:O} to {read.NotAfter:O}.", exception.Message);
     }
 
     [Fact]
@@ -142,7 +142,8 @@ public sealed class ServiceTlsTests : IDisposable
         var exception = Assert.Throws<InvalidOperationException>(() =>
             new ServiceTls { ServerCertificate = certificate, ServerKey = key }.LoadServerCertificate());
 
-        Assert.Contains("not valid now", exception.Message);
+        using var read = X509CertificateLoader.LoadCertificate(Convert.FromBase64String(certificate));
+        Assert.Equal($"Tls:ServerCertificate is not valid now: from {read.NotBefore:O} to {read.NotAfter:O}.", exception.Message);
     }
 
     [Fact]

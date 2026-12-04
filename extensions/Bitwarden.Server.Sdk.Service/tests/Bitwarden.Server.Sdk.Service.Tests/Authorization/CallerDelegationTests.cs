@@ -25,6 +25,9 @@ public sealed class CallerDelegationTests : IAsyncLifetime
 
     public async ValueTask DisposeAsync() => await _domain.DisposeAsync();
 
+    private const string NotAccepted =
+        "The context token is not one this service accepts: forged, expired, or issued for another service.";
+
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     // The context comes from the token alone: no plain header needed.
@@ -67,7 +70,11 @@ public sealed class CallerDelegationTests : IAsyncLifetime
     {
         var response = await Probe(signed: null, user: Named);
 
-        await AssertRefused(response, HttpStatusCode.Unauthorized, BitwardenHeaders.Delegation);
+        await AssertRefused(
+            response,
+            HttpStatusCode.Unauthorized,
+            BitwardenHeaders.Delegation,
+            "The call carries context but no context token. A service's calls carry the context Identity signed for them.");
     }
 
     // Forged (another key), expired, for another callee, or not a context token at all.
@@ -88,7 +95,7 @@ public sealed class CallerDelegationTests : IAsyncLifetime
 
         var response = await Probe(signed);
 
-        await AssertRefused(response, HttpStatusCode.Unauthorized, BitwardenHeaders.Delegation);
+        await AssertRefused(response, HttpStatusCode.Unauthorized, BitwardenHeaders.Delegation, NotAccepted);
     }
 
     // Bound to the caller: one taken from another service's call is useless from this one.
@@ -97,7 +104,8 @@ public sealed class CallerDelegationTests : IAsyncLifetime
     {
         var response = await Probe(SessionHost.SignedContext(client: "internal.another-service", user: Named));
 
-        await AssertRefused(response, HttpStatusCode.Unauthorized, BitwardenHeaders.Delegation);
+        await AssertRefused(
+            response, HttpStatusCode.Unauthorized, BitwardenHeaders.Delegation, "The context token was issued to another caller.");
     }
 
     // Neither a token from another issuer nor one that never expires.
@@ -112,7 +120,7 @@ public sealed class CallerDelegationTests : IAsyncLifetime
 
         var response = await Probe(signed);
 
-        await AssertRefused(response, HttpStatusCode.Unauthorized, BitwardenHeaders.Delegation);
+        await AssertRefused(response, HttpStatusCode.Unauthorized, BitwardenHeaders.Delegation, NotAccepted);
     }
 
     // A token saying neither delegated nor asserted says nothing this service can act on.
@@ -121,7 +129,11 @@ public sealed class CallerDelegationTests : IAsyncLifetime
     {
         var response = await Probe(SessionHost.SignedContext(user: Named, mode: "impersonated"));
 
-        await AssertRefused(response, HttpStatusCode.Unauthorized, BitwardenHeaders.Delegation);
+        await AssertRefused(
+            response,
+            HttpStatusCode.Unauthorized,
+            BitwardenHeaders.Delegation,
+            "The context token says neither how it was delegated nor that it was asserted.");
     }
 
     // An owner is an identifier: not any other text, not the empty one, not a number or a list.
@@ -143,7 +155,8 @@ public sealed class CallerDelegationTests : IAsyncLifetime
         var response = await Probe(SessionHost.SignedContext(
             claims: new Dictionary<string, object?> { [ContextToken.UserClaim] = owner }));
 
-        await AssertRefused(response, HttpStatusCode.Unauthorized, BitwardenHeaders.Delegation);
+        await AssertRefused(
+            response, HttpStatusCode.Unauthorized, BitwardenHeaders.Delegation, "The context token names an owner that is not an identifier.");
     }
 
     // Signed, but its context object is not one: the caller's mistake, answered against the context header.
@@ -152,7 +165,11 @@ public sealed class CallerDelegationTests : IAsyncLifetime
     {
         var response = await Probe(SessionHost.SignedContext(user: Named, context: "not-a-context"));
 
-        await AssertRefused(response, HttpStatusCode.BadRequest, BitwardenHeaders.Context);
+        await AssertRefused(
+            response,
+            HttpStatusCode.BadRequest,
+            BitwardenHeaders.Context,
+            $"The '{BitwardenHeaders.Context}' header is not one this service accepts. It is not well-formed JSON.");
     }
 
     // Each context header says one thing: sent twice, the call is refused, whatever the two say.
@@ -181,7 +198,8 @@ public sealed class CallerDelegationTests : IAsyncLifetime
 
         using var response = await _domain.Client().SendAsync(request, Token);
 
-        await AssertRefused(response, HttpStatusCode.BadRequest, header);
+        await AssertRefused(
+            response, HttpStatusCode.BadRequest, header, $"The '{header}' header is not one this service accepts. It is sent more than once.");
     }
 
     // Identity rotated its key: one this service hasn't seen is looked up once, and the token accepted with it.
@@ -253,7 +271,11 @@ public sealed class CallerDelegationTests : IAsyncLifetime
 
         using var response = await _domain.Client().SendAsync(request, Token);
 
-        await AssertRefused(response, HttpStatusCode.BadRequest, header);
+        await AssertRefused(
+            response,
+            HttpStatusCode.BadRequest,
+            header,
+            $"The '{header}' header says something other than the call's context token, which is what this service believes.");
     }
 
     // A person's token gets no context, whatever it carries: the context token is believed from a service alone.
@@ -317,7 +339,12 @@ public sealed class CallerDelegationTests : IAsyncLifetime
 
         using var response = await product.Client().SendAsync(request, Token);
 
-        await AssertRefused(response, HttpStatusCode.BadRequest, BitwardenHeaders.Delegation);
+        await AssertRefused(
+            response,
+            HttpStatusCode.BadRequest,
+            BitwardenHeaders.Delegation,
+            $"The '{BitwardenHeaders.Delegation}' header is not accepted by this service. It is a product service, called by "
+            + "people, so whom a request concerns is what the session token names.");
     }
 
     private async Task<HttpResponseMessage> Probe(string? signed, Guid? user = null, SessionHost? host = null)
@@ -333,12 +360,13 @@ public sealed class CallerDelegationTests : IAsyncLifetime
         return await (host ?? _domain).Client().SendAsync(request, Token);
     }
 
-    private static async Task AssertRefused(HttpResponseMessage response, HttpStatusCode status, string header)
+    private static async Task AssertRefused(HttpResponseMessage response, HttpStatusCode status, string header, string detail)
     {
         Assert.Equal(status, response.StatusCode);
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Token));
         var error = document.RootElement.GetProperty("errors")[0];
         Assert.Equal(header, error.GetProperty("source").GetProperty("header").GetString());
+        Assert.Equal(detail, error.GetProperty("detail").GetString());
     }
 
     /// <summary>

@@ -179,7 +179,7 @@ public sealed class OpenApiExportTests
 
         var refusal = await Assert.ThrowsAsync<InvalidOperationException>(() => app.StartAsync(TestContext.Current.CancellationToken));
 
-        Assert.Contains("Idempotency:Secret", refusal.Message, StringComparison.Ordinal);
+        Assert.Equal("Idempotency:Secret must be set outside Development.", refusal.Message);
     }
 
     [Fact]
@@ -193,7 +193,10 @@ public sealed class OpenApiExportTests
         var actual = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             OpenApiExport.WriteAsync(app, "v1", path, OpenApiSpecVersion.OpenApi3_0));
 
-        Assert.Contains("Undescribed: Wrenches.", actual.Message, StringComparison.Ordinal);
+        Assert.Equal(
+            "Every section of the contract needs a description; give each endpoints class's "
+            + "[ApiTag(Description = ...)] one. Undescribed: Wrenches.",
+            actual.Message);
         Assert.False(Directory.Exists(directory));
     }
 
@@ -218,8 +221,10 @@ public sealed class OpenApiExportTests
 
         var actual = Assert.Throws<InvalidOperationException>(() => OpenApiExport.RequireTagDescriptions(document));
 
-        Assert.Contains("Undescribed: Ciphers.", actual.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain("Folders", actual.Message, StringComparison.Ordinal);
+        Assert.Equal(
+            "Every section of the contract needs a description; give each endpoints class's "
+            + "[ApiTag(Description = ...)] one. Undescribed: Ciphers.",
+            actual.Message);
     }
 
     // The platform's probes are on every service, and no service's endpoints class can describe them.

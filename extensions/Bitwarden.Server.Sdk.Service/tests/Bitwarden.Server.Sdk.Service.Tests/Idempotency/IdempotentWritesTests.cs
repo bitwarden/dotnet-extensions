@@ -2,8 +2,10 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
+using System.Text.Json;
 using Bitwarden.Server.Sdk.Client;
 using Bitwarden.Server.Sdk.Context;
+using Bitwarden.Server.Sdk.Errors;
 using Bitwarden.Server.Sdk.Idempotency;
 using Bitwarden.Server.Sdk.Service.Tests.TestHost;
 using Microsoft.Extensions.Configuration;
@@ -82,7 +84,9 @@ public sealed class IdempotentWritesTests : IAsyncLifetime
         using var other = await SendAsync(method, path, "key-1", note);
 
         Assert.Equal(HttpStatusCode.UnprocessableEntity, other.StatusCode);
-        Assert.Contains(IdempotencyKeys.Header, await other.Content.ReadAsStringAsync(Token), StringComparison.Ordinal);
+        Assert.Equal(
+            "This Idempotency-Key was used for a different request. A key names one request; send a new key for a new one.",
+            await Detail(other));
         Assert.Equal(1, Counter.Count);
     }
 
@@ -97,6 +101,7 @@ public sealed class IdempotentWritesTests : IAsyncLifetime
             Assert.Equal(HttpStatusCode.Conflict, meanwhile.StatusCode);
             Assert.Equal(TimeSpan.FromSeconds(IdempotentWrites.RetryAfterSeconds), meanwhile.Headers.RetryAfter?.Delta);
             Assert.Contains("\"code\":\"conflict\"", await meanwhile.Content.ReadAsStringAsync(Token), StringComparison.Ordinal);
+            Assert.Equal("A request with this Idempotency-Key is still being processed. Try again once it has finished.", await Detail(meanwhile));
         }
 
         Counter.Gate.SetResult();
@@ -164,6 +169,7 @@ public sealed class IdempotentWritesTests : IAsyncLifetime
         using var refused = await SendAsync("POST", "/api/v1/idempotency-probes", key, "a");
 
         Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Equal(ErrorDetails.InvalidRequest, await Detail(refused));
         Assert.Equal(0, Counter.Count);
     }
 
@@ -173,6 +179,7 @@ public sealed class IdempotentWritesTests : IAsyncLifetime
         using var refused = await SendAsync("POST", "/api/v1/idempotency-probes", new string('k', IdempotencyKeys.MaximumLength + 1), "a");
 
         Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Equal(ErrorDetails.InvalidRequest, await Detail(refused));
     }
 
     // The body the operation binds is the body sent, after the fingerprint read it.
@@ -290,6 +297,12 @@ public sealed class IdempotentWritesTests : IAsyncLifetime
         Assert.StartsWith("organization-service:idempotency:", key, StringComparison.Ordinal);
         Assert.DoesNotContain("internal.vault-service", key, StringComparison.Ordinal);
         Assert.NotEqual(key, IdempotentWrites.StorageKey("organization-service", "internal.billing-service", "k"));
+    }
+
+    private static async Task<string?> Detail(HttpResponseMessage response)
+    {
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Token));
+        return document.RootElement.GetProperty("errors")[0].GetProperty("detail").GetString();
     }
 
     private async Task<HttpResponseMessage> SendAsync(string method, string path, string? key, string? note, string? token = null)

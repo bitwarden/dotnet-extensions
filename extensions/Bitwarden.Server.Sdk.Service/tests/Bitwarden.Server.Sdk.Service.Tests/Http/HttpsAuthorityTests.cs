@@ -26,8 +26,9 @@ public sealed class HttpsAuthorityTests
     {
         var result = new HttpsAuthority().Validate(JwtBearerDefaults.AuthenticationScheme, new JwtBearerOptions { Authority = "http://identity.internal" });
 
-        Assert.Contains("RequireHttps", result.FailureMessage, StringComparison.Ordinal);
-        Assert.Contains("'http://identity.internal'", result.FailureMessage, StringComparison.Ordinal);
+        Assert.Equal(
+            "Tls:RequireHttps is set, and the bearer handler's authority, 'http://identity.internal', is not https.",
+            result.FailureMessage);
     }
 
     // Another scheme's options aren't the bearer handler's, and aren't checked.

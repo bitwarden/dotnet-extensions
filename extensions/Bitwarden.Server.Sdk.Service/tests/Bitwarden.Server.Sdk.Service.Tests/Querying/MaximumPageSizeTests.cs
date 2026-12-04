@@ -65,7 +65,9 @@ public sealed class MaximumPageSizeTests
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         var error = body.RootElement.GetProperty("errors")[0];
         Assert.Equal("page[number]", error.GetProperty("source").GetProperty("parameter").GetString());
-        Assert.Contains($"from 1 to {int.MaxValue / 1000}", error.GetProperty("detail").GetString(), StringComparison.Ordinal);
+        Assert.Equal(
+            $"The 'page[number]' parameter must be a whole number from 1 to {int.MaxValue / 1000}, not '{(int.MaxValue / 1000) + 1}'.",
+            error.GetProperty("detail").GetString());
     }
 
     [Fact]

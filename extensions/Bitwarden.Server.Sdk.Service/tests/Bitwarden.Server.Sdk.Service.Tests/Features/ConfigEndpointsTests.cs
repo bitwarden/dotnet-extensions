@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Bitwarden.Server.Sdk.Context;
 using Bitwarden.Server.Sdk.Environment;
+using Bitwarden.Server.Sdk.Errors;
 using Bitwarden.Server.Sdk.Features;
 using Bitwarden.Server.Sdk.Service.Features;
 using Bitwarden.Server.Sdk.Service.Tests.TestHost;
@@ -231,6 +232,11 @@ public sealed class ConfigEndpointsTests
         using var response = await service.Client().SendAsync(request, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        using var document = await Json(response);
+        Assert.Equal(
+            $"The '{BitwardenHeaders.User}' header is not accepted by this service. It is a product service, called by "
+            + "people, so whom a request concerns is what the session token names.",
+            document.RootElement.GetProperty("errors")[0].GetProperty("detail").GetString());
     }
 
     [Fact]
@@ -243,6 +249,8 @@ public sealed class ConfigEndpointsTests
         using var response = await service.Client().SendAsync(request, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        using var document = await Json(response);
+        Assert.Equal(ErrorDetails.NoSuchRoute, document.RootElement.GetProperty("errors")[0].GetProperty("detail").GetString());
     }
 
     [Fact]

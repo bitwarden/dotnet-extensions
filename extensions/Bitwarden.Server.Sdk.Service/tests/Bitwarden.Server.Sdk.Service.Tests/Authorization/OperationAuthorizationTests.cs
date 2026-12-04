@@ -40,7 +40,10 @@ public sealed class OperationAuthorizationTests
         var refusal = Assert.Throws<InvalidOperationException>(() => OperationAuthorization.ApplyAnyScope(
             "probe", new AnyScopeAttribute(SessionHost.Scope, SessionHost.OtherScope), new List<object> { settled }));
 
-        Assert.Contains("checks scopes only", refusal.Message, StringComparison.Ordinal);
+        Assert.Equal(
+            "'probe' is marked [AnyScope], which checks scopes only. Declare its organization and user optional, "
+            + "its provider optional or forbidden, and check the rest in the operation.",
+            refusal.Message);
     }
 
     // Scopes only, with its provider optional or forbidden: the one requirement is replaced, not refused.
@@ -71,7 +74,7 @@ public sealed class OperationAuthorizationTests
         var refusal = Assert.Throws<InvalidOperationException>(() => OperationAuthorization.ApplyAnyScope(
             "probe", new AnyScopeAttribute(), new List<object> { Optional() }));
 
-        Assert.Contains("names no scope", refusal.Message, StringComparison.Ordinal);
+        Assert.Equal("'probe' is marked [AnyScope] but names no scope.", refusal.Message);
     }
 
     // Nothing settled to replace (or more than one): refused rather than leaving an operation open.
@@ -89,7 +92,7 @@ public sealed class OperationAuthorizationTests
         var refusal = Assert.Throws<InvalidOperationException>(() => OperationAuthorization.ApplyAnyScope(
             "probe", new AnyScopeAttribute(SessionHost.Scope), metadata));
 
-        Assert.Contains("no settled authorization to replace", refusal.Message, StringComparison.Ordinal);
+        Assert.Equal("'probe' is marked [AnyScope] but has no settled authorization to replace.", refusal.Message);
     }
 
     // --- Settle ------------------------------------------------------------------------------------------------------
@@ -188,14 +191,18 @@ public sealed class OperationAuthorizationTests
     }
 
     [Theory]
-    [InlineData(true, false, "{organizationId}")]
-    [InlineData(false, true, "{providerId}")]
-    public void CheckNamesOwner_NamedNowhere_Refused(bool organization, bool provider, string expected)
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void CheckNamesOwner_NamedNowhere_Refused(bool organization, bool provider)
     {
+        var expected = organization
+            ? "'probe' names an organization in its request, so its path must carry {organizationId} or its body implement INamesOrganization."
+            : "'probe' names a provider in its request, so its path must carry {providerId} or its body implement INamesProvider.";
+
         var refusal = Assert.Throws<InvalidOperationException>(() => OperationAuthorization.CheckNamesOwner(
             "probe", organization, provider, [("id", typeof(Guid))], new List<object> { NamesOwner() }));
 
-        Assert.Contains(expected, refusal.Message, StringComparison.Ordinal);
+        Assert.Equal(expected, refusal.Message);
     }
 
     [Theory]
@@ -224,7 +231,10 @@ public sealed class OperationAuthorizationTests
             [("organizationId", typeof(Guid)), ("providerId", typeof(Guid))],
             metadata));
 
-        Assert.Contains("must require a person", refusal.Message, StringComparison.Ordinal);
+        Assert.Equal(
+            "'probe' names an organization or provider in its request, so it must require a person "
+            + "and forbid the session from naming one too: the one it names is the one it means.",
+            refusal.Message);
     }
 
     [Theory]
@@ -244,7 +254,10 @@ public sealed class OperationAuthorizationTests
         var refusal = Assert.Throws<InvalidOperationException>(() => OperationAuthorization.CheckNamesOwner(
             "probe", organization: true, provider: false, [("organizationId", typeof(Guid))], new List<object> { settled }));
 
-        Assert.Contains("may demand no role or permission", refusal.Message, StringComparison.Ordinal);
+        Assert.Equal(
+            "'probe' names an organization or provider its session was not issued for, so it may "
+            + "demand no role or permission: the caller holds none there.",
+            refusal.Message);
     }
 
     public static TheoryData<Attribute> Incompatible() => new()
@@ -261,7 +274,10 @@ public sealed class OperationAuthorizationTests
         var refusal = Assert.Throws<InvalidOperationException>(() => OperationAuthorization.CheckNamesOwner(
             "probe", organization: true, provider: false, [("organizationId", typeof(Guid))], new List<object> { NamesOwner(), declaration }));
 
-        Assert.Contains("can't also accept", refusal.Message, StringComparison.Ordinal);
+        Assert.Equal(
+            "'probe' names an organization or provider in its request; it can't also accept an "
+            + "organization's or a Send's credential, or create an organization.",
+            refusal.Message);
     }
 
     // --- CheckAcceptsSendCredential ------------------------------------------------------------------------------------
@@ -293,7 +309,10 @@ public sealed class OperationAuthorizationTests
 
         var refusal = Assert.Throws<InvalidOperationException>(() => OperationAuthorization.CheckAcceptsSendCredential("probe", metadata));
 
-        Assert.Contains("must demand a scope and forbid both", refusal.Message, StringComparison.Ordinal);
+        Assert.Equal(
+            "'probe' accepts a Send credential, so it must demand a scope and forbid both a user "
+            + "and an organization: the credential names a Send and nobody.",
+            refusal.Message);
     }
 
     public static TheoryData<Attribute> AlsoOrganizations() => new()
@@ -310,7 +329,7 @@ public sealed class OperationAuthorizationTests
         var refusal = Assert.Throws<InvalidOperationException>(() =>
             OperationAuthorization.CheckAcceptsSendCredential("probe", new List<object> { SendOnly(), declaration }));
 
-        Assert.Contains("can't also accept an organization's", refusal.Message, StringComparison.Ordinal);
+        Assert.Equal("'probe' accepts a Send credential; it can't also accept an organization's.", refusal.Message);
     }
 
     // --- CheckCreatesOrganization --------------------------------------------------------------------------------------
@@ -340,7 +359,10 @@ public sealed class OperationAuthorizationTests
 
         var refusal = Assert.Throws<InvalidOperationException>(() => OperationAuthorization.CheckCreatesOrganization("probe", metadata));
 
-        Assert.Contains("creates an organization", refusal.Message, StringComparison.Ordinal);
+        Assert.Equal(
+            "'probe' creates an organization, so it must forbid naming one and require a person: "
+            + "the organization it may name is the one it creates.",
+            refusal.Message);
     }
 
     private static AuthorizationAttribute Optional() => new()

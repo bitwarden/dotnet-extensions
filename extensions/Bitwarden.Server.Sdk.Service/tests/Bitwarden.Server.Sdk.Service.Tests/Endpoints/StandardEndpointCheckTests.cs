@@ -23,10 +23,11 @@ public sealed class StandardEndpointCheckTests
     {
         var actual = Assert.Throws<InvalidOperationException>(() => new Published(hidden: true).Build());
 
-        Assert.Contains(
-            "'PublishedEndpoints.GetWidget' answers requests but is not in the OpenAPI document",
-            actual.Message,
-            StringComparison.Ordinal);
+        Assert.Equal(
+            "The service's endpoints do not meet the standards:" + System.Environment.NewLine
+            + "  - 'PublishedEndpoints.GetWidget' answers requests but is not in the OpenAPI document, and every API a service "
+            + "exposes is published.",
+            actual.Message);
     }
 
     [Fact]
@@ -34,10 +35,10 @@ public sealed class StandardEndpointCheckTests
     {
         var actual = Assert.Throws<InvalidOperationException>(() => new Published(hidden: false, verb: HttpMethods.Post).Build());
 
-        Assert.Contains(
-            "'PublishedEndpoints.GetWidget' is [StandardReadOne], which is GET, but is mapped with POST.",
-            actual.Message,
-            StringComparison.Ordinal);
+        Assert.Equal(
+            "The service's endpoints do not meet the standards:" + System.Environment.NewLine
+            + "  - 'PublishedEndpoints.GetWidget' is [StandardReadOne], which is GET, but is mapped with POST.",
+            actual.Message);
     }
 
     // Only a standard search or bulk operation has its expression checked against the resource's
@@ -50,10 +51,12 @@ public sealed class StandardEndpointCheckTests
     {
         var actual = Assert.Throws<InvalidOperationException>(() => new Filtered(handler).Build());
 
-        Assert.Contains(
-            $"'FilteredEndpoints.{handler}' takes 'request' as a {type}",
-            actual.Message,
-            StringComparison.Ordinal);
+        Assert.Equal(
+            "The service's endpoints do not meet the standards:" + System.Environment.NewLine
+            + $"  - 'FilteredEndpoints.{handler}' takes 'request' as a {type}, whose filter would reach it without being "
+            + "checked against the fields the resource marks filterable. Take a Search<T> on a [StandardSearch] operation, "
+            + "or a bulk request on the [StandardBulk...] operation it belongs to, in a group mapped WithStandards().",
+            actual.Message);
     }
 
     [Fact]
@@ -80,9 +83,10 @@ public sealed class StandardEndpointCheckTests
 
             _ = handler switch
             {
-                nameof(FilteredEndpoints.FindWidgets) => widgets.MapPost("find", FilteredEndpoints.FindWidgets),
-                nameof(FilteredEndpoints.TidyWidgets) => widgets.MapPost("tidy", FilteredEndpoints.TidyWidgets),
-                nameof(FilteredEndpoints.MatchWidgets) => widgets.MapPost("match", FilteredEndpoints.MatchWidgets),
+                nameof(FilteredEndpoints.FindWidgets) => widgets.MapPost("{id}/actions/find-widgets", FilteredEndpoints.FindWidgets),
+                nameof(FilteredEndpoints.TidyWidgets) => widgets.MapPost("{id}/actions/tidy-widgets", FilteredEndpoints.TidyWidgets),
+                nameof(FilteredEndpoints.MatchWidgets) => endpoints.MapGroup("api/v1").WithStandards()
+                    .MapPost("widgets:search", FilteredEndpoints.MatchWidgets),
                 _ => widgets.MapPost(":search", FilteredEndpoints.SearchWidgets),
             };
         }

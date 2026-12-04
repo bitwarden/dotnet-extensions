@@ -91,8 +91,9 @@ public sealed class InternalTlsServerTests : IDisposable
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => app.StartAsync(Token));
 
-        Assert.Contains("Tls:RequireHttps", exception.Message, StringComparison.Ordinal);
-        Assert.Contains("http://127.0.0.1:0", exception.Message, StringComparison.Ordinal);
+        Assert.Equal(
+            "Tls:RequireHttps is set, and the service is configured to listen on plain HTTP: http://127.0.0.1:0. Listen on https:// only.",
+            exception.Message);
     }
 
     // Refused once it listens: an address set in code, which no setting names.
@@ -167,8 +168,13 @@ public sealed class InternalTlsServerTests : IDisposable
     [Theory]
     [InlineData(0)]
     [InlineData(65536)]
-    public void HealthPort_ThatIsNoPort_Throws(int port) =>
-        Assert.Throws<InvalidOperationException>(() => InternalTlsServer.Add(new ServiceCollection(), new ServiceTls { HealthPort = port }));
+    public void HealthPort_ThatIsNoPort_Throws(int port)
+    {
+        var exception = Assert.Throws<InvalidOperationException>(
+            () => InternalTlsServer.Add(new ServiceCollection(), new ServiceTls { HealthPort = port }));
+
+        Assert.Equal($"Tls:HealthPort is {port}, which is no port.", exception.Message);
+    }
 
     // A certificate that can't be read stops the service as it is set up, naming the setting and never the value.
     [Fact]
@@ -177,8 +183,7 @@ public sealed class InternalTlsServerTests : IDisposable
         var exception = Assert.Throws<InvalidOperationException>(() =>
             InternalTlsServer.Add(new ServiceCollection(), new ServiceTls { ServerCertificate = "bm90IGEgY2VydA==", ServerKey = "c2VjcmV0" }));
 
-        Assert.Contains("Tls:ServerCertificate", exception.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain("c2VjcmV0", exception.Message, StringComparison.Ordinal);
+        Assert.Equal("Tls:ServerCertificate can't be read as a base64 DER certificate.", exception.Message);
     }
 
     private static WebApplication Build(ServiceTls tls, Action<WebApplicationBuilder> configure)
