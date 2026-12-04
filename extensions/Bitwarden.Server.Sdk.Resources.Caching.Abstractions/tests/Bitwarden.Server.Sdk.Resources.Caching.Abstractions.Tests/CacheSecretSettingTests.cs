@@ -46,7 +46,6 @@ public sealed class CacheSecretSettingTests
         Assert.Equal($"{Key} must be set outside Development.", exception.Message);
     }
 
-    // What else makes it required is named in the refusal.
     [Fact]
     public void Read_Refusals_NameWhatMakesItRequired()
     {
@@ -69,7 +68,7 @@ public sealed class CacheSecretSettingTests
         var exception = Assert.Throws<InvalidOperationException>(() =>
             CacheSecretSetting.Read(Configuration(value), Key, "Production"));
 
-        Assert.Contains(Key, exception.Message);
+        Assert.Equal($"{Key} may not be the development secret outside Development.", exception.Message);
         Assert.DoesNotContain(value, exception.Message);
     }
 
@@ -113,12 +112,35 @@ public sealed class CacheSecretSettingTests
     }
 
     [Fact]
-    public void Read_NullOrEmptyArguments_Throw()
+    public void Read_NullConfiguration_Throws()
     {
-        Assert.Throws<ArgumentNullException>(() => CacheSecretSetting.Read(null!, Key, "Production"));
-        Assert.Throws<ArgumentNullException>(() => CacheSecretSetting.Read(Configuration(null), Key, null!));
-        Assert.ThrowsAny<ArgumentException>(() => CacheSecretSetting.Read(Configuration(null), " ", "Production"));
-        Assert.ThrowsAny<ArgumentException>(() => CacheSecretSetting.Read(null, "", required: true));
+        var exception = Assert.Throws<ArgumentNullException>(() => CacheSecretSetting.Read(null!, Key, "Production"));
+
+        Assert.Equal("configuration", exception.ParamName);
+    }
+
+    [Fact]
+    public void Read_NullEnvironment_Throws()
+    {
+        var exception = Assert.Throws<ArgumentNullException>(() => CacheSecretSetting.Read(Configuration(null), Key, null!));
+
+        Assert.Equal("environmentName", exception.ParamName);
+    }
+
+    [Fact]
+    public void Read_BlankKey_Throws()
+    {
+        var exception = Assert.Throws<ArgumentException>(() => CacheSecretSetting.Read(Configuration(null), " ", "Production"));
+
+        Assert.Equal("key", exception.ParamName);
+    }
+
+    [Fact]
+    public void Read_EmptyKeyForAValue_Throws()
+    {
+        var exception = Assert.Throws<ArgumentException>(() => CacheSecretSetting.Read(null, "", required: true));
+
+        Assert.Equal("key", exception.ParamName);
     }
 
     [Theory]

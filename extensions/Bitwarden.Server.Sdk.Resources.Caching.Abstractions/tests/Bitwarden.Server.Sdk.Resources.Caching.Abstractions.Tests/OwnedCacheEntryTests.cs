@@ -66,8 +66,17 @@ public sealed class OwnedCacheEntryTests
     [Fact]
     public void Key_NullTemplate_Throws()
     {
-        Assert.Throws<ArgumentNullException>(() => OwnedCacheEntry.Key(null!, Id, null, null, null));
-        Assert.Throws<ArgumentNullException>(() => OwnedCacheEntry.Key(null!, Id));
+        var exception = Assert.Throws<ArgumentNullException>(() => OwnedCacheEntry.Key(null!, Id, null, null, null));
+
+        Assert.Equal("template", exception.ParamName);
+    }
+
+    [Fact]
+    public void Key_NullTemplateWithOnlyAKey_Throws()
+    {
+        var exception = Assert.Throws<ArgumentNullException>(() => OwnedCacheEntry.Key(null!, Id));
+
+        Assert.Equal("template", exception.ParamName);
     }
 
     [Fact]
