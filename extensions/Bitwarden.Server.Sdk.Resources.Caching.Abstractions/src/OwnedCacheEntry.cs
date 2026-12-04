@@ -133,9 +133,8 @@ public static class OwnedCacheEntry
     /// </summary>
     public const string ProviderPlaceholder = "{provider}";
 
-    // Segments kept for a service's other keys under the same prefix (idempotency records, and the index, generation
-    // and answer segments of cached list reads and answers): a resource type taking one would mix its entries with
-    // them in a scan of that segment.
+    // Segments kept for a service's other keys under the same prefix: a resource type taking one would mix its
+    // entries with them in a scan of that segment.
     private static readonly string[] ReservedResourceTypes = ["answer", "index", "gen", "idempotency"];
 
     /// <summary>
@@ -219,9 +218,27 @@ public static class OwnedCacheEntry
     /// <summary>
     /// The key of one entry.
     /// </summary>
-    /// <param name="template">The resource's key template.</param>
+    /// <param name="template">The resource's key template, naming no party.</param>
     /// <param name="key">The identifier or key.</param>
-    public static string Key(string template, Guid key) => template.Replace(KeyPlaceholder, key.ToString("D"), StringComparison.Ordinal);
+    /// <exception cref="ArgumentException">
+    /// <paramref name="template"/> names a party, which only
+    /// <see cref="Key(string, Guid?, Guid?, Guid?, Guid?)"/> fills.
+    /// </exception>
+    public static string Key(string template, Guid key)
+    {
+        ArgumentNullException.ThrowIfNull(template);
+
+        var filled = template.Replace(KeyPlaceholder, key.ToString("D"), StringComparison.Ordinal);
+
+        // Left in place, a party's placeholder would be one key that every party shares.
+        if (filled.Contains('{', StringComparison.Ordinal))
+        {
+            throw new ArgumentException(
+                "The template names a party. Use the Key overload that takes the parties a call carries.", nameof(template));
+        }
+
+        return filled;
+    }
 
     /// <summary>
     /// The key of one entry from a template whose placeholders name the key and the parties a call carries, or null

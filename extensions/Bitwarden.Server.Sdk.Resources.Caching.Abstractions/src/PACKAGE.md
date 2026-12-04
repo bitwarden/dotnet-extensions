@@ -84,7 +84,9 @@ public static class WidgetByMakerCacheKeys
 
 The template is `widget-service:widget:by-maker:{organization}:{key}`. The owner's kind is `organization`, `user` or
 `provider`, filled from `{organization}`, `{user}` or `{provider}`. `Key` returns null when the template names a party
-that isn't given, or is given as `Guid.Empty`: there is then no entry to read, so ask the owner.
+that isn't given, or is given as `Guid.Empty`: there is then no entry to read, so ask the owner. The overload that
+takes only a key throws `ArgumentException` for a template that names a party, since a key with its party unfilled
+would be one entry every party shares.
 
 ### Key a cached read-many
 
