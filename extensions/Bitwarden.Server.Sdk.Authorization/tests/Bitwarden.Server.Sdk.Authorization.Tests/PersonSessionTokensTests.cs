@@ -14,6 +14,8 @@ public sealed class PersonSessionTokensTests
     private static readonly AuthenticationScheme Scheme =
         new(JwtBearerDefaults.AuthenticationScheme, null, typeof(JwtBearerHandler));
 
+    private const string NamesNoPerson = "The token names no person, and this is a product service, called by people.";
+
     private static JwtBearerOptions Configured(JwtBearerEvents? events = null)
     {
         var options = new JwtBearerOptions { Events = events! };
@@ -56,7 +58,7 @@ public sealed class PersonSessionTokensTests
         var validated = await Validate(Configured(), subject is null ? [] : [Subject(subject)]);
 
         Assert.False(validated.Result!.Succeeded);
-        Assert.Equal(PersonSessionTokens.Failure, validated.Result.Failure!.Message);
+        Assert.Equal(NamesNoPerson, validated.Result.Failure!.Message);
     }
 
     // --- The credentials an operation may declare -----------------------------------------------------------------
@@ -78,6 +80,7 @@ public sealed class PersonSessionTokensTests
         var validated = await Validate(Configured(), [new Claim("organization", Guid.NewGuid().ToString())]);
 
         Assert.False(validated.Result!.Succeeded);
+        Assert.Equal(NamesNoPerson, validated.Result.Failure!.Message);
     }
 
     // A Send's credential declared elsewhere is no organization credential, nor the other way round.
@@ -88,6 +91,7 @@ public sealed class PersonSessionTokensTests
             Configured(), [new Claim("organization", Guid.NewGuid().ToString())], new AcceptsSendCredentialAttribute());
 
         Assert.False(validated.Result!.Succeeded);
+        Assert.Equal(NamesNoPerson, validated.Result.Failure!.Message);
     }
 
     [Fact]
@@ -110,6 +114,7 @@ public sealed class PersonSessionTokensTests
             new AcceptsOrganizationCredentialAttribute("api.organization"));
 
         Assert.False(validated.Result!.Succeeded);
+        Assert.Equal(NamesNoPerson, validated.Result.Failure!.Message);
     }
 
     // --- Wrapping what was there ----------------------------------------------------------------------------------
@@ -150,6 +155,7 @@ public sealed class PersonSessionTokensTests
         var validated = await Validate(Configured(events: null), []);
 
         Assert.False(validated.Result!.Succeeded);
+        Assert.Equal(NamesNoPerson, validated.Result.Failure!.Message);
     }
 
     // Only the bearer scheme a service authenticates people with: another scheme's options are left as they were.

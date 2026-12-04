@@ -123,8 +123,14 @@ public sealed class CallerRoleTests
     {
         var role = Role(Session(OrganizationA, extra: new Claim("organization_role", "Owner")), standing: null, organization: OrganizationA);
 
-        Assert.Throws<InvalidOperationException>(() => role.Role);
-        Assert.Throws<InvalidOperationException>(() => role.Holds(OrganizationPermission.ManageUsers));
+        const string Unresolved =
+            "The caller's current standing wasn't resolved for this request. A product service resolves it before "
+            + "authorization (UseCurrentStanding), on every operation that isn't open to anybody.";
+
+        Assert.Equal(Unresolved, Assert.Throws<InvalidOperationException>(() => role.Role).Message);
+        Assert.Equal(
+            Unresolved,
+            Assert.Throws<InvalidOperationException>(() => role.Holds(OrganizationPermission.ManageUsers)).Message);
     }
 
     // An organization's API key acts as its owner, where the operation accepts one. No person, nothing to resolve.

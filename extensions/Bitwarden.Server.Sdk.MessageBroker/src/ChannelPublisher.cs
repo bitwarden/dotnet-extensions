@@ -2,6 +2,9 @@ using Microsoft.Extensions.Logging;
 
 namespace Microsoft.Extensions.DependencyInjection;
 
+/// <summary>
+/// Publishes a payload family to an in-memory <see cref="ChannelTopic{TPayload, TCeiling}"/>.
+/// </summary>
 internal sealed class ChannelPublisher<TPayload, TCeiling> : Publisher<TPayload, TCeiling>
     where TPayload : PayloadCeiling<TPayload, TCeiling>, IPayloadVariants<TPayload>, IPayloadWireName<TPayload>
     where TCeiling : Payload<TPayload>.ICeiling
@@ -28,11 +31,11 @@ internal sealed class ChannelPublisher<TPayload, TCeiling> : Publisher<TPayload,
 
     protected internal override async Task SendAsync(
         IReadOnlyList<Payload<TPayload>.IVariant> variants,
+        string messageId,
         CancellationToken cancellationToken)
     {
         using var activity = MessageBrokerActivitySource.StartProducerActivity(_topicName, TPayload.WireName);
         _metrics.RecordPublish(_topicName, TPayload.WireName);
-        var messageId = Guid.NewGuid().ToString();
         var traceId = activity?.Id;
         await _topic.WriteAsync(
             (writer, escrowFallback) =>
