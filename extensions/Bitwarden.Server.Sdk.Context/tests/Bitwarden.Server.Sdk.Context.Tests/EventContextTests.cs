@@ -2,7 +2,6 @@ namespace Bitwarden.Server.Sdk.Context.Tests;
 
 public sealed class EventContextTests
 {
-    // Anything handed the context can tell an event's actor from a person acting, and reads everything the event said.
     [Fact]
     public void EveryMember_IsWhatTheEventSaid_AndItIsAnEvents()
     {
