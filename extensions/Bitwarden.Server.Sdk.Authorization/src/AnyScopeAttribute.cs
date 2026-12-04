@@ -17,8 +17,8 @@ namespace Bitwarden.Server.Sdk.Authorization;
 /// <see cref="CallerScopes.Holds"/> itself and narrows what each scope may ask. An operation marked
 /// with it must declare its organization and user optional, and no role or permission, because the
 /// requirement it replaces would have checked them; the service refuses to start otherwise, rather
-/// than drop a check silently. Its provider is optional or, as every operation's is unless declared,
-/// forbidden, which this still refuses.
+/// than drop a check silently. Its provider may be optional, or left forbidden, the default; a
+/// forbidden provider is still refused.
 /// </para>
 /// </remarks>
 /// <param name="scopes">The scopes, any one of which admits the caller.</param>

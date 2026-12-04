@@ -61,8 +61,8 @@ in `Program.cs`:
 using Bitwarden.Server.Sdk.Authorization;
 using Bitwarden.Server.Sdk.Context;
 
-// A domain service, which other services call. A product service, which people call with their own session, is true;
-// its IServiceIdentity.IsProductService must be true as well.
+// False for a domain service, which other services call; true for a product service, which people call with their
+// own session. IServiceIdentity.IsProductService must agree.
 var isProductService = false;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -258,8 +258,9 @@ is:
 - unexpired, and addressed (`aud`) to this service by its own name;
 - issued to the caller presenting the service token (its `client_id` matches).
 
-The calling service exchanges a context token from Identity for each callee. The context is then the token's, and a plain header that is present must say the same. From a person's token, a Send's
-token or no token the headers are not read and the context is empty. Each refusal names the header at fault in the
+The calling service exchanges a context token from Identity for each callee. The context is then the token's, and a
+plain header that is present must say the same. From a person's token, a Send's token or no token the headers are not
+read and the context is empty. Each refusal names the header at fault in the
 error's `source.header`:
 
 | The call                                                                      | Status | Header named           |
