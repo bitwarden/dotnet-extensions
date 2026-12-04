@@ -204,7 +204,6 @@ public sealed class OwnedAnswerKeyTests
         Assert.Equal("cdaca37618146a0989e5e19be1ef87be", OwnedAnswerKey.Of("account-by-email", "user\U0001F600@example.com", Secret).ToString("N"));
     }
 
-    // A line feed no longer separates the name from the key: the cache key length-prefixes each.
     [Fact]
     public void Of_ALineFeedMovedBetweenTheAnswerAndTheKey_IsAnotherSubject()
     {
