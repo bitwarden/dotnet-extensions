@@ -1,6 +1,4 @@
-using System.Net.Mime;
 using Bitwarden.Server.Sdk.Context;
-using Bitwarden.Server.Sdk.Errors;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -100,34 +98,6 @@ internal sealed class ContextHeaders(RequestDelegate next)
     /// <summary>
     /// Answers <c>400</c> (or the status given) in the standard error shape, pointing at the header.
     /// </summary>
-    internal static async Task RefuseAsync(HttpContext http, string header, string detail, int status = StatusCodes.Status400BadRequest)
-    {
-        http.Response.StatusCode = status;
-        http.Response.ContentType = MediaTypeNames.Application.Json;
-
-        await http.Response.WriteAsJsonAsync(new ErrorResponse
-        {
-            Errors =
-            [
-                new Error
-                {
-                    Status = status.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                    Code = status switch
-                    {
-                        StatusCodes.Status401Unauthorized => ErrorCodes.Unauthenticated,
-                        StatusCodes.Status403Forbidden => ErrorCodes.Forbidden,
-                        _ => ErrorCodes.InvalidRequest,
-                    },
-                    Title = status switch
-                    {
-                        StatusCodes.Status401Unauthorized => ErrorTitles.Unauthenticated,
-                        StatusCodes.Status403Forbidden => ErrorTitles.Forbidden,
-                        _ => ErrorTitles.InvalidRequest,
-                    },
-                    Detail = detail,
-                    Source = new ErrorSource { Header = header },
-                },
-            ],
-        });
-    }
+    internal static Task RefuseAsync(HttpContext http, string header, string detail, int status = StatusCodes.Status400BadRequest) =>
+        ErrorDocument.WriteAsync(http, status, detail, header);
 }

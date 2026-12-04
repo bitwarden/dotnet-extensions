@@ -32,12 +32,23 @@ Bitwarden.Server.Sdk.Errors'. Which rows a caller reaches is the service's, not 
   `ContextHeaders` (domain services) and `CurrentStandingCheck` (product services) run after authentication and before
   authorization. `CallChainCheck` runs after authorization, so an operation naming its own scheme has authenticated its
   caller before the chain is believed.
+
+    ```mermaid
+    flowchart LR
+        R[Request] --> F[ForwardedClientAddress]
+        F -->|product service| X[ContextRefusal] --> A1[Authentication] --> S[CurrentStandingCheck] --> Z[Authorization]
+        F -->|domain service| A2[Authentication] --> H[ContextHeaders] --> Z
+        Z --> C[CallChainCheck] --> E[Endpoint]
+    ```
+
 - **Current standing.** `CurrentStandingCheck` asks `ICurrentStanding` once per request and puts the answer on the
   request as a `CallerStanding` feature, which `CallerRole` reads; `ICallerRole` stays synchronous for its many callers.
   The middleware is constructed when the pipeline is built, so a product service without an `ICurrentStanding` fails
   at startup.
-- **Refusals.** `AuthorizationResultHandler` and `ContextHeaders.RefuseAsync` write the standard error document with
-  the host's JSON options, by reflection, which is why the package is not AOT-compatible.
+- **Refusals.** `ErrorDocument` writes the standard error document for `AuthorizationResultHandler` and
+  `ContextHeaders.RefuseAsync`, with the host's JSON options, by reflection, which is why the package is not
+  AOT-compatible. `AddCallerAuthorization` replaces the framework's result handler, which `AddAuthorization`
+  registers and which refuses with a bare status, but keeps one the service registered itself.
 
 ## Testing
 

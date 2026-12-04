@@ -121,6 +121,31 @@ public sealed class CallerAuthorizationServiceCollectionExtensionsTests
         Assert.IsType<PassingResultHandler>(provider.GetRequiredService<IAuthorizationMiddlewareResultHandler>());
     }
 
+    // AddAuthorization registers the framework's result handler, which refuses with a bare status. Called first, it
+    // still gives way to the handler that writes the standard error document.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AddCallerAuthorization_AfterAddAuthorization_ReplacesTheFrameworksResultHandler(bool isProductService)
+    {
+        var services = new ServiceCollection().AddAuthorization().AddCallerAuthorization(isProductService);
+
+        Assert.Equal(typeof(AuthorizationResultHandler), Single<IAuthorizationMiddlewareResultHandler>(services).ImplementationType);
+    }
+
+    // A service's own handler registered after AddAuthorization's is the one resolved, and is kept.
+    [Fact]
+    public void AddCallerAuthorization_AServicesOwnResultHandlerAfterAddAuthorization_IsKept()
+    {
+        using var provider = new ServiceCollection()
+            .AddAuthorization()
+            .AddSingleton<IAuthorizationMiddlewareResultHandler, PassingResultHandler>()
+            .AddCallerAuthorization(isProductService: true)
+            .BuildServiceProvider();
+
+        Assert.IsType<PassingResultHandler>(provider.GetRequiredService<IAuthorizationMiddlewareResultHandler>());
+    }
+
     // Added twice, the token checks and the authorization handlers are not doubled.
     [Fact]
     public void AddCallerAuthorization_Twice_AddsEachTokenCheckOnce()
