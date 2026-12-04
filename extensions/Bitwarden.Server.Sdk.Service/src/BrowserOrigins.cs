@@ -119,7 +119,6 @@ internal static class BrowserOrigins
             policy.SetIsOriginAllowedToAllowWildcardSubdomains();
         }
 
-        // No AllowCredentials, ever: see the remarks on this type.
     }
 
     private static bool IsWildcard(string origin) =>
@@ -132,7 +131,6 @@ internal static class BrowserOrigins
             throw Invalid(entry, "Name each origin; admitting any origin is not supported.");
         }
 
-        // The wildcard is allowed in one place only, as the host's first label.
         var schemeEnd = entry.IndexOf("://", StringComparison.Ordinal);
         var star = entry.IndexOf('*', StringComparison.Ordinal);
         var leadsTheHost = schemeEnd >= 0
