@@ -30,7 +30,6 @@ public abstract class OutboxEngineTests(OutboxEngineFixture fixture) : IAsyncLif
         await Task.CompletedTask;
     }
 
-    // An instance of the service: its own container, its own connections, the in-memory broker.
     private IHost Instance(Action<MessageOutboxOptions>? options = null)
     {
         var host = new HostBuilder()
@@ -98,7 +97,6 @@ public abstract class OutboxEngineTests(OutboxEngineFixture fixture) : IAsyncLif
         var instances = Enumerable.Range(0, 4).Select(_ => Instance()).ToList();
         await SendAsync(instances[0], 40);
 
-        // Each instance polls until the outbox is empty, all at once.
         await Task.WhenAll(instances.Select(instance => Task.Run(async () =>
         {
             while (await Dispatcher(instance).DispatchAsync(Token) > 0)

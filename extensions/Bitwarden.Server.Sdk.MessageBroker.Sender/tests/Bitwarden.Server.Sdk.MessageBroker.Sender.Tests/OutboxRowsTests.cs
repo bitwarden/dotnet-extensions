@@ -27,7 +27,6 @@ public sealed class OutboxRowsTests : IAsyncDisposable
     [Fact]
     public async Task ALocalMessageLargerThanABrokerTakesIsStillWrittenAndHandled()
     {
-        // No broker's limit applies to a message that never leaves the service.
         var host = await _outbox.BuildAsync(services => services.Configure<MessageOutboxOptions>(o => o.MaxMessageSize = 10));
         await ReserveStockAsync(host, 4, "reserve-4");
 
