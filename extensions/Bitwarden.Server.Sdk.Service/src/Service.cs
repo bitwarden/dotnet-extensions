@@ -489,8 +489,9 @@ public abstract class Service
         // off when self-hosted or with no rules.
         builder.Services.AddIpRateLimiting();
 
-        // A write another service sends with an Idempotency-Key is done at most once:
-        // its record in the service cache when there is one, so every instance shares it, else in this process.
+        // A write another service sends with an Idempotency-Key is done at most once: its record in Redis when
+        // Idempotency:Redis:Configuration is set and every instance reads one key ring, so every instance shares it,
+        // else in this process.
         builder.Services.AddIdempotencyKeys(builder.Configuration);
         // And the secret this service's own operations derive the keys they send with (Idempotency:Secret), read as the
         // host starts, so a service deployed without one fails to start rather than failing its first operation. Not
