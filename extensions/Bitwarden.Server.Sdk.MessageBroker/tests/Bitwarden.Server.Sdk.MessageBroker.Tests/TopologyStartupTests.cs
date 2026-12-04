@@ -413,7 +413,12 @@ public class RabbitProvisioningTests : IClassFixture<RabbitBehaviorTests.RabbitF
 
         Assert.Equal(1, exitCode());
         var critical = Assert.Single(host.Services.GetFakeLogCollector().GetSnapshot(), r => r.Level == LogLevel.Critical);
-        Assert.Contains($"topic exchange '{Topic}' couldn't be created", critical.Message);
+        Assert.Equal(
+            "The service couldn't create topology it needs on the message broker: " +
+            $"topic exchange '{Topic}' couldn't be created (the broker answered 403): " +
+            "the service lacks configure on it, or write on its dead-letter exchange. " +
+            "Give it the rights to create them, or provision the broker's topology and set AutoProvisionTopology to false. Stopping.",
+            critical.Message);
     }
 
     [Fact(Timeout = 90 * 1000)]
