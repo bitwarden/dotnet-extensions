@@ -82,10 +82,26 @@ public class ServiceBusTopologyTests
 
         var problems = Assert.Throws<BrokerTopologyException>(() => ServiceBusTopology.BicepParameters(topology)).Problems;
 
-        Assert.Contains(problems, p => p.StartsWith("The topic billing events isn't a Service Bus topic name", StringComparison.Ordinal));
-        Assert.Contains("the topic Shared, the queue shared would be one Service Bus entity: topics and queues share one set of names, without regard to case.", problems);
-        Assert.Contains(problems, p => p.StartsWith($"The subscription {new string('v', 51)} on Shared isn't", StringComparison.Ordinal));
+        Assert.Equal(
+        [
+            "The topic billing events isn't a Service Bus topic name: letters, digits, '.', '-' and '_', starting and ending with a letter or digit, up to 260 characters.",
+            "the topic Shared, the queue shared would be one Service Bus entity: topics and queues share one set of names, without regard to case.",
+            $"The subscription {new string('v', 51)} on Shared isn't a Service Bus subscription name: letters, digits, '.', '-' and '_', starting and ending with a letter or digit, up to 50 characters.",
+        ], problems);
         Assert.Equal(problems, Assert.Throws<BrokerTopologyException>(() => ServiceBusTopology.EmulatorConfig(topology)).Problems);
+    }
+
+    [Fact]
+    public void RefusesFewerThanOneDelivery()
+    {
+        var topology = BrokerTopology.Collect(Sample.Manifests());
+        var options = new ServiceBusOptions { MaxDeliveryCount = 0 };
+
+        var bicep = Assert.Throws<ArgumentOutOfRangeException>(() => ServiceBusTopology.BicepParameters(topology, options));
+        var emulator = Assert.Throws<ArgumentOutOfRangeException>(() => ServiceBusTopology.EmulatorConfig(topology, options));
+
+        Assert.Equal("MaxDeliveryCount must be at least 1. (Parameter 'options')", bicep.Message);
+        Assert.Equal("MaxDeliveryCount must be at least 1. (Parameter 'options')", emulator.Message);
     }
 
     [Fact]

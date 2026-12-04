@@ -25,18 +25,50 @@ public class ServiceManifestTests
     }
 
     [Theory]
-    [InlineData("""{ "schemaVersion": 2, "requirements": {} }""")]
-    [InlineData("""{ "requirements": {} }""")]
-    [InlineData("""[]""")]
-    [InlineData("""{ "schemaVersion": 1, "requirements": { "messaging-topic": {} } }""")]
-    public void RefusesWhatIsNotAManifest(string json) =>
-        Assert.Throws<FormatException>(() => ServiceManifest.Parse("identity", json));
+    [ClassData(typeof(NotAManifest))]
+    public void RefusesWhatIsNotAManifest(string json, string expected)
+    {
+        var refused = Assert.Throws<FormatException>(() => ServiceManifest.Parse("identity", json));
+
+        Assert.Equal(expected, refused.Message);
+    }
+
+    /// <summary>
+    /// One case for each way <see cref="ServiceManifest.Parse"/> refuses JSON, with the message it gives.
+    /// </summary>
+    public sealed class NotAManifest : TheoryData<string, string>
+    {
+        public NotAManifest()
+        {
+            Add(new TheoryDataRow<string, string>(
+                """[]""",
+                "identity's manifest isn't a JSON object.")
+            { TestDisplayName = "Not a JSON object" });
+            Add(new TheoryDataRow<string, string>(
+                """{ "schemaVersion": 2, "requirements": {} }""",
+                "identity's manifest isn't schema version 1.")
+            { TestDisplayName = "Another schema version" });
+            Add(new TheoryDataRow<string, string>(
+                """{ "requirements": {} }""",
+                "identity's manifest isn't schema version 1.")
+            { TestDisplayName = "No schema version" });
+            Add(new TheoryDataRow<string, string>(
+                """{ "schemaVersion": 1, "requirements": { "messaging-topic": {} } }""",
+                "identity's messaging-topic requirements must be a JSON array.")
+            { TestDisplayName = "Requirements that aren't an array" });
+            Add(new TheoryDataRow<string, string>(
+                """{ "schemaVersion": 1, "requirements": { "messaging-topic": [ "identity.events" ] } }""",
+                "identity's messaging-topic requirements must be JSON objects.")
+            { TestDisplayName = "A requirement that isn't an object" });
+        }
+    }
 
     [Fact]
     public void RefusesARequirementMissingAProperty()
     {
         var manifest = ServiceManifest.Parse("identity", """{ "schemaVersion": 1, "requirements": { "messaging-topic": [ {} ] } }""");
 
-        Assert.Throws<FormatException>(() => BrokerTopology.Collect([manifest]));
+        var refused = Assert.Throws<FormatException>(() => BrokerTopology.Collect([manifest]));
+        Assert.Equal("identity's messaging-topic requirement {} has no topic.", refused.Message);
     }
 }
