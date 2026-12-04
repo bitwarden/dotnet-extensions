@@ -27,7 +27,6 @@ public sealed class InternalCallerTests
         Assert.True(InternalCaller.Is(Caller("internal.some-service")));
     }
 
-    // The prefix alone names no service, and the match is exact in case.
     [Theory]
     [InlineData(null)]
     [InlineData("")]
@@ -40,7 +39,6 @@ public sealed class InternalCallerTests
         Assert.False(InternalCaller.Is(Caller(client)));
     }
 
-    // A claim on a principal that never authenticated proves nothing.
     [Fact]
     public void Is_Unauthenticated_False()
     {
