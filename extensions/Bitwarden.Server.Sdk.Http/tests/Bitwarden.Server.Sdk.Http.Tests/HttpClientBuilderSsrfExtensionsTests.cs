@@ -90,8 +90,6 @@ public sealed class HttpClientBuilderSsrfExtensionsTests
         Assert.False(primary.AllowAutoRedirect);
     }
 
-    // A primary handler with no redirect switch of its own (a test's fake, standing in for the sites a client
-    // fetches) is sent with as it is.
     [Fact]
     public async Task APrimaryHandlerWithNoRedirectSwitch_IsSentWith()
     {
@@ -107,7 +105,6 @@ public sealed class HttpClientBuilderSsrfExtensionsTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
-    // A primary handler that hands requests on is followed to the one that sends them, which stops following.
     [Fact]
     public void APrimaryHandlerHandingRequestsOn_ItsSenderStopsFollowingRedirects()
     {

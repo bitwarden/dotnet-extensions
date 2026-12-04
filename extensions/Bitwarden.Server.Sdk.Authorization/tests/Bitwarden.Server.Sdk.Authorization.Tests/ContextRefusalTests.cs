@@ -51,7 +51,6 @@ public sealed class ContextRefusalTests
         Assert.Equal(ContextRefusal.Detail(header), error.GetProperty("detail").GetString());
     }
 
-    // One answer for a request carrying several: the first in the platform's list.
     [Fact]
     public async Task Invoke_SeveralContextHeaders_PointsAtTheFirstListed()
     {
@@ -68,7 +67,6 @@ public sealed class ContextRefusalTests
             document.RootElement.GetProperty("errors")[0].GetProperty("source").GetProperty("header").GetString());
     }
 
-    // The caller is told which header, and why this kind of service takes none of them.
     [Fact]
     public void Detail_NamesTheHeaderAndTheSession()
     {

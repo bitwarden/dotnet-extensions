@@ -41,7 +41,6 @@ public sealed class SsrfPrimaryHandlerFilterTests
         Assert.False(primary.AllowAutoRedirect);
     }
 
-    // A primary handler handing requests on is followed, through every layer, to the one that sends them.
     [Fact]
     public void HandlersHandingRequestsOn_AreFollowedToTheSender()
     {
@@ -85,7 +84,6 @@ public sealed class SsrfPrimaryHandlerFilterTests
         Assert.Same(builder.Services, asked);
     }
 
-    // A handler with no redirect switch, a fake standing in for the network, is left as it is.
     [Fact]
     public void AHandlerWithoutARedirectSwitch_IsLeftAsItIs()
     {
