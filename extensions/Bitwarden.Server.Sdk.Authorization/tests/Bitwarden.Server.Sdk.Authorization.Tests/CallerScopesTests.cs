@@ -18,7 +18,6 @@ public sealed class CallerScopesTests
         Assert.True(CallerScopes.Holds(Caller("vault.read", "vault.write"), scope));
     }
 
-    // Exact and case-sensitive: not a prefix, a differently cased name, or a space-separated list read as one.
     [Theory]
     [InlineData("vault")]
     [InlineData("Vault.Read")]
@@ -35,7 +34,6 @@ public sealed class CallerScopesTests
         Assert.False(CallerScopes.Holds(Caller(), "vault.read"));
     }
 
-    // A claim of another type naming the scope is not a scope.
     [Fact]
     public void Holds_TheScopeInAnotherClaim_False()
     {
