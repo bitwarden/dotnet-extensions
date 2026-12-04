@@ -159,7 +159,6 @@ public sealed class RequestBodyCheckTests
         Assert.Contains("The id field is required.", Details(http));
     }
 
-    // A query value the platform's own types cannot read throws as binding would, and that answer wins.
     [Fact]
     public async Task Body_UnreadableWithAnUnreadableSort_TheSortsRefusal()
     {

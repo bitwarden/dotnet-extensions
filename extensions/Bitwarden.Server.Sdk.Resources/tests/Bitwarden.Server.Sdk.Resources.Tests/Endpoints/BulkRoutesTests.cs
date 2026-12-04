@@ -50,7 +50,6 @@ public sealed class BulkRoutesTests
             actual.Message);
     }
 
-    // Only the whole name is reserved.
     [Fact]
     public void ForAction_NameContainingAReservedOne_Allowed()
     {

@@ -41,7 +41,6 @@ public sealed class QueryableQueryTests
         Assert.Equal("This expression was read from a request but never checked against the fields its resource marks filterable. Take it as a Search<T> on a [StandardSearch] operation, or as a bulk request on a [StandardBulkUpdate], [StandardBulkDelete] or [StandardBulkAction] one.", actual.Message);
     }
 
-    // Built from terms in code rather than read from text, it names the entity's own properties.
     [Fact]
     public void Matching_ExpressionBuiltInCode_NamesTheEntitysProperties()
     {

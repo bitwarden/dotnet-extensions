@@ -90,7 +90,6 @@ public sealed class RequestBodyDescriptionDocumentTransformerTests
         Assert.Equal("Cancels the request.", body.Description);
     }
 
-    // A bulk body under an attribute that does not describe one says nothing of its own.
     [Fact]
     public async Task TransformAsync_BulkBodyUnderAnotherStandard_KeepsTheAuthorsComment()
     {

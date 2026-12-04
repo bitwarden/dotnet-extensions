@@ -125,7 +125,6 @@ public sealed class StandardEndpointApiDescriptionProviderTests
         Assert.Equal(default(PageSize), actual["page[size]"].DefaultValue);
     }
 
-    // Kept, and in the handler's order, with what the framework described that is not a parameter after.
     [Fact]
     public void OnProvidersExecuted_FrameworksDescriptions_InTheHandlersOrder()
     {

@@ -175,7 +175,6 @@ public sealed class RequestRefusalTests
         Assert.Empty(errors);
     }
 
-    // Each of an array's values is checked, and every one that fails is named, in the order sent.
     [Fact]
     public void CheckSimple_ArrayWithBadValues_EachNamed()
     {

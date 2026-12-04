@@ -205,8 +205,6 @@ public sealed class StandardEndpointFilterTests
         Assert.Contains(errors, error => error.Detail == "The field limit must be between 1 and 5." && error.Parameter == "limit");
     }
 
-    // A rule on a parameter of any other kind is held too, once what the parameter holds passes, and points at the
-    // document. An optional body sent as none is held to its rules as none.
     [Theory]
     [InlineData(true, "api/v1/rules/document", """{"data":{"type":"widget","attributes":{}}}""", "The request is refused.")]
     [InlineData(false, "api/v1/rules/document", """{"data":{"type":"widget","attributes":{}}}""", "The request is refused.")]
@@ -412,7 +410,6 @@ public sealed class StandardEndpointFilterTests
         Assert.Equal("p", received.Optional);
     }
 
-    // The rule held to none is the parameter's own, which a value that is not blank must keep.
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

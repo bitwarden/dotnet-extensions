@@ -79,7 +79,6 @@ public sealed class ErrorResponseExceptionHandlerTests
         Assert.Equal(JsonValueKind.Null, error.GetProperty("id").ValueKind);
     }
 
-    // A client that stops sending part way through its body.
     [Fact]
     public async Task Handle_BodyCutOff_AnsweredWithTheServersStatus()
     {
