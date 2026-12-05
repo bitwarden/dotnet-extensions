@@ -26,7 +26,9 @@ public class ResubscribeLoopTests
     }
 
     private Task RunAsync(Func<Action, CancellationToken, Task> receiveAsync, CancellationToken stoppingToken) =>
-        ResubscribeLoop.RunAsync(receiveAsync, _logger, "topic/subscription", _time, stoppingToken);
+        ResubscribeLoop.RunAsync(
+            (_, onMessage, token) => receiveAsync(onMessage, token), _logger, "topic/subscription",
+            new SubscriptionReadiness(), _time, stoppingToken);
 
     [Fact]
     public async Task EachFailureInARowDoublesTheWait_UpToThirtySeconds()
