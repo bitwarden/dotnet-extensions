@@ -34,7 +34,7 @@
 
   <ItemGroup>
     <PackageReference Include="Bitwarden.Server.Sdk.Context" Version="0.1.0" />
-    <ProjectReference Include="..\..\Bitwarden.Server.Sdk.Errors\src\Bitwarden.Server.Sdk.Errors.csproj" />
+    <PackageReference Include="Bitwarden.Server.Sdk.Errors" Version="0.1.0" />
   </ItemGroup>
 
   <ItemGroup>

@@ -17,6 +17,12 @@
         "resolved": "0.1.0",
         "contentHash": "abVwb8LU0nZ+E+MvSLna5JHAYA5n3IczsdDcF4plQ41Y4hPih1TuGopaol3J308lwLdw+BtXIVlMOpmubS7M0g=="
       },
+      "Bitwarden.Server.Sdk.Errors": {
+        "type": "Direct",
+        "requested": "[0.1.0, )",
+        "resolved": "0.1.0",
+        "contentHash": "AXddz0SIBU/9MOC121D0Dt9XTek/xk7auW0Vr6o/8H+gQ/NgkBG6MfYqBQ5NKVEuyN5TUPDEoLSmIZ+n9Ryosg=="
+      },
       "Microsoft.IdentityModel.Protocols.OpenIdConnect": {
         "type": "Direct",
         "requested": "[8.23.0, )",
@@ -87,9 +93,6 @@
           "Microsoft.Bcl.Cryptography": "10.0.2",
           "Microsoft.IdentityModel.Logging": "8.23.0"
         }
-      },
-      "bitwarden.server.sdk.errors": {
-        "type": "Project"
       }
     }
   }
