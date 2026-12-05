@@ -8,6 +8,12 @@
         "resolved": "0.1.0",
         "contentHash": "abVwb8LU0nZ+E+MvSLna5JHAYA5n3IczsdDcF4plQ41Y4hPih1TuGopaol3J308lwLdw+BtXIVlMOpmubS7M0g=="
       },
+      "Bitwarden.Server.Sdk.Errors": {
+        "type": "Direct",
+        "requested": "[0.1.0, )",
+        "resolved": "0.1.0",
+        "contentHash": "AXddz0SIBU/9MOC121D0Dt9XTek/xk7auW0Vr6o/8H+gQ/NgkBG6MfYqBQ5NKVEuyN5TUPDEoLSmIZ+n9Ryosg=="
+      },
       "Microsoft.Extensions.DependencyInjection.Abstractions": {
         "type": "Direct",
         "requested": "[10.0.14, )",
@@ -19,9 +25,6 @@
         "requested": "[10.0.14, )",
         "resolved": "10.0.14",
         "contentHash": "YlTamXppEQls6DYWt7RdUuwWDb0lyw/vXCaGeQpLCpsLmfwGuCkOz/vIGgMTV7ECsJcavkCOkxZXv9s8rdAHkQ=="
-      },
-      "bitwarden.server.sdk.errors": {
-        "type": "Project"
       }
     }
   }
