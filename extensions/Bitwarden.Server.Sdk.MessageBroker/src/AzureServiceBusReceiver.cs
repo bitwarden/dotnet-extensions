@@ -13,12 +13,15 @@ internal sealed class AzureServiceBusReceiver : IMessageReceiver
     private readonly AzureServiceBusConnection _connection;
     private readonly string _entityName;
     private readonly string? _subscriptionName;
+    private readonly TimeSpan _maxLockRenewal;
 
     /// <param name="connection">The shared Azure Service Bus connection.</param>
     /// <param name="entityName">The command queue, or the topic when <paramref name="subscriptionName"/> is set.</param>
     /// <param name="subscriptionName">The topic subscription to receive from, or null for a queue.</param>
-    public AzureServiceBusReceiver(AzureServiceBusConnection connection, string entityName, string? subscriptionName)
+    /// <param name="maxLockRenewal">How long to keep renewing a received message's lock while it is handled.</param>
+    public AzureServiceBusReceiver(AzureServiceBusConnection connection, string entityName, string? subscriptionName, TimeSpan maxLockRenewal)
     {
+        _maxLockRenewal = maxLockRenewal;
         _connection = connection;
         _entityName = entityName;
         _subscriptionName = subscriptionName;
@@ -46,6 +49,7 @@ internal sealed class AzureServiceBusReceiver : IMessageReceiver
         // Closing a receiver keeps its locks until they expire, so the message in hand is abandoned
         // before closing: like a RabbitMQ channel, stopping hands it straight back to the queue.
         ServiceBusReceivedMessage? unsettled = null;
+        AzureServiceBusLockRenewal? renewing = null;
         void Settled(ServiceBusReceivedMessage message) => Interlocked.CompareExchange(ref unsettled, null, message);
 
         try
@@ -75,7 +79,9 @@ internal sealed class AzureServiceBusReceiver : IMessageReceiver
 
                 foreach (var sbMessage in received)
                 {
+                    var lockRenewal = new AzureServiceBusLockRenewal(receiver, sbMessage, _maxLockRenewal);
                     unsettled = sbMessage;
+                    renewing = lockRenewal;
                     yield return new ReceivedMessage
                     {
                         Body = sbMessage.Body.ToMemory(),
@@ -89,12 +95,14 @@ internal sealed class AzureServiceBusReceiver : IMessageReceiver
                         DeliveryCount = sbMessage.DeliveryCount,
                         CompleteAsync = async ct =>
                         {
+                            await lockRenewal.StopAsync();
                             await receiver.CompleteMessageAsync(sbMessage, ct);
                             Settled(sbMessage);
                         },
                         // A closed receiver abandoned the message it held, which is the same as requeuing.
                         RequeueAsync = async ct =>
                         {
+                            await lockRenewal.StopAsync();
                             if (!receiver.IsClosed)
                             {
                                 await receiver.AbandonMessageAsync(sbMessage, cancellationToken: ct);
@@ -103,6 +111,7 @@ internal sealed class AzureServiceBusReceiver : IMessageReceiver
                         },
                         DeadLetterAsync = async (reason, ct) =>
                         {
+                            await lockRenewal.StopAsync();
                             if (!receiver.IsClosed)
                             {
                                 await receiver.DeadLetterMessageAsync(sbMessage, deadLetterReason: reason, cancellationToken: ct);
@@ -117,6 +126,12 @@ internal sealed class AzureServiceBusReceiver : IMessageReceiver
         {
             if (Interlocked.Exchange(ref unsettled, null) is { } inHand && !_connection.IsClosing)
             {
+                // Stop renewing first, so a renewal never overlaps the abandon.
+                if (renewing is not null)
+                {
+                    await renewing.StopAsync();
+                }
+
                 // Bounded so a broker that has gone away can't hold up the host's shutdown.
                 using var abandonTimeout = new CancellationTokenSource(AbandonOnCloseTimeout);
                 try
