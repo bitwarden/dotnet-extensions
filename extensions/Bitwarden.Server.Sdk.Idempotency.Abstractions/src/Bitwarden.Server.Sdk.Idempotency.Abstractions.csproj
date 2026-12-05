@@ -26,4 +26,9 @@
     <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.14" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- CacheSecretSetting, the one rule for reading a secret that derives keys with CacheKey. -->
+    <PackageReference Include="Bitwarden.Server.Sdk.Resources.Caching.Abstractions" Version="0.1.0" />
+  </ItemGroup>
+
 </Project>
