@@ -41,8 +41,9 @@ public sealed class IdempotencySecretServiceCollectionExtensionsTests
     {
         var services = new ServiceCollection().AddIdempotencySecret();
 
-        Assert.Throws<InvalidOperationException>(() => Resolve(services, IdempotencySecretTests.Configuration(null), null));
-        Assert.Throws<InvalidOperationException>(() => Resolve(services, null, "Production"));
+        const string unset = "Idempotency:Secret must be set outside Development.";
+        Assert.Equal(unset, Assert.Throws<InvalidOperationException>(() => Resolve(services, IdempotencySecretTests.Configuration(null), null)).Message);
+        Assert.Equal(unset, Assert.Throws<InvalidOperationException>(() => Resolve(services, null, "Production")).Message);
         Assert.Equal(CacheSecret.Development, Resolve(services, null, "Development").Value);
     }
 
@@ -65,8 +66,9 @@ public sealed class IdempotencySecretServiceCollectionExtensionsTests
         var services = new ServiceCollection().AddIdempotencySecret();
         var check = Assert.Single(services, d => d.ServiceType == typeof(IHostedService));
 
-        Assert.Throws<InvalidOperationException>(() =>
+        var refusal = Assert.Throws<InvalidOperationException>(() =>
             check.ImplementationFactory!(new Provider(IdempotencySecretTests.Configuration(null), "Production", services)));
+        Assert.Equal("Idempotency:Secret must be set outside Development.", refusal.Message);
         Assert.IsAssignableFrom<IHostedService>(
             check.ImplementationFactory!(new Provider(IdempotencySecretTests.Configuration(IdempotencySecretTests.Base64(Secret)), "Production", services)));
     }
