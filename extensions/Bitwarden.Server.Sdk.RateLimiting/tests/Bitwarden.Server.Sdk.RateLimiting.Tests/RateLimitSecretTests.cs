@@ -9,8 +9,7 @@ namespace Bitwarden.Server.Sdk.RateLimiting.Tests;
 /// </summary>
 public sealed class RateLimitSecretTests
 {
-    private static readonly byte[] SecretBytes = Enumerable.Repeat((byte)1, CacheSecret.Length).ToArray();
-    private static readonly CacheSecret Secret = new(SecretBytes);
+    private static readonly CacheSecret Secret = new(Enumerable.Repeat((byte)1, CacheSecret.Length).ToArray());
 
     // A wire-contract constant: a deployment sets it by this name.
     [Fact]
@@ -22,7 +21,7 @@ public sealed class RateLimitSecretTests
     [Fact]
     public void ReadSecret_ReadsItsOwnKey()
     {
-        Assert.Equal(Secret, RateLimitSecret.ReadSecret(Configuration(Convert.ToBase64String(SecretBytes)), "Production"));
+        Assert.Equal(Secret, RateLimitSecret.ReadSecret(Configuration(Secret.ToBase64()), "Production"));
     }
 
     [Fact]
