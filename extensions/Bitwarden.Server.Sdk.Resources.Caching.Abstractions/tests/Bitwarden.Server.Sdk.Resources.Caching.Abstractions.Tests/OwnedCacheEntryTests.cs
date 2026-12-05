@@ -23,11 +23,13 @@ public sealed class OwnedCacheEntryTests
     [InlineData("widget:service", "widget", "service")]
     [InlineData("widget{service", "widget", "service")]
     [InlineData("widget}service", "widget", "service")]
+    [InlineData("widget-service", "widget.part", "resourceType")]
+    [InlineData("widget.service", "widget", "service")]
     public void Template_ANameThatCouldBeConfused_Throws(string service, string resourceType, string refused)
     {
         var exception = Assert.Throws<ArgumentException>(() => OwnedCacheEntry.Template(service, resourceType));
 
-        Assert.Equal($"A name in a key may not contain ':', '{{' or '}}'. (Parameter '{refused}')", exception.Message);
+        Assert.Equal($"A name in a key may not contain ':', '{{', '}}' or '.'. (Parameter '{refused}')", exception.Message);
     }
 
     [Theory]
@@ -89,11 +91,12 @@ public sealed class OwnedCacheEntryTests
     [InlineData("widget:service")]
     [InlineData("widget{service")]
     [InlineData("widget}service")]
+    [InlineData("widget.service")]
     public void Prefix_ANameThatCouldBeConfused_Throws(string service)
     {
         var exception = Assert.Throws<ArgumentException>(() => OwnedCacheEntry.Prefix(service));
 
-        Assert.Equal("A name in a key may not contain ':', '{' or '}'. (Parameter 'service')", exception.Message);
+        Assert.Equal("A name in a key may not contain ':', '{', '}' or '.'. (Parameter 'service')", exception.Message);
     }
 
     [Fact]
@@ -152,7 +155,7 @@ public sealed class OwnedCacheEntryTests
         var exception = Assert.Throws<ArgumentException>(() =>
             OwnedCacheEntry.KeyedTemplate("widget-service", "widget", "ma:ker", null));
 
-        Assert.Equal("A name in a key may not contain ':', '{' or '}'. (Parameter 'keyName')", exception.Message);
+        Assert.Equal("A name in a key may not contain ':', '{', '}' or '.'. (Parameter 'keyName')", exception.Message);
     }
 
     [Fact]
@@ -167,7 +170,7 @@ public sealed class OwnedCacheEntryTests
 
     [Theory]
     [InlineData("own-widget", "team", "A party is an organization, a user or a provider. (Parameter 'partyAxis')")]
-    [InlineData("own:widget", "user", "A name in a key may not contain ':', '{' or '}'. (Parameter 'resourceType')")]
+    [InlineData("own:widget", "user", "A name in a key may not contain ':', '{', '}' or '.'. (Parameter 'resourceType')")]
     [InlineData("answer", "user", "The resource type 'answer' is reserved for the service's other keys. (Parameter 'resourceType')")]
     public void ReadManyTemplate_AmbiguousNames_Refused(string resourceType, string party, string message)
     {
