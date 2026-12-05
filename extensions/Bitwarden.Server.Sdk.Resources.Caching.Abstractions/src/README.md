@@ -20,6 +20,10 @@ Microsoft.Extensions.Configuration.Abstractions and Bitwarden.Server.Sdk.CryptoP
 - **Names that can't be confused.** `OwnedCacheEntry.ThrowIfNotAName` and `OwnedCacheEntry.ReservedResourceTypes`
   enforce the naming rules in PACKAGE.md, so no two names give the same key and no resource mixes with the service's
   other keys in a scan.
+- **Switches, not flags.** `IServiceCacheSwitches` takes plain names and answers yes or no, so the owner's and the
+  client's packages follow an incident's switches without referencing a feature-flag library. `ServiceCacheFlags` only
+  names the flags; Bitwarden.Server.Sdk.Service evaluates them. A name may not contain `.` because the flags use it to
+  separate levels.
 - **Reading a secret.** `CacheSecretSetting.Read` requires a secret outside `Development` (a caller that needs one only
   sometimes reads it only then, as the rate limiter does when counts are shared in Redis), refuses
   `CacheSecret.Development` where one is required, and names the setting in every refusal, never its value or an inner

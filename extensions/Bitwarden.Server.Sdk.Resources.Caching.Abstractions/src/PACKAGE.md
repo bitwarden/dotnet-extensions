@@ -57,7 +57,7 @@ public static class WidgetCacheKeys
 }
 ```
 
-`WidgetCacheKeys.For(id)` is `widget-service:widget:{id}`. A service or resource type may not contain `:`, `{` or `}`, and the
+`WidgetCacheKeys.For(id)` is `widget-service:widget:{id}`. A service or resource type may not contain `:`, `{`, `}` or `.`, and the
 resource types `answer`, `index`, `gen` and `idempotency` are reserved for the service's other keys; `Template` throws
 `ArgumentException` for either.
 
@@ -133,6 +133,39 @@ The setting holds base64 of 32 bytes. In `Development` an unset secret is `Cache
 throws `InvalidOperationException` when it is unset or is the development secret, which is public. Text that is not
 base64 of 32 bytes throws everywhere. Each message names the setting, never its value.
 
+### Switch a cache off in an incident
+
+`IServiceCacheSwitches` answers, for an owner's name and a resource type, whether the resource is cached
+(`Caches`) and whether a change the cache can't be told of is refused (`GuardsWrites`). The owner and every client
+reading its cache ask it, so both follow one switch. `ServiceCacheSwitches.AlwaysOn` answers yes to both;
+Bitwarden.Server.Sdk.Service registers switches read from the feature flags `ServiceCacheFlags` names. The switches add
+to the `Enabled` setting in the configuration table: a resource is cached only when both say so.
+
+`CacheIncident.cs`:
+
+```csharp
+using Bitwarden.Server.Sdk.Resources.Caching;
+
+public static class CacheIncident
+{
+    // ["disable-service-cache", "disable-service-cache.widget-service", "disable-service-cache.widget-service.widget"]
+    public static IReadOnlyList<string> CachingFlags() => ServiceCacheFlags.OffFor("widget-service", "widget");
+
+    // The same three levels, under "disable-service-cache-write-guard".
+    public static IReadOnlyList<string> WriteGuardFlags() => ServiceCacheFlags.WriteGuardOffFor("widget-service", "widget");
+}
+```
+
+Each flag is `false` unless set, and any level set applies. The levels are separated by `.`, which no service or
+resource name may contain, so no two flags name the same thing; `OffFor` and `WriteGuardOffFor` throw
+`ArgumentException` for a name that does.
+
+Switching caching off is always safe: changes still invalidate entries, so switching it on again serves nothing stale.
+Switching the write guard off is an emergency step, for when Redis is unreachable and refusing changes would stop people
+saving anything. A change committed meanwhile leaves its stale entries in Redis until they expire, and switching the
+guard off switches caching off only while it stays off. So once Redis is back, switch caching off at the same level
+first, clear the write-guard flag, and keep caching off for the resource's entry lifetime before switching it on again.
+
 ## Gotchas and constraints
 
 - **Check the owner beside the data.** A reader checks `o` itself and never trusts the payload for whose row it is.
@@ -146,7 +179,10 @@ base64 of 32 bytes throws everywhere. Each message names the setting, never its 
 
 ## Types
 
-| Type                 | Purpose                                                                                                                |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `OwnedCacheEntry`    | How a service-owned cache entry is stored in Redis, and the settings it uses                                           |
-| `CacheSecretSetting` | Reads any secret that derives keys with `CacheKey`: required outside `Development`, never the development secret there |
+| Type                    | Purpose                                                                                                                |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `OwnedCacheEntry`       | How a service-owned cache entry is stored in Redis, and the settings it uses                                           |
+| `IServiceCacheSwitches` | Whether a resource is cached, and whether a change the cache can't be told of is refused, as an incident sets it       |
+| `ServiceCacheSwitches`  | `AlwaysOn`: the switches a host has when it registers none                                                             |
+| `ServiceCacheFlags`     | The feature flags that switch caching and the write guard off, for every service, a service or a resource              |
+| `CacheSecretSetting`    | Reads any secret that derives keys with `CacheKey`: required outside `Development`, never the development secret there |
