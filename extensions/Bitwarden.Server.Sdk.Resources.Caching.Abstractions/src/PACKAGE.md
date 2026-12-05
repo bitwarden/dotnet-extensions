@@ -138,7 +138,8 @@ base64 of 32 bytes throws everywhere. Each message names the setting, never its 
 `IServiceCacheSwitches` answers, for an owner's name and a resource type, whether the resource is cached
 (`Caches`) and whether a change the cache can't be told of is refused (`GuardsWrites`). The owner and every client
 reading its cache ask it, so both follow one switch. `ServiceCacheSwitches.AlwaysOn` answers yes to both;
-Bitwarden.Server.Sdk.Service registers switches read from the feature flags `ServiceCacheFlags` names.
+Bitwarden.Server.Sdk.Service registers switches read from the feature flags `ServiceCacheFlags` names. The switches add
+to the `Enabled` setting in the configuration table: a resource is cached only when both say so.
 
 `CacheIncident.cs`:
 
@@ -156,7 +157,14 @@ public static class CacheIncident
 ```
 
 Each flag is `false` unless set, and any level set applies. The levels are separated by `.`, which no service or
-resource name may contain, so no two flags name the same thing.
+resource name may contain, so no two flags name the same thing; `OffFor` and `WriteGuardOffFor` throw
+`ArgumentException` for a name that does.
+
+Switching caching off is always safe: changes still invalidate entries, so switching it on again serves nothing stale.
+Switching the write guard off is an emergency step, for when Redis is unreachable and refusing changes would stop people
+saving anything. A change committed meanwhile leaves its stale entries in Redis until they expire, and switching the
+guard off switches caching off only while it stays off. So once Redis is back, switch caching off at the same level
+first, clear the write-guard flag, and keep caching off for the resource's entry lifetime before switching it on again.
 
 ## Gotchas and constraints
 

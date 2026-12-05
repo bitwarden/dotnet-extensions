@@ -14,6 +14,10 @@ namespace Bitwarden.Server.Sdk.Resources.Caching;
 /// A host hosting the platform registers switches backed by feature flags (<see cref="ServiceCacheFlags"/>). Without
 /// one, every resource is on (<see cref="ServiceCacheSwitches.AlwaysOn"/>).
 /// </para>
+/// <para>
+/// The switches add to a resource's configured setting (<see cref="OwnedCacheEntry.ResourcesSection"/>), never replace
+/// it: a resource is cached only when its setting is on and <see cref="Caches"/> answers <see langword="true"/>.
+/// </para>
 /// </remarks>
 public interface IServiceCacheSwitches
 {

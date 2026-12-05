@@ -45,7 +45,7 @@ namespace Bitwarden.Server.Sdk.Resources.Caching;
 ///   </item>
 /// </list>
 /// <para>
-/// The levels are separated by <c>.</c>, which no service or resource name uses, so no two flags name the same thing:
+/// The levels are separated by <c>.</c>, which no service or resource name may contain, so no two flags name the same thing:
 /// a service and resource whose names join with <c>-</c> into another's could otherwise share one flag.
 /// </para>
 /// </remarks>
@@ -67,6 +67,7 @@ public static class ServiceCacheFlags
     /// <param name="service">The owner's name.</param>
     /// <param name="resource">The resource type.</param>
     /// <returns>The flag for every service, for the service, and for the resource.</returns>
+    /// <exception cref="ArgumentException">A name is empty or contains <c>:</c>, <c>{</c>, <c>}</c> or <c>.</c>.</exception>
     public static IReadOnlyList<string> OffFor(string service, string resource) => Levels(Off, service, resource);
 
     /// <summary>
@@ -75,13 +76,14 @@ public static class ServiceCacheFlags
     /// <param name="service">The owner's name.</param>
     /// <param name="resource">The resource type.</param>
     /// <returns>The flag for every service, for the service, and for the resource.</returns>
+    /// <exception cref="ArgumentException">A name is empty or contains <c>:</c>, <c>{</c>, <c>}</c> or <c>.</c>.</exception>
     public static IReadOnlyList<string> WriteGuardOffFor(string service, string resource) =>
         Levels(WriteGuardOff, service, resource);
 
     private static string[] Levels(string flag, string service, string resource)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(service);
-        ArgumentException.ThrowIfNullOrWhiteSpace(resource);
+        OwnedCacheEntry.ThrowIfNotAName(service);
+        OwnedCacheEntry.ThrowIfNotAName(resource);
 
         return [flag, $"{flag}.{service}", $"{flag}.{service}.{resource}"];
     }

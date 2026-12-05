@@ -6,7 +6,8 @@ namespace Bitwarden.Server.Sdk.Resources.Caching;
 public static class ServiceCacheSwitches
 {
     /// <summary>
-    /// Every resource cached, and every write guarded as declared.
+    /// No resource switched off, and every write guarded as declared: a resource is then cached as its configured
+    /// setting says.
     /// </summary>
     public static IServiceCacheSwitches AlwaysOn { get; } = new On();
 

@@ -42,4 +42,25 @@ public sealed class ServiceCacheFlagsTests
             $"The value cannot be an empty string or composed entirely of whitespace. (Parameter '{refused}')",
             exception.Message);
     }
+
+    [Theory]
+    [InlineData("widget.service", "part", "service")]
+    [InlineData("widget", "service.part", "resource")]
+    [InlineData("widget:service", "part", "service")]
+    public void OffFor_ANameThatCouldBeConfused_Throws(string service, string resource, string refused)
+    {
+        var exception = Assert.Throws<ArgumentException>(() => ServiceCacheFlags.OffFor(service, resource));
+
+        Assert.Equal($"A name in a key may not contain ':', '{{', '}}' or '.'. (Parameter '{refused}')", exception.Message);
+    }
+
+    [Theory]
+    [InlineData("widget.service", "part", "service")]
+    [InlineData("widget", "service.part", "resource")]
+    public void WriteGuardOffFor_ANameThatCouldBeConfused_Throws(string service, string resource, string refused)
+    {
+        var exception = Assert.Throws<ArgumentException>(() => ServiceCacheFlags.WriteGuardOffFor(service, resource));
+
+        Assert.Equal($"A name in a key may not contain ':', '{{', '}}' or '.'. (Parameter '{refused}')", exception.Message);
+    }
 }
