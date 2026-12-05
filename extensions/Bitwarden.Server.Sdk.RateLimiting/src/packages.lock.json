@@ -10,9 +10,15 @@
       },
       "Bitwarden.Server.Sdk.CryptoPrimitives": {
         "type": "Direct",
+        "requested": "[0.2.0, )",
+        "resolved": "0.2.0",
+        "contentHash": "PgRDAwRuRAX0BG536VJQEjC4SGgL8+CnpzK13Wta1gunJM7SCh+p9A5GdVAMG/oji95xVa+iPg7RctdmB6y3xg=="
+      },
+      "Bitwarden.Server.Sdk.Errors": {
+        "type": "Direct",
         "requested": "[0.1.0, )",
         "resolved": "0.1.0",
-        "contentHash": "g67cxy1PRAWWqEbTFxTP+hnttXZWHUPgBKtTHc9g8rlylDhtyisbRnX6Omixvpmj8bUujCUjrRO3Oterq5O/Kw=="
+        "contentHash": "AXddz0SIBU/9MOC121D0Dt9XTek/xk7auW0Vr6o/8H+gQ/NgkBG6MfYqBQ5NKVEuyN5TUPDEoLSmIZ+n9Ryosg=="
       },
       "Bitwarden.Server.Sdk.Resources.Caching.Abstractions": {
         "type": "Direct",
@@ -42,9 +48,6 @@
         "type": "Transitive",
         "resolved": "10.0.2",
         "contentHash": "AKJknIFi9O3+rGExxTry188JPvUoZAPcCtS2qdqyFhIzsxQ1Ap94BeGDG0VzVEHakhmRxmJtVih6TsHoghIt/g=="
-      },
-      "bitwarden.server.sdk.errors": {
-        "type": "Project"
       }
     }
   }

@@ -51,8 +51,13 @@
       },
       "Bitwarden.Server.Sdk.CryptoPrimitives": {
         "type": "Transitive",
+        "resolved": "0.2.0",
+        "contentHash": "PgRDAwRuRAX0BG536VJQEjC4SGgL8+CnpzK13Wta1gunJM7SCh+p9A5GdVAMG/oji95xVa+iPg7RctdmB6y3xg=="
+      },
+      "Bitwarden.Server.Sdk.Errors": {
+        "type": "Transitive",
         "resolved": "0.1.0",
-        "contentHash": "g67cxy1PRAWWqEbTFxTP+hnttXZWHUPgBKtTHc9g8rlylDhtyisbRnX6Omixvpmj8bUujCUjrRO3Oterq5O/Kw=="
+        "contentHash": "AXddz0SIBU/9MOC121D0Dt9XTek/xk7auW0Vr6o/8H+gQ/NgkBG6MfYqBQ5NKVEuyN5TUPDEoLSmIZ+n9Ryosg=="
       },
       "Bitwarden.Server.Sdk.Resources.Caching.Abstractions": {
         "type": "Transitive",
@@ -306,14 +311,11 @@
           "xunit.v3.runner.common": "[3.2.2]"
         }
       },
-      "bitwarden.server.sdk.errors": {
-        "type": "Project"
-      },
       "bitwarden.server.sdk.ratelimiting": {
         "type": "Project",
         "dependencies": {
           "Bitwarden.Server.Sdk.Context": "[0.1.0, )",
-          "Bitwarden.Server.Sdk.CryptoPrimitives": "[0.1.0, )",
+          "Bitwarden.Server.Sdk.CryptoPrimitives": "[0.2.0, )",
           "Bitwarden.Server.Sdk.Errors": "[0.1.0, )",
           "Bitwarden.Server.Sdk.Resources.Caching.Abstractions": "[0.1.0, )",
           "StackExchange.Redis": "[2.13.17, )"
