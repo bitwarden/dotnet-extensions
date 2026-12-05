@@ -23,6 +23,22 @@
       "groupName": "gh minor",
       "matchManagers": ["github-actions"],
       "matchUpdateTypes": ["minor", "patch"]
+    },
+    {
+      "description": "Stay on .NET 10 (LTS): don't offer .NET 11 (STS) runtime, ASP.NET Core, EF Core or Microsoft.Extensions packages. dotnet/extensions packages (ServiceDiscovery, Diagnostics.Testing) are left out because their 11.x releases still run on .NET 10",
+      "matchDatasources": ["nuget"],
+      "matchSourceUrls": [
+        "https://github.com/dotnet/dotnet",
+        "https://github.com/dotnet/runtime",
+        "https://github.com/dotnet/aspnetcore",
+        "https://github.com/dotnet/efcore"
+      ],
+      "allowedVersions": "<11.0.0"
+    },
+    {
+      "description": "Stay on the .NET 10 SDK (LTS)",
+      "matchPackageNames": ["dotnet-sdk"],
+      "allowedVersions": "<11.0.0"
     }
   ]
 }
