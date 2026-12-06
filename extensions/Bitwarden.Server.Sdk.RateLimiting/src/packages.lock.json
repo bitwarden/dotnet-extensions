@@ -22,9 +22,9 @@
       },
       "Bitwarden.Server.Sdk.Resources.Caching.Abstractions": {
         "type": "Direct",
-        "requested": "[0.1.0, )",
-        "resolved": "0.1.0",
-        "contentHash": "NT8HCbEpIIashuIoLuSW4xngShuQu6O4aGIhR53nuXc7c9yQtI7PcKhHShSkCJRqGGMCWBmpYI5Jkbd4zN9UiQ==",
+        "requested": "[0.2.0, )",
+        "resolved": "0.2.0",
+        "contentHash": "Xg8eeew5d5gOkpuXXTPSWYcD1T9cZ7sxR1kfFJCBd77MiIZa82vP4EOFkvvJlqJqJX7QqveTojyIjJc2dGwZLQ==",
         "dependencies": {
           "Bitwarden.Server.Sdk.CryptoPrimitives": "0.1.0"
         }
