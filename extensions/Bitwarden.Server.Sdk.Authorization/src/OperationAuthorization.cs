@@ -28,18 +28,26 @@ public static class OperationAuthorization
     /// <param name="defaults">The service's.</param>
     /// <param name="reads">Whether the operation only reads, which picks the default scope.</param>
     /// <returns>The settled attribute, the one requirement the pipeline sees.</returns>
+    /// <exception cref="InvalidOperationException">
+    /// The operation isn't open to anybody and settles with no scope: it, its class and the service's defaults name none.
+    /// </exception>
     /// <remarks>
+    /// An operation demands a scope unless it is open to anybody. One that would demand none is refused at startup
+    /// rather than left open to any token the service accepts.
+    /// <para>
     /// A role, a permission and <c>Anonymous</c> are read from the operation only. The first two
     /// are about what one operation demands of a caller, and the third turns authorization off:
     /// inherited, it would do so for every operation beneath it, which is not a thing anybody
     /// should be able to write in one line at the top of a file.
+    /// </para>
     /// </remarks>
     public static AuthorizationAttribute Settle(
         AuthorizationAttribute? declared,
         AuthorizationAttribute? inherited,
         AuthorizationDefaults defaults,
-        bool reads) =>
-        new()
+        bool reads)
+    {
+        var settled = new AuthorizationAttribute
         {
             Settled = true,
             Organization = Resolve(declared?.Organization, inherited?.Organization, defaults.Organization),
@@ -57,6 +65,17 @@ public static class OperationAuthorization
             ProviderRole = declared?.ProviderRole ?? ProviderRole.None,
             Anonymous = declared?.Anonymous ?? false,
         };
+
+        if (!settled.Anonymous && settled.Scope.Length == 0)
+        {
+            throw new InvalidOperationException(
+                "An operation that isn't open to anybody demands no scope. Declare its scope with "
+                + "[Authorization(Scope = ...)] on it or its class, or set the service's "
+                + $"{nameof(AuthorizationDefaults.ReadScope)} and {nameof(AuthorizationDefaults.WriteScope)}.");
+        }
+
+        return settled;
+    }
 
     /// <summary>
     /// Puts a settled requirement on an operation's metadata.

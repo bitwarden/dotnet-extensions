@@ -10,13 +10,18 @@ public sealed class OperationAuthorizationTests
 {
     private const string Operation = "GetWidget";
 
+    /// <summary>
+    /// A service's defaults that name its scopes, as every service's must for an operation that declares none.
+    /// </summary>
+    private static readonly AuthorizationDefaults Scoped = new() { ReadScope = "widgets.read", WriteScope = "widgets.write" };
+
     [Fact]
     public void Settle_MostSpecificWinsMemberByMember()
     {
         var settled = OperationAuthorization.Settle(
             new AuthorizationAttribute { User = ContextRequirement.Required },
             new AuthorizationAttribute { User = ContextRequirement.Forbidden, Organization = ContextRequirement.Optional },
-            new AuthorizationDefaults(),
+            Scoped,
             reads: true);
 
         Assert.True(settled.Settled);
@@ -41,7 +46,7 @@ public sealed class OperationAuthorizationTests
                 User = ContextRequirement.Forbidden,
                 Provider = ContextRequirement.Required,
             },
-            new AuthorizationDefaults(),
+            Scoped,
             reads: true);
 
         Assert.Equal(ContextRequirement.Forbidden, settled.Organization);
@@ -53,7 +58,7 @@ public sealed class OperationAuthorizationTests
     [Fact]
     public void Settle_UnsetAtEveryLevel_IsTheServicesDefault()
     {
-        var defaults = new AuthorizationDefaults
+        var defaults = Scoped with
         {
             Organization = ContextRequirement.Optional,
             User = ContextRequirement.Required,
@@ -70,7 +75,7 @@ public sealed class OperationAuthorizationTests
     [Fact]
     public void Settle_NothingDeclared_IsThePlatformsDefault()
     {
-        var settled = OperationAuthorization.Settle(null, null, new AuthorizationDefaults(), reads: false);
+        var settled = OperationAuthorization.Settle(null, null, Scoped, reads: false);
 
         Assert.True(settled.Settled);
         Assert.Equal(ContextRequirement.Required, settled.Organization);
@@ -98,10 +103,27 @@ public sealed class OperationAuthorizationTests
         Assert.Equal(expected, settled.Scope);
     }
 
-    [Fact]
-    public void Settle_NoScopeAnywhere_IsEmpty()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Settle_NoScopeAnywhere_Throws(bool reads)
     {
-        Assert.Equal(string.Empty, OperationAuthorization.Settle(null, null, new AuthorizationDefaults(), reads: true).Scope);
+        var refusal = Assert.Throws<InvalidOperationException>(() =>
+            OperationAuthorization.Settle(null, null, new AuthorizationDefaults(), reads));
+
+        Assert.Equal(
+            "An operation that isn't open to anybody demands no scope. Declare its scope with [Authorization(Scope = ...)] "
+            + "on it or its class, or set the service's ReadScope and WriteScope.",
+            refusal.Message);
+    }
+
+    [Fact]
+    public void Settle_NoScopeAnywhere_OpenToAnybody_IsEmpty()
+    {
+        var settled = OperationAuthorization.Settle(
+            new AuthorizationAttribute { Anonymous = true }, null, new AuthorizationDefaults(), reads: true);
+
+        Assert.Equal(string.Empty, settled.Scope);
     }
 
     [Fact]
@@ -116,7 +138,7 @@ public sealed class OperationAuthorizationTests
                 ProviderRole = ProviderRole.ProviderAdmin,
                 Anonymous = true,
             },
-            new AuthorizationDefaults(),
+            Scoped,
             reads: true);
 
         Assert.Equal(OrganizationRole.None, settled.OrganizationRole);
@@ -137,7 +159,7 @@ public sealed class OperationAuthorizationTests
                 Anonymous = true,
             },
             null,
-            new AuthorizationDefaults(),
+            Scoped,
             reads: true);
 
         Assert.Equal(OrganizationRole.Admin, settled.OrganizationRole);

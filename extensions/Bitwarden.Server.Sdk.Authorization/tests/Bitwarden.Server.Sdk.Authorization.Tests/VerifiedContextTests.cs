@@ -30,4 +30,16 @@ public sealed class VerifiedContextTests
         Assert.NotEqual(Verified(), Verified(hops: 2));
         Assert.NotEqual(Verified(), Verified() with { Mode = ContextToken.Asserted });
     }
+
+    [Fact]
+    public void ToString_LeavesTheTokenOut()
+    {
+        var text = Verified().ToString();
+
+        Assert.DoesNotContain("a-context-token", text);
+        Assert.Equal(
+            $"VerifiedContext {{ Organization = {Organization}, User = {User}, Provider = , Context = {new ContextValue()}, "
+            + $"Mode = {ContextToken.Delegated}, Hops = 1 }}",
+            text);
+    }
 }

@@ -17,7 +17,14 @@ Bitwarden.Server.Sdk.Errors'. Which rows a caller reaches is the service's, not 
 - **Product or domain.** `AddCallerAuthorization(isProductService)` picks where the context comes from.
   `CurrentContext` reads the session at a product service and the verified context (`VerifiedContext`, put on the
   request by `ContextHeaders`) at a domain service. `CallerDelegation` verifies the context token. A product service
-  also gets `PersonSessionTokens`, which fails a token without a GUID `sub` at authentication, and `RequestNamedOwner`.
+  also gets `PersonSessionTokens`, which fails a token that isn't a person's at authentication, and `RequestNamedOwner`.
+- **Believed identities and kinds of token.** Every reader of identity, scope or context in this package goes through
+  `CallerSession`, which keeps only identities of a trusted authentication type: `Bearer`, which `BearerSessionIdentity`
+  sets on the Bearer scheme's identity, and those in `CallerAuthorizationOptions`. `TokenClients` reads which kind of client a
+  token was issued to, in the server's own order (`type`, then the `organization.` client, then `sub`), and refuses an
+  all-zero identifier. `FlagSubject` reads the same claims for feature flag targeting, with its own fallback to a
+  person, and shares `TokenClients.Identifier`. The public `CallerScopes` and `InternalCaller` read the principal they
+  are given.
 - **Stateless singletons.** `IContext` and the other replaceable services are singletons, because a scoped instance
   captured by something longer-lived, such as an Entity Framework model, would answer for whichever request built it.
   The authorization handlers are scoped.
@@ -44,7 +51,10 @@ Bitwarden.Server.Sdk.Errors'. Which rows a caller reaches is the service's, not 
 - **Current standing.** `CurrentStandingCheck` asks `ICurrentStanding` once per request and puts the answer on the
   request as a `CallerStanding` feature, which `CallerRole` reads; `ICallerRole` stays synchronous for its many callers.
   The middleware is constructed when the pipeline is built, so a product service without an `ICurrentStanding` fails
-  at startup.
+  at startup. `ContextRequirementsHandler` refuses a person's session naming an organization or provider whose standing
+  wasn't resolved, such as one authenticated by a scheme the middleware didn't see.
+- **Refusal reasons.** `AuthorizationResultHandler` returns a reason only from this package's own handlers; another
+  handler's could name a resource.
 - **Refusals.** `ErrorDocument` writes the standard error document for `AuthorizationResultHandler` and
   `ContextHeaders.RefuseAsync`, with the host's JSON options, by reflection, which is why the package is not
   AOT-compatible. `AddCallerAuthorization` replaces the framework's result handler, which `AddAuthorization`

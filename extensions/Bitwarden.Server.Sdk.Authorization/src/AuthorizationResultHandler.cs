@@ -41,12 +41,15 @@ internal sealed class AuthorizationResultHandler : IAuthorizationMiddlewareResul
     }
 
     /// <summary>
-    /// The first reason a handler gave, when it gave one.
+    /// The first reason this package's own handlers gave, when they gave one.
     /// </summary>
     /// <remarks>
-    /// Safe to return: these say which scope or header the operation needs, which a caller must
-    /// know to succeed, and none of them disclose anything about the resource.
+    /// Safe to return: these say which scope, header or role the operation needs, which a caller must
+    /// know to succeed, and none of them disclose anything about the resource. A reason another handler
+    /// gave is never returned, as nothing here knows what it says: the caller is told only that the request
+    /// is forbidden.
     /// </remarks>
     private static string? Reason(PolicyAuthorizationResult result) =>
-        result.AuthorizationFailure?.FailureReasons.FirstOrDefault()?.Message;
+        result.AuthorizationFailure?.FailureReasons
+            .FirstOrDefault(reason => reason.Handler is ContextRequirementsHandler or AnyScopeHandler)?.Message;
 }

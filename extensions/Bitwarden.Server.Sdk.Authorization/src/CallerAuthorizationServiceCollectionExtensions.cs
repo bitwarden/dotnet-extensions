@@ -57,6 +57,12 @@ public static class CallerAuthorizationServiceCollectionExtensions
         services.TryAddEnumerable(
             ServiceDescriptor.Singleton<IPostConfigureOptions<JwtBearerOptions>, ServiceAudience>());
 
+        // Identity, scopes and context are believed only from an identity of a trusted type (CallerSession): the
+        // Bearer scheme's, typed here, and any the service names in CallerAuthorizationOptions.
+        services.TryAddEnumerable(
+            ServiceDescriptor.Singleton<IPostConfigureOptions<JwtBearerOptions>, BearerSessionIdentity>());
+        services.AddOptions<CallerAuthorizationOptions>();
+
         // Where a person's session ends, the session must name the person. A token that does not
         // is refused at authentication, before anything could treat it as acting for nobody.
         if (isProductService)

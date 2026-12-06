@@ -27,15 +27,16 @@ internal sealed class CallerRole(IHttpContextAccessor accessor, IContext context
     /// <see cref="OrganizationRole.None"/> unless the session was issued for the organization in
     /// context, and then the person's role there now: a session naming no organization, or another one, holds none.
     /// <para>
-    /// An organization credential (<see cref="AcceptsOrganizationCredentialAttribute"/>) is an
-    /// <see cref="OrganizationRole.Owner"/> of its organization, as an organization's API key acts
-    /// as its owner, and of no other.
+    /// An organization's own API key, where the operation accepts an organization credential
+    /// (<see cref="AcceptsOrganizationCredentialAttribute"/>), is an <see cref="OrganizationRole.Owner"/> of its
+    /// organization, as the server's own API key acts as its owner, and of no other. A machine account's or access
+    /// connector's token holds no role: it reaches only what it is granted.
     /// </para>
     /// </remarks>
     public OrganizationRole Role =>
         !IssuedForOrganizationInContext()
             ? OrganizationRole.None
-            : accessor.HttpContext is { } http && OrganizationCredential.Accepted(http) is not null
+            : accessor.HttpContext is { } http && OrganizationCredential.AcceptedKey(http) is not null
                 ? OrganizationRole.Owner
                 : Standing()?.Role ?? OrganizationRole.None;
 
@@ -77,9 +78,7 @@ internal sealed class CallerRole(IHttpContextAccessor accessor, IContext context
     /// The organization the current session was issued for, or null when it names none.
     /// </summary>
     internal static Guid? IssuedFor(HttpContext http) =>
-        Guid.TryParse(http.User.FindFirst(OrganizationClaim)?.Value, out var organization)
-            ? organization
-            : null;
+        TokenClients.Identifier(CallerSession.Of(http)?.FindFirst(OrganizationClaim)?.Value);
 
     private bool IssuedForOrganizationInContext() =>
         context.OrganizationId is { } organization
@@ -90,9 +89,7 @@ internal sealed class CallerRole(IHttpContextAccessor accessor, IContext context
     /// The provider the current session was issued for, or for a client organization of: its <c>provider</c> claim.
     /// </summary>
     internal static Guid? ProviderIssuedFor(HttpContext http) =>
-        Guid.TryParse(http.User.FindFirst(ProviderClaim)?.Value, out var provider)
-            ? provider
-            : null;
+        TokenClients.Identifier(CallerSession.Of(http)?.FindFirst(ProviderClaim)?.Value);
 
     private bool IssuedForProviderInContext() =>
         context.ProviderId is { } provider

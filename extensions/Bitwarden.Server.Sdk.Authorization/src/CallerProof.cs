@@ -23,7 +23,7 @@ internal sealed class CallerProof(IHttpContextAccessor accessor, IContext contex
     public string? SubjectToken => accessor.HttpContext is not { } http
         ? null
         : isProductService
-            ? http.User.Identity?.IsAuthenticated == true
+            ? CallerSession.Of(http) is not null
               && context.Credential is not null
               && http.Request.Headers.Authorization.FirstOrDefault() is { } authorization
               && authorization.StartsWith(Bearer, StringComparison.OrdinalIgnoreCase)

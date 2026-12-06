@@ -280,6 +280,83 @@ public sealed class ContextRequirementsHandlerTests
         Assert.Equal("The 'vault.read' scope is required.", Refusal(authorization));
     }
 
+    [Fact]
+    public async Task Handle_AnIdentityOfAnotherAuthenticationType_IsUnauthenticated()
+    {
+        var caller = new ClaimsPrincipal(new ClaimsIdentity([new Claim("scope", "vault.read")], "Cookies"));
+
+        var authorization = await Handle(Demands(), caller);
+
+        Assert.False(authorization.HasSucceeded);
+        Assert.False(authorization.HasFailed);
+    }
+
+    [Fact]
+    public async Task Handle_APersonsSessionNamingAnOrganization_StandingUnresolved_Fails()
+    {
+        var http = PersonsSession();
+
+        var authorization = await Handle(
+            Demands(), http.User, new StatedContext(organization: Organization), productService: true, resource: http);
+
+        Assert.Equal(
+            "The caller's current standing in what their session names wasn't resolved.", Refusal(authorization));
+    }
+
+    [Fact]
+    public async Task Handle_APersonsSessionNamingAnOrganization_StandingResolved_Succeeds()
+    {
+        var http = PersonsSession();
+        http.Features.Set(CallerStanding.Nothing);
+
+        var authorization = await Handle(
+            Demands(), http.User, new StatedContext(organization: Organization), productService: true, resource: http);
+
+        Assert.True(authorization.HasSucceeded);
+    }
+
+    [Fact]
+    public async Task Handle_APersonsSessionNamingAnOrganization_AtADomainService_AsksNoStanding()
+    {
+        var http = PersonsSession();
+
+        var authorization = await Handle(
+            Demands(), http.User, new StatedContext(organization: Organization), productService: false, resource: http);
+
+        Assert.True(authorization.HasSucceeded);
+    }
+
+    [Fact]
+    public async Task Handle_APersonsSessionNamingAnOrganization_NoOperation_AsksNoStanding()
+    {
+        var http = PersonsSession(endpoint: false);
+
+        var authorization = await Handle(
+            Demands(), http.User, new StatedContext(organization: Organization), productService: true, resource: http);
+
+        Assert.True(authorization.HasSucceeded);
+    }
+
+    /// <summary>
+    /// A person's session for an organization, as a product service receives it, calling an operation unless a case
+    /// says otherwise.
+    /// </summary>
+    private static DefaultHttpContext PersonsSession(bool endpoint = true)
+    {
+        var http = new DefaultHttpContext
+        {
+            User = new ClaimsPrincipal(new ClaimsIdentity(
+                [new Claim("sub", Guid.NewGuid().ToString()), new Claim("organization", Organization.ToString())], "Bearer")),
+        };
+
+        if (endpoint)
+        {
+            http.SetEndpoint(new Endpoint(_ => Task.CompletedTask, EndpointMetadataCollection.Empty, "operation"));
+        }
+
+        return http;
+    }
+
     private static (AuthorizationAttribute Options, StatedContext Context) Context(
         string member, ContextRequirement requirement, bool present)
     {
@@ -306,7 +383,12 @@ public sealed class ContextRequirementsHandlerTests
     private static (ClaimsPrincipal Caller, HttpContext Http) OrganizationCredential(string declared, string held)
     {
         var caller = new ClaimsPrincipal(new ClaimsIdentity(
-            [new Claim("organization", Organization.ToString()), new Claim("scope", held)], "Bearer"));
+            [
+                new Claim("client_id", $"organization.{Organization}"),
+                new Claim("organization", Organization.ToString()),
+                new Claim("scope", held),
+            ],
+            "Bearer"));
         var http = new DefaultHttpContext { User = caller };
         http.SetEndpoint(new Endpoint(
             _ => Task.CompletedTask,

@@ -116,7 +116,7 @@ public sealed record FlagSubject(FlagSubjectKind Kind, Guid? Key, IReadOnlyList<
                 FlagSubjectKind.User,
                 Identifier(token, CurrentContext.SubjectClaim),
                 Listed(token) ?? (organization is { } named
-                    && token.FindFirst("client_id")?.Value?.StartsWith(OrganizationClientPrefix, StringComparison.Ordinal) == true
+                    && token.FindFirst(InternalCaller.ClientClaim)?.Value?.StartsWith(OrganizationClientPrefix, StringComparison.Ordinal) == true
                         ? [named]
                         : null)),
         };
@@ -153,5 +153,5 @@ public sealed record FlagSubject(FlagSubjectKind Kind, Guid? Key, IReadOnlyList<
     }
 
     private static Guid? Identifier(ClaimsPrincipal token, string claim) =>
-        Guid.TryParse(token.FindFirst(claim)?.Value, out var value) && value != Guid.Empty ? value : null;
+        TokenClients.Identifier(token.FindFirst(claim)?.Value);
 }

@@ -79,6 +79,35 @@ public sealed class AuthorizationResultHandlerTests
         Assert.Equal("The 'vault.read' scope is required.", error.GetProperty("detail").GetString());
     }
 
+    // Another handler's reason may say anything, so it is never the detail: the caller is told only "forbidden".
+    [Fact]
+    public async Task Handle_ForbiddenWithAnotherHandlersReason_Forbidden403WithTheStandardDetail()
+    {
+        var http = Request();
+        var failure = AuthorizationFailure.Failed(
+        [
+            new AuthorizationFailureReason(new OtherHandler(), "Widget 'Payroll' belongs to another team."),
+            new AuthorizationFailureReason(new AnyScopeHandler(new NoContext()), "The 'vault.read' scope is required."),
+        ]);
+
+        await new AuthorizationResultHandler().HandleAsync(Unreached, http, Policy, PolicyAuthorizationResult.Forbid(failure));
+
+        Assert.Equal(StatusCodes.Status403Forbidden, http.Response.StatusCode);
+        Assert.Equal("The 'vault.read' scope is required.", (await Error(http)).GetProperty("detail").GetString());
+    }
+
+    [Fact]
+    public async Task Handle_ForbiddenWithOnlyAnotherHandlersReason_Forbidden403WithTheStandardDetail()
+    {
+        var http = Request();
+        var failure = AuthorizationFailure.Failed(
+            [new AuthorizationFailureReason(new OtherHandler(), "Widget 'Payroll' belongs to another team.")]);
+
+        await new AuthorizationResultHandler().HandleAsync(Unreached, http, Policy, PolicyAuthorizationResult.Forbid(failure));
+
+        Assert.Equal(ErrorDetails.Forbidden, (await Error(http)).GetProperty("detail").GetString());
+    }
+
     [Fact]
     public async Task Handle_ForbiddenWithoutAReason_Forbidden403WithTheStandardDetail()
     {
@@ -99,5 +128,13 @@ public sealed class AuthorizationResultHandlerTests
         public Guid? UserId => null;
 
         public Guid? ProviderId => null;
+    }
+
+    /// <summary>
+    /// A service's own handler, whose reasons this package knows nothing of.
+    /// </summary>
+    private sealed class OtherHandler : IAuthorizationHandler
+    {
+        public Task HandleAsync(AuthorizationHandlerContext context) => Task.CompletedTask;
     }
 }

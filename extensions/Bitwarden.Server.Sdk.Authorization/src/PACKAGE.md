@@ -38,7 +38,14 @@ Bitwarden.Server.Sdk.Authentication.
   the context token Identity signed for that one call. "Know what each kind of service believes" below has the detail.
 - **Current standing.** A product service authorizes a person from what they hold now, never from the role their
   session was issued with: `ICurrentStanding` answers, once per request, before authorization. A session naming an
-  organization or provider the person no longer holds is refused before any handler.
+  organization or provider the person no longer holds is refused before any handler, and one whose standing wasn't
+  read is refused at authorization rather than trusted from its claims.
+- **Believed identities.** The package's own checks and `IContext` read identity, scopes and context only from the
+  Bearer scheme's identity, which the package types `Bearer`, and identities whose authentication type the service
+  names in `CallerAuthorizationOptions.TrustedAuthenticationTypes`. Another scheme's identity proves nothing to them.
+- **Kinds of token.** A token is read as the server reads it: its `type` first (`ServiceAccount`, `AccessConnector`,
+  `Send`), then an organization API key's client (`organization.{id}`, naming the same `organization`, no `sub`), and
+  only then a person's `sub`. An identifier that is all zeros names nobody.
 - **Delegated or asserted context.** A context token is either delegated, proven by a person's, organization's or
   machine account's own token, or asserted, the calling service's own word.
 - **The most specific declaration wins.** `AuthorizationDefaults` says what a service's operations demand, and
@@ -132,7 +139,7 @@ Every registration but the authorization handlers and the fallback policy is `Tr
 current request through `IHttpContextAccessor` and holds nothing.
 
 Without a token, `GET /api/v1/context` answers `401` with the error code `unauthenticated`. At a product service, a
-token without a GUID `sub` is refused `401`, except a credential an operation accepts.
+token that isn't a person's (see "Kinds of token") is refused `401`, except a credential an operation accepts.
 
 ### Declare what an operation demands
 
@@ -229,9 +236,12 @@ no standing and is refused the same way. Operations open to anybody ask nothing.
 Each of these goes on one handler:
 
 - `[AnyScope("widgets.read", "widgets.invitations")]` admits a caller holding any one of several scopes. The operation
-  then decides what each scope may ask, with `CallerScopes.Holds(principal, scope)`.
-- `[AcceptsOrganizationCredential(scope)]` and `[AcceptsSendCredential]` (product services) accept a token issued to
-  an organization, or minted for one Send's link.
+  then decides what each scope may ask, with `CallerScopes.Holds(principal, scope)`, passing the Bearer
+  scheme's principal.
+- `[AcceptsOrganizationCredential(scope)]` (product services) accepts a credential acting for an organization with
+  nobody behind it: the organization's API key, which acts as its `Owner`, or a machine account's or access
+  connector's token, which holds no role and reaches only what it is granted. `[AcceptsSendCredential]` accepts a
+  token typed `Send` minted for one Send's link.
 - `[NamesOrganization]`, `[NamesProvider]` and `[CreatesOrganization]` (product services) mark an operation about an
   organization or provider the session doesn't name. It is carried on the operation's outgoing calls, never into its
   own `IContext`.
@@ -241,7 +251,7 @@ Each of these goes on one handler:
 
 |                                | Domain service                                                                         | Product service                                                    |
 | ------------------------------ | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| `IContext.UserId`              | The context token's user, from another service                                         | The validated token's `sub`                                        |
+| `IContext.UserId`              | The context token's user, from another service                                         | A person's token's `sub`                                           |
 | `IContext.OrganizationId`      | The context token's organization                                                       | The token's signed `organization` claim                            |
 | `IContext.ProviderId`          | The context token's provider                                                           | A provider session's `provider` claim                              |
 | Address, device and credential | `Bitwarden-Context`, as the token signed it                                            | The connection's address, the `device` claim, the client's headers |
@@ -353,7 +363,8 @@ public static class WidgetTransferEndpoints
 ### Validate a token from another issuer
 
 `DiscoveredIssuerTokens` verifies an access token another OpenID Connect issuer signed: a key its discovery document
-publishes, the issuer it names, the lifetime with five minutes' skew, and the type `at+jwt`. In `PartnerTokens.cs`:
+publishes, the issuer it names, the lifetime with five minutes' skew, and the type `at+jwt`. It doesn't check the
+audience, so compare `aud` with your own. In `PartnerTokens.cs`:
 
 ```csharp
 using Bitwarden.Server.Sdk.Authorization;
@@ -367,7 +378,11 @@ public sealed class PartnerTokens(IHttpClientFactory clients)
     public async Task<string?> SubjectAsync(string token, CancellationToken cancellationToken)
     {
         var result = await _issuer.ValidateAsync(token, cancellationToken);
-        return result.IsValid ? result.ClaimsIdentity.FindFirst("sub")?.Value : null;
+
+        // The issuer's tokens for other services are valid too: accept only those addressed to this one.
+        return result.IsValid && result.ClaimsIdentity.FindAll("aud").Any(aud => aud.Value == "partner-api")
+            ? result.ClaimsIdentity.FindFirst("sub")?.Value
+            : null;
     }
 }
 ```
@@ -390,7 +405,8 @@ public sealed class PartnerTokens(IHttpClientFactory clients)
   `ClientVersionIsPrerelease` for feature flag targeting only: never let any of them drive authorization, a row filter
   or a cache. The same goes for the `FlagSubject` and `ClientHeaders` this package reads them with.
 - **Nothing that touches a caller's data should set `Anonymous`.**
-- **Set both `ReadScope` and `WriteScope`.** Without them, an operation that declares no scope demands none.
+- **Set both `ReadScope` and `WriteScope`.** An operation that isn't open to anybody must demand a scope: one that
+  declares none, in a service without them, refuses to start.
 - **A role, a permission and `Anonymous` count on the handler only,** never inherited from its class.
 - **An `[Authorization]` that is never settled refuses every request with `500`.** It yields no requirement, and
   ASP.NET Core can't build a policy from none. Settle each operation with `WithStandards()` or `OperationAuthorization`.
@@ -404,7 +420,15 @@ public sealed class PartnerTokens(IHttpClientFactory clients)
   only one surface should accept an extra audience, check `aud` yourself on the other operations (an
   `IAuthorizesOperation`), or host that surface in its own service.
 - **`DiscoveredIssuerTokens` doesn't check the audience.** If the issuer sets one, compare `aud` with the value you
-  expect before trusting the token.
+  expect before trusting the token. It requires HTTPS unless you pass `requireHttps: false`; pass the bearer options'
+  `RequireHttpsMetadata`, which only development turns off.
+- **`CallerScopes.Holds` and `InternalCaller.Is` read the principal you pass.** They don't filter identities: in a
+  host with another scheme, pass the Bearer scheme's principal, not every identity on `HttpContext.User`.
+- **Name every identity you put on a request yourself.** A principal your own code or another scheme sets proves nothing
+  until its authentication type is in `CallerAuthorizationOptions.TrustedAuthenticationTypes`. Add only one your
+  service checked itself.
+- **A token callback can't waive the person check.** On a product service, a token your own `OnTokenValidated`
+  accepts with `Success()` is still refused when it names no person; only your refusal ends the check.
 - **A proxy setting that fails trusts nobody.** A host name in `KnownProxies` that can't be looked up trusts nobody,
   and a network that doesn't parse is ignored.
 - **Not AOT-compatible.**

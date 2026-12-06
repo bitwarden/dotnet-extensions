@@ -44,8 +44,8 @@ public sealed class CallerAuthorizationServiceCollectionExtensionsTests
     }
 
     [Theory]
-    [InlineData(true, new[] { typeof(ServiceAudience), typeof(PersonSessionTokens) })]
-    [InlineData(false, new[] { typeof(ServiceAudience) })]
+    [InlineData(true, new[] { typeof(ServiceAudience), typeof(BearerSessionIdentity), typeof(PersonSessionTokens) })]
+    [InlineData(false, new[] { typeof(ServiceAudience), typeof(BearerSessionIdentity) })]
     public void AddCallerAuthorization_TokenChecks_ForTheKindOfService(bool isProductService, Type[] expected)
     {
         var services = new ServiceCollection().AddCallerAuthorization(isProductService);
@@ -146,7 +146,7 @@ public sealed class CallerAuthorizationServiceCollectionExtensionsTests
             .AddCallerAuthorization(isProductService: true)
             .AddCallerAuthorization(isProductService: true);
 
-        Assert.Equal(2, services.Count(d => d.ServiceType == typeof(IPostConfigureOptions<JwtBearerOptions>)));
+        Assert.Equal(3, services.Count(d => d.ServiceType == typeof(IPostConfigureOptions<JwtBearerOptions>)));
         Assert.Single(services, d => d.ServiceType == typeof(IContext));
         Assert.Single(services, d => d.ImplementationType == typeof(ContextRequirementsHandler));
         Assert.Single(services, d => d.ImplementationType == typeof(AnyScopeHandler));

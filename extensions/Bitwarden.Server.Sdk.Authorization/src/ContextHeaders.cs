@@ -27,7 +27,7 @@ internal sealed class ContextHeaders(RequestDelegate next)
 
     public async Task InvokeAsync(HttpContext http)
     {
-        if (InternalCaller.Is(http.User))
+        if (InternalCaller.Is(CallerSession.Of(http)))
         {
             var verified = await CallerDelegation.VerifyAsync(http);
 
@@ -44,7 +44,7 @@ internal sealed class ContextHeaders(RequestDelegate next)
                     http.RequestServices.GetRequiredService<ILogger<ContextHeaders>>().LogWarning(
                         "Refused an asserted context naming a person: {Operation} accepts only a delegated one. Called by {Client}.",
                         http.GetEndpoint()?.DisplayName,
-                        http.User.FindFirst(InternalCaller.ClientClaim)?.Value);
+                        CallerSession.Of(http)?.FindFirst(InternalCaller.ClientClaim)?.Value);
 
                     await RefuseAsync(
                         http,
@@ -76,7 +76,7 @@ internal sealed class ContextHeaders(RequestDelegate next)
         }
 
         var accepted = http.GetEndpoint()?.Metadata.GetMetadata<AcceptsAssertedContextAttribute>();
-        return accepted is null || !accepted.Admits(http.User.FindFirst(InternalCaller.ClientClaim)?.Value);
+        return accepted is null || !accepted.Admits(CallerSession.Of(http)?.FindFirst(InternalCaller.ClientClaim)?.Value);
     }
 
     /// <summary>

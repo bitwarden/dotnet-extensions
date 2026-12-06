@@ -63,7 +63,7 @@ internal static class CallerDelegation
         }
 
         if (!token.TryGetPayloadValue<string>(ContextToken.ClientClaim, out var client)
-            || !string.Equals(client, http.User.FindFirst(InternalCaller.ClientClaim)?.Value, StringComparison.Ordinal))
+            || !string.Equals(client, CallerSession.Of(http)?.FindFirst(InternalCaller.ClientClaim)?.Value, StringComparison.Ordinal))
         {
             return (null, Unsigned("The context token was issued to another caller."));
         }

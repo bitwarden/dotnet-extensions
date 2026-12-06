@@ -29,6 +29,12 @@ public sealed class CallerRoleTests
         if (organization is not null)
         {
             claims.Add(new Claim(CallerRole.OrganizationClaim, organization.Value.ToString()));
+
+            // With no person, the organization's own API key: it names the organization as its client.
+            if (!person)
+            {
+                claims.Add(new Claim(InternalCaller.ClientClaim, $"organization.{organization.Value}"));
+            }
         }
 
         if (provider is not null)
@@ -143,6 +149,22 @@ public sealed class CallerRoleTests
 
         Assert.Equal(OrganizationRole.Owner, role.Role);
         Assert.True(role.Holds(OrganizationPermission.ManageUsers));
+    }
+
+    // The S2 finding: a machine's token names an organization and no person, and is never its owner.
+    [Theory]
+    [InlineData("ServiceAccount")]
+    [InlineData("AccessConnector")]
+    public void Role_AMachinesCredentialWhereAccepted_None(string type)
+    {
+        var role = Role(
+            [new Claim(FlagSubject.TypeClaim, type), new Claim(CallerRole.OrganizationClaim, OrganizationA.ToString())],
+            standing: null,
+            organization: OrganizationA,
+            metadata: new AcceptsOrganizationCredentialAttribute("widgets.read"));
+
+        Assert.Equal(OrganizationRole.None, role.Role);
+        Assert.False(role.Holds(OrganizationPermission.ManageUsers));
     }
 
     [Fact]

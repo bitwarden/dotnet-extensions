@@ -25,7 +25,10 @@ internal sealed class ContextRequirementsHandler(IContext context, ICallerRole c
             return Task.CompletedTask;
         }
 
-        if (authorization.User.Identity?.IsAuthenticated != true)
+        var http = authorization.Resource as HttpContext;
+        var session = CallerSession.Of(authorization.User, http?.RequestServices);
+
+        if (session is null)
         {
             // Left unsucceeded rather than explicitly failed, so the framework challenges with a
             // 401 instead of forbidding with a 403: the caller may simply not have presented a
@@ -33,7 +36,7 @@ internal sealed class ContextRequirementsHandler(IContext context, ICallerRole c
             return Task.CompletedTask;
         }
 
-        var credential = identity.IsProductService && authorization.Resource is HttpContext http
+        var credential = identity.IsProductService && http is not null
             && OrganizationCredential.Accepted(http) is not null
                 ? OrganizationCredential.DeclaredBy(http)
                 : null;
@@ -42,9 +45,25 @@ internal sealed class ContextRequirementsHandler(IContext context, ICallerRole c
 
         // Read from the token rather than from IContext. What a caller may do is an authentication artifact and is
         // proven; what a call is about is asserted in headers. The two travel differently and are kept apart.
-        if (required is { Length: > 0 } scope && !CallerScopes.Holds(authorization.User, scope))
+        if (required is { Length: > 0 } scope && !CallerScopes.Holds(session, scope))
         {
             authorization.Fail(new AuthorizationFailureReason(this, $"The '{scope}' scope is required."));
+            return Task.CompletedTask;
+        }
+
+        // A person's session naming an organization or provider is answered from what they hold there now, never from
+        // the session alone. Where the standing check should have resolved it, on an operation that isn't open to
+        // anybody, and nothing did (an operation authenticated by a scheme the check didn't see, or a pipeline that
+        // resolves it too late), the request is refused rather than trusted. A request that reached no operation has
+        // nothing to authorize: routing answers it.
+        if (identity.IsProductService
+            && http?.GetEndpoint() is { } endpoint
+            && endpoint.Metadata.GetMetadata<IAllowAnonymous>() is null
+            && CurrentContext.Subject(http) is not null
+            && (CallerRole.IssuedFor(http) is not null || CallerRole.ProviderIssuedFor(http) is not null)
+            && CallerStanding.Of(http) is null)
+        {
+            authorization.Fail(new AuthorizationFailureReason(this, StandingUnresolved));
             return Task.CompletedTask;
         }
 
@@ -98,6 +117,11 @@ internal sealed class ContextRequirementsHandler(IContext context, ICallerRole c
         authorization.Succeed(requirement);
         return Task.CompletedTask;
     }
+
+    /// <summary>
+    /// Why a person's request was refused when their current standing wasn't resolved.
+    /// </summary>
+    internal const string StandingUnresolved = "The caller's current standing in what their session names wasn't resolved.";
 
     private static bool Satisfies(ContextRequirement requirement, bool present) => requirement switch
     {

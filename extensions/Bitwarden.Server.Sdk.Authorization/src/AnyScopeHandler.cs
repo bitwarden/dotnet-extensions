@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 
 namespace Bitwarden.Server.Sdk.Authorization;
 
@@ -14,7 +15,9 @@ internal sealed class AnyScopeHandler(Bitwarden.Server.Sdk.Context.IContext call
     {
         // Left unsucceeded, as the platform's own handler leaves it, so an unauthenticated caller
         // is challenged with a 401 rather than forbidden.
-        if (context.User.Identity?.IsAuthenticated != true)
+        var session = CallerSession.Of(context.User, (context.Resource as HttpContext)?.RequestServices);
+
+        if (session is null)
         {
             return Task.CompletedTask;
         }
@@ -24,7 +27,7 @@ internal sealed class AnyScopeHandler(Bitwarden.Server.Sdk.Context.IContext call
             context.Fail(new AuthorizationFailureReason(
                 this, $"The '{Bitwarden.Server.Sdk.Context.BitwardenHeaders.Provider}' header is not accepted by this operation."));
         }
-        else if (requirement.Scopes.Any(scope => CallerScopes.Holds(context.User, scope)))
+        else if (requirement.Scopes.Any(scope => CallerScopes.Holds(session, scope)))
         {
             context.Succeed(requirement);
         }

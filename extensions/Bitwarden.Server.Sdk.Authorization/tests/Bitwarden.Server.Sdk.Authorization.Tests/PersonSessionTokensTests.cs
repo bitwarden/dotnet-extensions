@@ -39,6 +39,24 @@ public sealed class PersonSessionTokensTests
 
     private static Claim Subject(string value) => new("sub", value);
 
+    private static readonly Guid Organization = new("0c000000-0000-4000-8000-00000000000c");
+
+    /// <summary>
+    /// An organization's API key: its client, its organization, no person.
+    /// </summary>
+    private static Claim[] OrganizationKey() =>
+        [new Claim("client_id", $"organization.{Organization}"), new Claim("organization", Organization.ToString())];
+
+    /// <summary>
+    /// A Send's token, as Identity mints it: typed Send, its sub naming the Send.
+    /// </summary>
+    private static Claim[] SendToken() =>
+        [
+            new Claim(FlagSubject.TypeClaim, FlagSubject.SendType),
+            Subject("send:5e4d0000-0000-4000-8000-000000000001"),
+            new Claim(SendCredential.Claim, "5e4d0000-0000-4000-8000-000000000001"),
+        ];
+
     [Fact]
     public async Task ATokenNamingAPerson_Accepted()
     {
@@ -50,6 +68,7 @@ public sealed class PersonSessionTokensTests
     [Theory]
     [InlineData("internal.some-service")]
     [InlineData("send:5e4d0000-0000-4000-8000-000000000001")]
+    [InlineData("00000000-0000-0000-0000-000000000000")]
     [InlineData("")]
     [InlineData(null)]
     public async Task ATokenNamingNoPerson_Failed(string? subject)
@@ -60,13 +79,35 @@ public sealed class PersonSessionTokensTests
         Assert.Equal(NamesNoPerson, validated.Result.Failure!.Message);
     }
 
+    [Theory]
+    [InlineData("ServiceAccount")]
+    [InlineData("AccessConnector")]
+    [InlineData("Send")]
+    [InlineData("Organization")]
+    [InlineData("Installation")]
+    public async Task AGuidSubOnATokenOfAnotherKind_Failed(string type)
+    {
+        var validated = await Validate(
+            Configured(), [Subject(Guid.NewGuid().ToString()), new Claim(FlagSubject.TypeClaim, type)]);
+
+        Assert.False(validated.Result!.Succeeded);
+        Assert.Equal(NamesNoPerson, validated.Result.Failure!.Message);
+    }
+
+    [Fact]
+    public async Task ATokenTypedUser_NamingAPerson_Accepted()
+    {
+        var validated = await Validate(
+            Configured(), [Subject(Guid.NewGuid().ToString()), new Claim(FlagSubject.TypeClaim, "User")]);
+
+        Assert.Null(validated.Result);
+    }
+
     [Fact]
     public async Task AnOrganizationCredential_WhereDeclared_Accepted()
     {
         var validated = await Validate(
-            Configured(),
-            [new Claim("organization", Guid.NewGuid().ToString())],
-            new AcceptsOrganizationCredentialAttribute("api.organization"));
+            Configured(), OrganizationKey(), new AcceptsOrganizationCredentialAttribute("api.organization"));
 
         Assert.Null(validated.Result);
     }
@@ -74,7 +115,7 @@ public sealed class PersonSessionTokensTests
     [Fact]
     public async Task AnOrganizationCredential_WhereNotDeclared_Failed()
     {
-        var validated = await Validate(Configured(), [new Claim("organization", Guid.NewGuid().ToString())]);
+        var validated = await Validate(Configured(), OrganizationKey());
 
         Assert.False(validated.Result!.Succeeded);
         Assert.Equal(NamesNoPerson, validated.Result.Failure!.Message);
@@ -84,7 +125,43 @@ public sealed class PersonSessionTokensTests
     public async Task AnOrganizationCredential_WhereASendCredentialIsDeclared_Failed()
     {
         var validated = await Validate(
-            Configured(), [new Claim("organization", Guid.NewGuid().ToString())], new AcceptsSendCredentialAttribute());
+            Configured(), OrganizationKey(), new AcceptsSendCredentialAttribute());
+
+        Assert.False(validated.Result!.Succeeded);
+        Assert.Equal(NamesNoPerson, validated.Result.Failure!.Message);
+    }
+
+    [Theory]
+    [InlineData("ServiceAccount")]
+    [InlineData("AccessConnector")]
+    public async Task AMachinesTokenNamingAnOrganization_WhereAnOrganizationCredentialIsDeclared_Accepted(string type)
+    {
+        var validated = await Validate(
+            Configured(),
+            [new Claim(FlagSubject.TypeClaim, type), new Claim("organization", Organization.ToString())],
+            new AcceptsOrganizationCredentialAttribute("api.organization"));
+
+        Assert.Null(validated.Result);
+    }
+
+    [Fact]
+    public async Task AMachinesTokenNamingAnOrganization_WhereNotDeclared_Failed()
+    {
+        var validated = await Validate(
+            Configured(),
+            [new Claim(FlagSubject.TypeClaim, FlagSubject.ServiceAccountType), new Claim("organization", Organization.ToString())]);
+
+        Assert.False(validated.Result!.Succeeded);
+        Assert.Equal(NamesNoPerson, validated.Result.Failure!.Message);
+    }
+
+    [Fact]
+    public async Task AnUntypedTokenNamingAnOrganizationWithoutItsClient_WhereAnOrganizationCredentialIsDeclared_Failed()
+    {
+        var validated = await Validate(
+            Configured(),
+            [new Claim("client_id", "web"), new Claim("organization", Organization.ToString())],
+            new AcceptsOrganizationCredentialAttribute("api.organization"));
 
         Assert.False(validated.Result!.Succeeded);
         Assert.Equal(NamesNoPerson, validated.Result.Failure!.Message);
@@ -93,12 +170,21 @@ public sealed class PersonSessionTokensTests
     [Fact]
     public async Task ASendCredential_WhereDeclared_Accepted()
     {
-        var validated = await Validate(
-            Configured(),
-            [Subject("send:5e4d0000-0000-4000-8000-000000000001"), new Claim(SendCredential.Claim, "5e4d0000-0000-4000-8000-000000000001")],
-            new AcceptsSendCredentialAttribute());
+        var validated = await Validate(Configured(), SendToken(), new AcceptsSendCredentialAttribute());
 
         Assert.Null(validated.Result);
+    }
+
+    [Fact]
+    public async Task ASendIdOnATokenNotTypedSend_WhereASendCredentialIsDeclared_Failed()
+    {
+        var validated = await Validate(
+            Configured(),
+            [new Claim(SendCredential.Claim, "5e4d0000-0000-4000-8000-000000000001")],
+            new AcceptsSendCredentialAttribute());
+
+        Assert.False(validated.Result!.Succeeded);
+        Assert.Equal(NamesNoPerson, validated.Result.Failure!.Message);
     }
 
     [Fact]
@@ -106,7 +192,7 @@ public sealed class PersonSessionTokensTests
     {
         var validated = await Validate(
             Configured(),
-            [new Claim(SendCredential.Claim, "5e4d0000-0000-4000-8000-000000000001")],
+            SendToken(),
             new AcceptsOrganizationCredentialAttribute("api.organization"));
 
         Assert.False(validated.Result!.Succeeded);
@@ -125,7 +211,25 @@ public sealed class PersonSessionTokensTests
     }
 
     [Fact]
-    public async Task AnEarlierAnswer_Stands()
+    public async Task AnEarlierRefusal_Stands()
+    {
+        var options = Configured(new JwtBearerEvents
+        {
+            OnTokenValidated = validated =>
+            {
+                validated.Fail("Refused earlier.");
+                return Task.CompletedTask;
+            },
+        });
+
+        var validated = await Validate(options, [Subject(Guid.NewGuid().ToString())]);
+
+        Assert.False(validated.Result!.Succeeded);
+        Assert.Equal("Refused earlier.", validated.Result.Failure!.Message);
+    }
+
+    [Fact]
+    public async Task AnEarlierSuccess_OfATokenNamingNoPerson_Failed()
     {
         var options = Configured(new JwtBearerEvents
         {
@@ -136,7 +240,25 @@ public sealed class PersonSessionTokensTests
             },
         });
 
-        var validated = await Validate(options, []);
+        var validated = await Validate(options, OrganizationKey());
+
+        Assert.False(validated.Result!.Succeeded);
+        Assert.Equal(NamesNoPerson, validated.Result.Failure!.Message);
+    }
+
+    [Fact]
+    public async Task AnEarlierSuccess_OfATokenNamingAPerson_Stands()
+    {
+        var options = Configured(new JwtBearerEvents
+        {
+            OnTokenValidated = validated =>
+            {
+                validated.Success();
+                return Task.CompletedTask;
+            },
+        });
+
+        var validated = await Validate(options, [Subject(Guid.NewGuid().ToString())]);
 
         Assert.True(validated.Result!.Succeeded);
     }
