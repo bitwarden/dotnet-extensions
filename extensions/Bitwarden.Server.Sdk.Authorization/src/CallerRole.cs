@@ -17,8 +17,8 @@ namespace Bitwarden.Server.Sdk.Authorization;
 internal sealed class CallerRole(IHttpContextAccessor accessor, IContext context) : ICallerRole
 {
     /// <summary>
-    /// The claim naming the organization the session was issued for. The role and
-    /// permission claims describe the caller in that organization and in no other.
+    /// The claim naming the organization the session was issued for. The caller's role and
+    /// permissions are answered for that organization and for no other.
     /// </summary>
     internal const string OrganizationClaim = "organization";
 

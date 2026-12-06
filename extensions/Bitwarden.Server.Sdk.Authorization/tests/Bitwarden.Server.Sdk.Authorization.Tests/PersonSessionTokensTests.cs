@@ -19,7 +19,7 @@ public sealed class PersonSessionTokensTests
     private static JwtBearerOptions Configured(JwtBearerEvents? events = null)
     {
         var options = new JwtBearerOptions { Events = events! };
-        new PersonSessionTokens().PostConfigure(JwtBearerDefaults.AuthenticationScheme, options);
+        new PersonSessionTokens(new TestServiceIdentity(isProductService: true)).PostConfigure(JwtBearerDefaults.AuthenticationScheme, options);
         return options;
     }
 
@@ -272,6 +272,19 @@ public sealed class PersonSessionTokensTests
         Assert.Equal(NamesNoPerson, validated.Result.Failure!.Message);
     }
 
+    // A domain service is called with services' tokens, never a person's session: the check isn't added there.
+    [Fact]
+    public void ADomainService_LeftAlone()
+    {
+        var options = new JwtBearerOptions();
+        var events = options.Events;
+
+        new PersonSessionTokens(new TestServiceIdentity(isProductService: false))
+            .PostConfigure(JwtBearerDefaults.AuthenticationScheme, options);
+
+        Assert.Same(events, options.Events);
+    }
+
     [Fact]
     public void AnotherScheme_LeftAlone()
     {
@@ -279,7 +292,7 @@ public sealed class PersonSessionTokensTests
         var before = events.OnTokenValidated;
         var options = new JwtBearerOptions { Events = events };
 
-        new PersonSessionTokens().PostConfigure("another-scheme", options);
+        new PersonSessionTokens(new TestServiceIdentity(isProductService: true)).PostConfigure("another-scheme", options);
 
         Assert.Same(before, options.Events.OnTokenValidated);
     }

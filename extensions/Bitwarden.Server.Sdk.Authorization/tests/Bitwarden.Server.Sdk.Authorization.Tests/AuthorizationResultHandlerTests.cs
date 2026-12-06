@@ -62,7 +62,7 @@ public sealed class AuthorizationResultHandlerTests
     public async Task Handle_ForbiddenWithAReason_Forbidden403SayingTheFirstReason()
     {
         var http = Request();
-        var handler = new AnyScopeHandler(new NoContext());
+        var handler = new AnyScopeHandler(new NoContext(), new TestServiceIdentity(isProductService: false));
         var failure = AuthorizationFailure.Failed(
         [
             new AuthorizationFailureReason(handler, "The 'vault.read' scope is required."),
@@ -87,7 +87,7 @@ public sealed class AuthorizationResultHandlerTests
         var failure = AuthorizationFailure.Failed(
         [
             new AuthorizationFailureReason(new OtherHandler(), "Widget 'Payroll' belongs to another team."),
-            new AuthorizationFailureReason(new AnyScopeHandler(new NoContext()), "The 'vault.read' scope is required."),
+            new AuthorizationFailureReason(new AnyScopeHandler(new NoContext(), new TestServiceIdentity(isProductService: false)), "The 'vault.read' scope is required."),
         ]);
 
         await new AuthorizationResultHandler().HandleAsync(Unreached, http, Policy, PolicyAuthorizationResult.Forbid(failure));

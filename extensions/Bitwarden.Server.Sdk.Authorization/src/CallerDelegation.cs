@@ -147,7 +147,7 @@ internal static class CallerDelegation
             : null;
 
     /// <summary>
-    /// An owner claim: absent, or an identifier.
+    /// An owner claim: absent, or an identifier that isn't all zeros.
     /// </summary>
     private static bool Owner(JsonWebToken token, string claim, out Guid? owner)
     {

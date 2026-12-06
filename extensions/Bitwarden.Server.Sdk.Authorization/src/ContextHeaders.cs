@@ -16,8 +16,9 @@ namespace Bitwarden.Server.Sdk.Authorization;
 /// refuses a call whose token or headers can't be believed, before the operation runs.
 /// </para>
 /// <para>
-/// An asserted context naming a person is refused <c>403</c> unless the operation accepts it from
-/// this caller (<see cref="AcceptsAssertedContextAttribute"/>).
+/// An asserted context naming a person is refused <c>403</c> on its first hop unless the operation accepts
+/// it from this caller (<see cref="AcceptsAssertedContextAttribute"/>). A later hop is not asked again: the
+/// context was admitted where it was first asserted.
 /// </para>
 /// </remarks>
 /// <param name="next">The rest of the pipeline.</param>

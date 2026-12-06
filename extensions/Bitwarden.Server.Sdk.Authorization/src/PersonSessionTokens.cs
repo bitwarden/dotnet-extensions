@@ -1,3 +1,4 @@
+using Bitwarden.Server.Sdk.Context;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.Options;
 
@@ -21,8 +22,9 @@ namespace Bitwarden.Server.Sdk.Authorization;
 /// <para>
 /// The exceptions are an operation marked <see cref="AcceptsSendCredentialAttribute"/>, which takes a
 /// token minted for one Send's link, and an operation marked <see cref="AcceptsOrganizationCredentialAttribute"/>,
-/// which also accepts an organization's API key (<see cref="TokenClients.OrganizationOf"/>). Routing has chosen the endpoint before authentication runs, so the
-/// declaration is read from it; any other operation refuses that token as it always did.
+/// which also accepts an organization credential: an organization's API key, or a machine account's or access
+/// connector's token (<see cref="OrganizationCredential.Of"/>). Routing has chosen the endpoint before authentication
+/// runs, so the declaration is read from it; any other operation refuses that token.
 /// </para>
 /// <para>
 /// Applied after every other configuration of the scheme, including a test host's, and wrapping
@@ -30,7 +32,8 @@ namespace Bitwarden.Server.Sdk.Authorization;
 /// replacing it. A refusal that callback gave stands. A token it accepted is still checked here.
 /// </para>
 /// </remarks>
-internal sealed class PersonSessionTokens : IPostConfigureOptions<JwtBearerOptions>
+/// <param name="identity">Which service this is: only a product service is called with a person's session.</param>
+internal sealed class PersonSessionTokens(IServiceIdentity identity) : IPostConfigureOptions<JwtBearerOptions>
 {
     /// <summary>
     /// Why a token was failed, for the log. Never shown to the caller.
@@ -39,7 +42,7 @@ internal sealed class PersonSessionTokens : IPostConfigureOptions<JwtBearerOptio
 
     public void PostConfigure(string? name, JwtBearerOptions options)
     {
-        if (name != JwtBearerDefaults.AuthenticationScheme)
+        if (name != JwtBearerDefaults.AuthenticationScheme || !identity.IsProductService)
         {
             return;
         }
@@ -69,16 +72,12 @@ internal sealed class PersonSessionTokens : IPostConfigureOptions<JwtBearerOptio
                 return;
             }
 
-            // An organization's API key, or a machine account's or access connector's token, to an operation that
-            // declares it accepts an organization credential. Every other operation refuses it here.
             if (OrganizationCredential.Of(principal) is not null
                 && OrganizationCredential.DeclaredBy(validated.HttpContext) is not null)
             {
                 return;
             }
 
-            // A Send's token (minted for one Send's link: a send_id, no person), to an
-            // operation that declares it accepts one.
             if (TokenClients.KindOf(principal) == TokenClientKind.Send
                 && SendCredential.SendId(principal) is not null
                 && SendCredential.DeclaredBy(validated.HttpContext))

@@ -8,7 +8,7 @@ namespace Bitwarden.Server.Sdk.Authorization;
 /// Decides whether a caller satisfies an operation's <see cref="AuthorizationAttribute"/>.
 /// </summary>
 /// <param name="context">What the current request carries about its caller.</param>
-/// <param name="caller">What the caller's session says they may do.</param>
+/// <param name="caller">What the caller's current standing says they may do.</param>
 /// <param name="identity">Whether this is a product service, where a person's session ends.</param>
 internal sealed class ContextRequirementsHandler(IContext context, ICallerRole caller, IServiceIdentity identity)
     : AuthorizationHandler<ContextRequirements>
@@ -43,8 +43,8 @@ internal sealed class ContextRequirementsHandler(IContext context, ICallerRole c
 
         var required = credential?.Scope ?? options.Scope;
 
-        // Read from the token rather than from IContext. What a caller may do is an authentication artifact and is
-        // proven; what a call is about is asserted in headers. The two travel differently and are kept apart.
+        // Read from the token rather than from IContext. A scope is what the token itself grants; what a call is
+        // about comes from the session or the verified context token. The two are kept apart.
         if (required is { Length: > 0 } scope && !CallerScopes.Holds(session, scope))
         {
             authorization.Fail(new AuthorizationFailureReason(this, $"The '{scope}' scope is required."));
@@ -70,7 +70,7 @@ internal sealed class ContextRequirementsHandler(IContext context, ICallerRole c
         if (!Satisfies(options.Organization, context.OrganizationId is not null))
         {
             authorization.Fail(new AuthorizationFailureReason(
-                this, Describe(options.Organization, BitwardenHeaders.Organization, "an organization")));
+                this, Describe(identity.IsProductService, options.Organization, BitwardenHeaders.Organization, "an organization")));
             return Task.CompletedTask;
         }
 
@@ -79,14 +79,14 @@ internal sealed class ContextRequirementsHandler(IContext context, ICallerRole c
         if (credential is null && !Satisfies(options.User, context.UserId is not null))
         {
             authorization.Fail(new AuthorizationFailureReason(
-                this, Describe(options.User, BitwardenHeaders.User, "a person")));
+                this, Describe(identity.IsProductService, options.User, BitwardenHeaders.User, "a person")));
             return Task.CompletedTask;
         }
 
         if (!Satisfies(options.Provider, context.ProviderId is not null))
         {
             authorization.Fail(new AuthorizationFailureReason(
-                this, Describe(options.Provider, BitwardenHeaders.Provider, "a provider")));
+                this, Describe(identity.IsProductService, options.Provider, BitwardenHeaders.Provider, "a provider")));
             return Task.CompletedTask;
         }
 
@@ -135,8 +135,8 @@ internal sealed class ContextRequirementsHandler(IContext context, ICallerRole c
     /// only place its context comes from); below it, the header the calling service
     /// sent or didn't.
     /// </summary>
-    private string Describe(ContextRequirement requirement, string header, string what) =>
-        identity.IsProductService
+    internal static string Describe(bool isProductService, ContextRequirement requirement, string header, string what) =>
+        isProductService
             ? requirement == ContextRequirement.Required
                 ? $"The session must name {what}."
                 : $"This operation does not accept a session that names {what}."

@@ -68,7 +68,7 @@ in `Program.cs`:
 using Bitwarden.Server.Sdk.Context;
 
 // False for a domain service, which other services call; true for a product service, which people call with their
-// own session. IServiceIdentity.IsProductService must agree.
+// own session. The package reads it from IServiceIdentity, the one place it is said.
 var isProductService = false;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -78,7 +78,7 @@ builder.Services.AddSingleton<IServiceIdentity>(new WidgetServiceIdentity(isProd
 builder.Services.AddSingleton(TimeProvider.System);
 
 builder.Services.AddBitwardenAuthentication();
-builder.Services.AddCallerAuthorization(isProductService);
+builder.Services.AddCallerAuthorization();
 
 // A product service also registers where a person's current standing is read (ICurrentStanding): the service that
 // owns the standing provides it in its client package. Without one, UseCurrentStanding() fails when the app starts.
@@ -247,6 +247,11 @@ Each of these goes on one handler:
   own `IContext`.
 - `[AcceptsAssertedContext(reason, callers)]` (domain services): see the next section.
 
+Bitwarden.Server.Sdk.Resources applies `[AnyScope]` and makes the startup refusals these attributes describe. A host
+that settles its own endpoints calls `OperationAuthorization` for each operation carrying one, after `Apply`:
+`ApplyAnyScope`, `CheckAcceptsSendCredential`, `CheckNamesOwner` or `CheckCreatesOrganization`. Without the call
+`[AnyScope]` does nothing, and the service starts with a declaration the check would have refused.
+
 ### Know what each kind of service believes
 
 |                                | Domain service                                                                         | Product service                                                    |
@@ -279,7 +284,7 @@ error's `source.header`:
 | A plain header that disagrees with the context token                          | `400`  | That header            |
 | A context header sent more than once                                          | `400`  | That header            |
 | A malformed `Bitwarden-Context` object in the token                           | `400`  | `Bitwarden-Context`    |
-| An asserted context naming a person, at an operation not admitting the caller | `403`  | `Bitwarden-Delegation` |
+| An asserted context naming a person, on its first hop, at an operation not admitting the caller | `403`  | `Bitwarden-Delegation` |
 
 The whole exchange, from a person's request at a product service to the domain service it calls:
 
@@ -407,9 +412,14 @@ public sealed class PartnerTokens(IHttpClientFactory clients)
 - **Nothing that touches a caller's data should set `Anonymous`.**
 - **Set both `ReadScope` and `WriteScope`.** An operation that isn't open to anybody must demand a scope: one that
   declares none, in a service without them, refuses to start.
-- **A role, a permission and `Anonymous` count on the handler only,** never inherited from its class.
+- **A role, a permission and `Anonymous` count on the handler only,** never inherited from its class. A role or a
+  permission declared on a class is refused when the operation is settled; an `Anonymous` there is ignored.
 - **An `[Authorization]` that is never settled refuses every request with `500`.** It yields no requirement, and
   ASP.NET Core can't build a policy from none. Settle each operation with `WithStandards()` or `OperationAuthorization`.
+- **The caller's proof is read from the `Authorization` header.** At a product service `ICallerProof` answers with the
+  bearer token in that header. If your `OnMessageReceived` takes the token from anywhere else, such as the query
+  string, register your own `ICallerProof` first: the default one then offers nothing, or a header value nobody
+  validated.
 - **Read a role only where the standing was read.** On a product service, `ICallerRole` throws for a person's session
   whose standing wasn't resolved: an operation open to anybody, or code outside the request pipeline. It never falls
   back to the session's role claims.

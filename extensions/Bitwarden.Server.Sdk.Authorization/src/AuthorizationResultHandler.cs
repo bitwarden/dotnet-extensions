@@ -1,7 +1,9 @@
 using Bitwarden.Server.Sdk.Errors;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Authorization.Policy;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Bitwarden.Server.Sdk.Authorization;
 
@@ -9,9 +11,18 @@ namespace Bitwarden.Server.Sdk.Authorization;
 /// Renders an authentication or authorization failure as the standard error document.
 /// </summary>
 /// <remarks>
+/// <para>
 /// Without this the framework writes a bare <c>401</c> or <c>403</c> with no body, which
 /// contradicts the <c>default</c> response every operation advertises: a generated client would
 /// have nothing to deserialise on the two failures it is most likely to meet.
+/// </para>
+/// <para>
+/// The framework's handler still runs first, so the scheme challenges or forbids as it would alone: a
+/// <c>401</c> carries its <c>WWW-Authenticate</c>, and a service's <c>OnChallenge</c> and <c>OnForbidden</c>
+/// run. The document is then written as the body of the bare <c>401</c> or <c>403</c> that leaves. A scheme
+/// or a service that answers with another status, or with a body of its own, keeps its answer. A host with no
+/// scheme to challenge or forbid with gets the document alone.
+/// </para>
 /// </remarks>
 internal sealed class AuthorizationResultHandler : IAuthorizationMiddlewareResultHandler
 {
@@ -29,15 +40,41 @@ internal sealed class AuthorizationResultHandler : IAuthorizationMiddlewareResul
             return;
         }
 
-        if (authorizeResult.Challenged)
+        var status = authorizeResult.Challenged ? StatusCodes.Status401Unauthorized : StatusCodes.Status403Forbidden;
+
+        if (await HasSchemeAsync(context, policy, authorizeResult.Challenged))
         {
-            await ErrorDocument.WriteAsync(context, StatusCodes.Status401Unauthorized, ErrorDetails.Unauthenticated);
+            await _default.HandleAsync(next, context, policy, authorizeResult);
+
+            if (context.Response.HasStarted || context.Response.StatusCode != status)
+            {
+                return;
+            }
         }
-        else
+
+        await ErrorDocument.WriteAsync(
+            context,
+            status,
+            authorizeResult.Challenged ? ErrorDetails.Unauthenticated : Reason(authorizeResult) ?? ErrorDetails.Forbidden);
+    }
+
+    /// <summary>
+    /// Whether there is a scheme to challenge or forbid with: one the policy names, or the host's default.
+    /// </summary>
+    private static async Task<bool> HasSchemeAsync(HttpContext context, AuthorizationPolicy policy, bool challenged)
+    {
+        if (policy.AuthenticationSchemes.Count > 0)
         {
-            await ErrorDocument.WriteAsync(
-                context, StatusCodes.Status403Forbidden, Reason(authorizeResult) ?? ErrorDetails.Forbidden);
+            return true;
         }
+
+        if (context.RequestServices?.GetService<IAuthenticationSchemeProvider>() is not { } schemes)
+        {
+            return false;
+        }
+
+        return (challenged ? await schemes.GetDefaultChallengeSchemeAsync() : await schemes.GetDefaultForbidSchemeAsync())
+            is not null;
     }
 
     /// <summary>

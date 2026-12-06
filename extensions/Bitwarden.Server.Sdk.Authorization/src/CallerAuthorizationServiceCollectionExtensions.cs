@@ -27,27 +27,30 @@ public static class CallerAuthorizationServiceCollectionExtensions
     /// handler is added once, however often this is called.
     /// </para>
     /// <para>
+    /// Whether the service is a product service, which people call with their own session, or a domain service, which
+    /// other services call, is read from the <see cref="IServiceIdentity"/> the service registers, the one place it is
+    /// said. Everything this registers reads it from there when first resolved.
+    /// </para>
+    /// <para>
     /// The middleware it needs is added with <see cref="Microsoft.AspNetCore.Builder.CallerAuthorizationApplicationBuilderExtensions"/>.
     /// </para>
     /// </remarks>
     /// <param name="services">The service collection.</param>
-    /// <param name="isProductService">
-    /// Whether the service is a product service, which people call with their own session, rather than a domain
-    /// service, which other services call.
-    /// </param>
     /// <returns>The service collection.</returns>
-    public static IServiceCollection AddCallerAuthorization(this IServiceCollection services, bool isProductService)
+    public static IServiceCollection AddCallerAuthorization(this IServiceCollection services)
     {
         services.AddHttpContextAccessor();
         // Singleton, not scoped. It holds nothing: it reads IHttpContextAccessor, which flows
         // on the execution context, so one instance answers correctly for every request. That
         // matters beyond allocation: a scoped instance captured by something longer-lived, such
         // as an Entity Framework model, would answer for whichever request built it.
-        services.TryAddSingleton<IContext>(provider =>
-            new CurrentContext(provider.GetRequiredService<IHttpContextAccessor>(), isProductService));
-        // What this service's own calls exchange their signed context from (CallerProof); holds nothing.
+        services.TryAddSingleton<IContext>(provider => new CurrentContext(
+            provider.GetRequiredService<IHttpContextAccessor>(),
+            provider.GetRequiredService<IServiceIdentity>().IsProductService));
+        // Singleton for the same reason: it holds nothing.
         services.TryAddSingleton<ICallerProof>(provider => new CallerProof(
-            provider.GetRequiredService<IHttpContextAccessor>(), provider.GetRequiredService<IContext>(), isProductService));
+            provider.GetRequiredService<IHttpContextAccessor>(),
+            provider.GetRequiredService<IServiceIdentity>().IsProductService));
 
         services.TryAddSingleton<TrustedProxies>();
 
@@ -64,17 +67,13 @@ public static class CallerAuthorizationServiceCollectionExtensions
         services.AddOptions<CallerAuthorizationOptions>();
 
         // Where a person's session ends, the session must name the person. A token that does not
-        // is refused at authentication, before anything could treat it as acting for nobody.
-        if (isProductService)
-        {
-            services.TryAddEnumerable(
-                ServiceDescriptor.Singleton<IPostConfigureOptions<JwtBearerOptions>, PersonSessionTokens>());
+        // is refused at authentication, before anything could treat it as acting for nobody. It
+        // checks nothing at a domain service.
+        services.TryAddEnumerable(
+            ServiceDescriptor.Singleton<IPostConfigureOptions<JwtBearerOptions>, PersonSessionTokens>());
 
-            // The organization or provider an operation names in its path or body, where the
-            // session names none ([NamesOrganization], [NamesProvider]): carried on its outgoing
-            // calls, never into this service's own context. Holds nothing, as IContext.
-            services.TryAddSingleton<IRequestNamedOwner, RequestNamedOwner>();
-        }
+        // A named owner is carried on outgoing calls, never into this service's own context. Holds nothing, as IContext.
+        services.TryAddSingleton<IRequestNamedOwner, RequestNamedOwner>();
 
         // It reads the session and the standing resolved for the request (UseCurrentStanding) off
         // IHttpContextAccessor, and holds nothing. Registered for every service even though only a

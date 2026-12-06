@@ -12,11 +12,27 @@ public sealed class CallerProofTests
 {
     private const string Session = "a-session-token";
 
-    private static DefaultHttpContext Request(string? authorization = $"Bearer {Session}", bool authenticated = true)
+    private static readonly Guid Organization = new("0c000000-0000-4000-8000-00000000000c");
+
+    /// <summary>
+    /// A validated token's claims, by the kind of client it was issued to.
+    /// </summary>
+    private static Claim[] Token(string kind) => kind switch
+    {
+        "person" => [new("sub", Guid.NewGuid().ToString())],
+        "organization" => [new("client_id", $"organization.{Organization}"), new("organization", Organization.ToString())],
+        "machine" => [new("type", "ServiceAccount"), new("organization", Organization.ToString())],
+        "connector" => [new("type", "AccessConnector"), new("organization", Organization.ToString())],
+        "send" => [new("type", "Send"), new("sub", "send:a-send"), new("send_id", "a-send")],
+        _ => [new("sub", "not-a-person")],
+    };
+
+    private static DefaultHttpContext Request(
+        string? authorization = $"Bearer {Session}", bool authenticated = true, string kind = "person")
     {
         var http = new DefaultHttpContext
         {
-            User = new ClaimsPrincipal(new ClaimsIdentity([new Claim("sub", Guid.NewGuid().ToString())], authenticated ? "Bearer" : null)),
+            User = new ClaimsPrincipal(new ClaimsIdentity(Token(kind), authenticated ? "Bearer" : null)),
         };
 
         if (authorization is not null)
@@ -27,16 +43,16 @@ public sealed class CallerProofTests
         return http;
     }
 
-    private static CallerProof Proof(HttpContext? http, bool productService, CallerCredential? credential = CallerCredential.User) =>
-        new(new Accessor(http), new StatedContext(credential), productService);
+    private static CallerProof Proof(HttpContext? http, bool productService) => new(new Accessor(http), productService);
 
     [Theory]
-    [InlineData(CallerCredential.User)]
-    [InlineData(CallerCredential.Organization)]
-    [InlineData(CallerCredential.Machine)]
-    public void ProductService_ASessionNamingAParty_IsTheBearerToken(CallerCredential credential)
+    [InlineData("person")]
+    [InlineData("organization")]
+    [InlineData("machine")]
+    [InlineData("connector")]
+    public void ProductService_ATokenNamingAParty_IsTheBearerToken(string kind)
     {
-        Assert.Equal(Session, Proof(Request(), productService: true, credential).SubjectToken);
+        Assert.Equal(Session, Proof(Request(kind: kind), productService: true).SubjectToken);
     }
 
     // The scheme is matched without regard to case, as HTTP's are, and the token read without surrounding space.
@@ -46,11 +62,13 @@ public sealed class CallerProofTests
         Assert.Equal(Session, Proof(Request($"bearer  {Session} "), productService: true).SubjectToken);
     }
 
-    // A Send's credential names no party, so it proves nobody.
-    [Fact]
-    public void ProductService_ACredentialNamingNoParty_IsNone()
+    // A Send's token names no party, whatever its sub, so it proves nobody; nor does a token of no kind.
+    [Theory]
+    [InlineData("send")]
+    [InlineData("nobody")]
+    public void ProductService_ATokenNamingNoParty_IsNone(string kind)
     {
-        Assert.Null(Proof(Request(), productService: true, credential: null).SubjectToken);
+        Assert.Null(Proof(Request(kind: kind), productService: true).SubjectToken);
     }
 
     [Fact]
@@ -100,7 +118,7 @@ public sealed class CallerProofTests
     [InlineData(false)]
     public void OutsideARequest_IsNone(bool productService)
     {
-        var proof = new CallerProof(new HttpContextAccessor(), new CurrentContext(new HttpContextAccessor(), productService), productService);
+        var proof = new CallerProof(new HttpContextAccessor(), productService);
 
         Assert.Null(proof.SubjectToken);
     }
@@ -114,19 +132,5 @@ public sealed class CallerProofTests
     private sealed class Accessor(HttpContext? http) : IHttpContextAccessor
     {
         public HttpContext? HttpContext { get; set; } = http;
-    }
-
-    /// <summary>
-    /// A request's context, with the kind of credential the session was.
-    /// </summary>
-    private sealed class StatedContext(CallerCredential? credential) : IContext
-    {
-        public Guid? OrganizationId => null;
-
-        public Guid? UserId => null;
-
-        public Guid? ProviderId => null;
-
-        public CallerCredential? Credential => credential;
     }
 }

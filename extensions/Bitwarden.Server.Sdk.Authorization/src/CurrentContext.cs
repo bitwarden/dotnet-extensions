@@ -43,11 +43,6 @@ internal sealed class CurrentContext(IHttpContextAccessor accessor, bool isProdu
     internal const string SubjectClaim = "sub";
 
     /// <summary>
-    /// The claim naming the device a session was signed in on, as its client identifies it.
-    /// </summary>
-    internal const string DeviceClaim = ClientHeaders.DeviceClaim;
-
-    /// <summary>
     /// The claim Identity lists a person's confirmed organizations in on a product token, one value each.
     /// </summary>
     internal const string OrganizationsClaim = "organizations";

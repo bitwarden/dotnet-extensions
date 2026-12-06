@@ -37,7 +37,7 @@ public sealed class ContextRequirementsHandlerTests
     {
         var requirement = new ContextRequirements(options);
         var authorization = new AuthorizationHandlerContext([requirement], caller ?? Caller(), resource);
-        await new ContextRequirementsHandler(context ?? new StatedContext(), role ?? new Role(), new Identity(productService))
+        await new ContextRequirementsHandler(context ?? new StatedContext(), role ?? new Role(), new TestServiceIdentity(productService))
             .HandleAsync(authorization);
         return authorization;
     }
@@ -423,14 +423,5 @@ public sealed class ContextRequirementsHandlerTests
 
         public bool Holds(OrganizationPermission permission) =>
             permission == OrganizationPermission.None || permission == granted;
-    }
-
-    private sealed class Identity(bool productService) : IServiceIdentity
-    {
-        public string Name => "test-service";
-
-        public string Title => "Test Service";
-
-        public bool IsProductService => productService;
     }
 }

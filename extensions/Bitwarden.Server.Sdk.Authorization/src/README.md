@@ -9,25 +9,29 @@ Context authorization for Bitwarden services: who may call an operation, on whos
 
 Deciding whom a request concerns and whether its caller may invoke the operation: filling `IContext`, believing or
 refusing the context headers, the requirements an operation declares and the checks behind them, trusted proxies and
-the call chain. Validating the bearer token itself is Bitwarden.Server.Sdk.Authentication's; the error document is
-Bitwarden.Server.Sdk.Errors'. Which rows a caller reaches is the service's, not this package's.
+the call chain. Validating the bearer token itself is Bitwarden.Server.Sdk.Authentication's, with one exception:
+`DiscoveredIssuerTokens` verifies an access token from an issuer the service's own authentication doesn't trust. The
+error document is Bitwarden.Server.Sdk.Errors'. Which rows a caller reaches is the service's, not this package's.
 
 ## How it works
 
-- **Product or domain.** `AddCallerAuthorization(isProductService)` picks where the context comes from.
+- **Product or domain.** `IServiceIdentity.IsProductService` picks where the context comes from, read when each
+  registration is first resolved.
   `CurrentContext` reads the session at a product service and the verified context (`VerifiedContext`, put on the
-  request by `ContextHeaders`) at a domain service. `CallerDelegation` verifies the context token. A product service
-  also gets `PersonSessionTokens`, which fails a token that isn't a person's at authentication, and `RequestNamedOwner`.
+  request by `ContextHeaders`) at a domain service. `CallerDelegation` verifies the context token. Every service
+  registers `PersonSessionTokens`, which at a product service fails a token that isn't a person's at authentication,
+  and `RequestNamedOwner`, which answers only on an operation that names an owner.
 - **Believed identities and kinds of token.** Every reader of identity, scope or context in this package goes through
   `CallerSession`, which keeps only identities of a trusted authentication type: `Bearer`, which `BearerSessionIdentity`
-  sets on the Bearer scheme's identity, and those in `CallerAuthorizationOptions`. `TokenClients` reads which kind of client a
-  token was issued to, in the server's own order (`type`, then the `organization.` client, then `sub`), and refuses an
+  sets on the Bearer scheme's identity, and those in `CallerAuthorizationOptions`. `TokenClients` reads which kind of
+  client a token was issued to, in the server's own order (`type`, then the `organization.` client, then `sub`), and refuses an
   all-zero identifier. `FlagSubject` reads the same claims for feature flag targeting, with its own fallback to a
   person, and shares `TokenClients.Identifier`. The public `CallerScopes` and `InternalCaller` read the principal they
   are given.
 - **Stateless singletons.** `IContext` and the other replaceable services are singletons, because a scoped instance
   captured by something longer-lived, such as an Entity Framework model, would answer for whichever request built it.
-  The authorization handlers are scoped.
+  The authorization handlers are scoped, and so is `IOrganizationCreation`, the one replaceable service that isn't a
+  singleton.
 - **One settled requirement.** ASP.NET Core composes authorization requirements as _and_, so an operation could
   tighten its class but never relax it. `OperationAuthorization.Settle` folds the defaults, the class and the handler
   into one `AuthorizationAttribute` marked settled, and only a settled attribute yields a requirement

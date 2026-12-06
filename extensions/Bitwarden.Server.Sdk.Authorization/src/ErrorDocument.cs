@@ -29,12 +29,14 @@ internal static class ErrorDocument
                     {
                         StatusCodes.Status401Unauthorized => ErrorCodes.Unauthenticated,
                         StatusCodes.Status403Forbidden => ErrorCodes.Forbidden,
+                        StatusCodes.Status404NotFound => ErrorCodes.NotFound,
                         _ => ErrorCodes.InvalidRequest,
                     },
                     Title = status switch
                     {
                         StatusCodes.Status401Unauthorized => ErrorTitles.Unauthenticated,
                         StatusCodes.Status403Forbidden => ErrorTitles.Forbidden,
+                        StatusCodes.Status404NotFound => ErrorTitles.NotFound,
                         _ => ErrorTitles.InvalidRequest,
                     },
                     Detail = detail,
