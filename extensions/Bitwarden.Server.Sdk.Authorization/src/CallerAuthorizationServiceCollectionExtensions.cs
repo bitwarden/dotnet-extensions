@@ -3,6 +3,7 @@ using Bitwarden.Server.Sdk.Authorization.CallChains;
 using Bitwarden.Server.Sdk.Context;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization.Policy;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
@@ -26,7 +27,7 @@ public static class CallerAuthorizationServiceCollectionExtensions
     /// handler is added once, however often this is called.
     /// </para>
     /// <para>
-    /// The middleware it needs is added with <see cref="CallerAuthorizationApplicationBuilderExtensions"/>.
+    /// The middleware it needs is added with <see cref="Microsoft.AspNetCore.Builder.CallerAuthorizationApplicationBuilderExtensions"/>.
     /// </para>
     /// </remarks>
     /// <param name="services">The service collection.</param>
@@ -69,15 +70,24 @@ public static class CallerAuthorizationServiceCollectionExtensions
             services.TryAddSingleton<IRequestNamedOwner, RequestNamedOwner>();
         }
 
-        // It reads the claims off IHttpContextAccessor and holds nothing. Registered for every
-        // service even though only a product service has a user session to read: below the
-        // product layer it answers None, which is correct, and no domain service asks.
+        // It reads the session and the standing resolved for the request (UseCurrentStanding) off
+        // IHttpContextAccessor, and holds nothing. Registered for every service even though only a
+        // product service has a user session: below the product layer it answers None, which is
+        // correct, and no domain service asks. A product service registers the ICurrentStanding it
+        // reads the standing from; this doesn't, as only the standing's owner can answer it.
         services.TryAddSingleton<ICallerRole, CallerRole>();
         // Scoped, not singleton: it reads the context of the request being authorized.
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAuthorizationHandler, ContextRequirementsHandler>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAuthorizationHandler, AnyScopeHandler>());
         services.TryAddScoped<IOrganizationCreation, OrganizationCreation>();
-        services.TryAddSingleton<IAuthorizationMiddlewareResultHandler, AuthorizationResultHandler>();
+        // AddAuthorization registers the framework's result handler, which refuses with a bare status. That one is
+        // replaced, whichever was called first; a handler the service registered itself is kept. The last registration
+        // is the one resolved, and it is the framework's only when nothing else is registered.
+        var resultHandler = services.LastOrDefault(d => d.ServiceType == typeof(IAuthorizationMiddlewareResultHandler));
+        if (resultHandler is null || resultHandler.ImplementationType == typeof(AuthorizationMiddlewareResultHandler))
+        {
+            services.Replace(ServiceDescriptor.Singleton<IAuthorizationMiddlewareResultHandler, AuthorizationResultHandler>());
+        }
 
         // Every operation is authenticated unless it says otherwise. The fallback policy is what
         // makes that true by default rather than by each author remembering, so a new endpoint is

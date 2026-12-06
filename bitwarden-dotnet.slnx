@@ -85,17 +85,23 @@
   <Folder Name="/extensions/Bitwarden.Server.Sdk.HealthChecks/tests/">
     <Project Path="extensions/Bitwarden.Server.Sdk.HealthChecks/tests/Bitwarden.Server.Sdk.HealthChecks.Tests/Bitwarden.Server.Sdk.HealthChecks.Tests.csproj" />
   </Folder>
-  <Folder Name="/extensions/Bitwarden.Server.Sdk.Idempotency.Abstractions/">
-    <Project Path="extensions/Bitwarden.Server.Sdk.Idempotency.Abstractions/src/Bitwarden.Server.Sdk.Idempotency.Abstractions.csproj" />
+  <Folder Name="/extensions/Bitwarden.Server.Sdk.Http/">
+    <Project Path="extensions/Bitwarden.Server.Sdk.Http/src/Bitwarden.Server.Sdk.Http.csproj" />
   </Folder>
-  <Folder Name="/extensions/Bitwarden.Server.Sdk.Idempotency.Abstractions/tests/">
-    <Project Path="extensions/Bitwarden.Server.Sdk.Idempotency.Abstractions/tests/Bitwarden.Server.Sdk.Idempotency.Abstractions.Tests/Bitwarden.Server.Sdk.Idempotency.Abstractions.Tests.csproj" />
+  <Folder Name="/extensions/Bitwarden.Server.Sdk.Http/tests/">
+    <Project Path="extensions/Bitwarden.Server.Sdk.Http/tests/Bitwarden.Server.Sdk.Http.Tests/Bitwarden.Server.Sdk.Http.Tests.csproj" />
   </Folder>
   <Folder Name="/extensions/Bitwarden.Server.Sdk.Idempotency/">
     <Project Path="extensions/Bitwarden.Server.Sdk.Idempotency/src/Bitwarden.Server.Sdk.Idempotency.csproj" />
   </Folder>
   <Folder Name="/extensions/Bitwarden.Server.Sdk.Idempotency/tests/">
     <Project Path="extensions/Bitwarden.Server.Sdk.Idempotency/tests/Bitwarden.Server.Sdk.Idempotency.Tests/Bitwarden.Server.Sdk.Idempotency.Tests.csproj" />
+  </Folder>
+  <Folder Name="/extensions/Bitwarden.Server.Sdk.Idempotency.Abstractions/">
+    <Project Path="extensions/Bitwarden.Server.Sdk.Idempotency.Abstractions/src/Bitwarden.Server.Sdk.Idempotency.Abstractions.csproj" />
+  </Folder>
+  <Folder Name="/extensions/Bitwarden.Server.Sdk.Idempotency.Abstractions/tests/">
+    <Project Path="extensions/Bitwarden.Server.Sdk.Idempotency.Abstractions/tests/Bitwarden.Server.Sdk.Idempotency.Abstractions.Tests/Bitwarden.Server.Sdk.Idempotency.Abstractions.Tests.csproj" />
   </Folder>
   <Folder Name="/extensions/Bitwarden.Server.Sdk.Infrastructure/">
     <Project Path="extensions/Bitwarden.Server.Sdk.Infrastructure/src/Bitwarden.Server.Sdk.Infrastructure.csproj" />
@@ -125,6 +131,12 @@
   </Folder>
   <Folder Name="/extensions/Bitwarden.Server.Sdk.PasswordHashing/tests/">
     <Project Path="extensions/Bitwarden.Server.Sdk.PasswordHashing/tests/Bitwarden.Server.Sdk.PasswordHashing.Tests/Bitwarden.Server.Sdk.PasswordHashing.Tests.csproj" />
+  </Folder>
+  <Folder Name="/extensions/Bitwarden.Server.Sdk.Resources.Caching.Abstractions/">
+    <Project Path="extensions/Bitwarden.Server.Sdk.Resources.Caching.Abstractions/src/Bitwarden.Server.Sdk.Resources.Caching.Abstractions.csproj" />
+  </Folder>
+  <Folder Name="/extensions/Bitwarden.Server.Sdk.Resources.Caching.Abstractions/tests/">
+    <Project Path="extensions/Bitwarden.Server.Sdk.Resources.Caching.Abstractions/tests/Bitwarden.Server.Sdk.Resources.Caching.Abstractions.Tests/Bitwarden.Server.Sdk.Resources.Caching.Abstractions.Tests.csproj" />
   </Folder>
   <Folder Name="/extensions/Bitwarden.Server.Sdk.RestrictedDependencies/">
     <Project Path="extensions/Bitwarden.Server.Sdk.RestrictedDependencies/src/Bitwarden.Server.Sdk.RestrictedDependencies.csproj" />

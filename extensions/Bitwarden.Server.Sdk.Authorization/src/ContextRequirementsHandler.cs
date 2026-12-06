@@ -1,4 +1,3 @@
-using System.Security.Claims;
 using Bitwarden.Server.Sdk.Context;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -41,7 +40,9 @@ internal sealed class ContextRequirementsHandler(IContext context, ICallerRole c
 
         var required = credential?.Scope ?? options.Scope;
 
-        if (required is { Length: > 0 } scope && !Scopes(authorization.User).Contains(scope, StringComparer.Ordinal))
+        // Read from the token rather than from IContext. What a caller may do is an authentication artifact and is
+        // proven; what a call is about is asserted in headers. The two travel differently and are kept apart.
+        if (required is { Length: > 0 } scope && !CallerScopes.Holds(authorization.User, scope))
         {
             authorization.Fail(new AuthorizationFailureReason(this, $"The '{scope}' scope is required."));
             return Task.CompletedTask;
@@ -97,14 +98,6 @@ internal sealed class ContextRequirementsHandler(IContext context, ICallerRole c
         authorization.Succeed(requirement);
         return Task.CompletedTask;
     }
-
-    /// <remarks>
-    /// Read from the token rather than from <see cref="IContext"/>. What a caller may do is an
-    /// authentication artifact and is proven; what a call is about is asserted in headers. The
-    /// two travel differently and are kept apart.
-    /// </remarks>
-    private static IEnumerable<string> Scopes(ClaimsPrincipal caller) =>
-        caller.FindAll("scope").Select(claim => claim.Value);
 
     private static bool Satisfies(ContextRequirement requirement, bool present) => requirement switch
     {

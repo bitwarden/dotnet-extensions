@@ -40,28 +40,25 @@ public sealed class AuthorizationAttribute : AuthorizeAttribute, IAuthorizationR
     public string? Scope { get; set; }
 
     /// <summary>
-    /// Whether the request must name an organization.
-    /// </summary>
-    /// <remarks>
-    /// Unset means "whatever the handler's class or the service says", which is what lets an
-    /// operation state only where it differs. The platform's own default is
+    /// Whether the request must name an organization. Unset inherits; the platform's default is
     /// <see cref="ContextRequirement.Required"/>.
-    /// </remarks>
+    /// </summary>
     public ContextRequirement Organization { get; set; }
 
     /// <summary>
-    /// Whether the request must name the user it is made for. Unset inherits.
+    /// Whether the request must name the user it is made for. Unset inherits; the platform's
+    /// default is <see cref="ContextRequirement.Optional"/>.
     /// </summary>
     public ContextRequirement User { get; set; }
 
     /// <summary>
-    /// Whether the request must name a provider. Forbidden by default.
+    /// Whether the request must name a provider. Unset inherits; the platform's default is
+    /// <see cref="ContextRequirement.Forbidden"/>.
     /// </summary>
     /// <remarks>
-    /// Forbidden unless declared. The provider travels only when the context has
-    /// one (a provider's own session, and what is done on its behalf), so an operation a provider's
-    /// session reaches says <c>Optional</c>, and one whose data belongs to a provider says
-    /// <c>Required</c>. Everything else refuses a
+    /// The provider travels only when the context has one (a provider's own session, and what is
+    /// done on its behalf), so an operation a provider's session reaches says <c>Optional</c>, and
+    /// one whose data belongs to a provider says <c>Required</c>. Everything else refuses a
     /// provider rather than answering it as if it weren't there. A provider's staff member
     /// administering a client organization works in the organization's session, which carries the
     /// organization and no provider.
