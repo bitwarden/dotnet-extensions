@@ -1,13 +1,13 @@
 using System.Net;
 using System.Net.Sockets;
+using System.Security.Cryptography.X509Certificates;
 using Microsoft.Extensions.Logging;
 
 namespace Bitwarden.Server.Sdk.Http;
 
 /// <summary>
-/// A <see cref="DelegatingHandler"/> that protects against Server-Side Request Forgery (SSRF)
-/// by resolving hostnames to IP addresses before connecting and blocking requests
-/// to internal/private/reserved IP ranges.
+/// A <see cref="DelegatingHandler"/> that guards against Server-Side Request Forgery (SSRF): it resolves each
+/// request's host and refuses the request when any address is internal.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -18,8 +18,8 @@ namespace Bitwarden.Server.Sdk.Http;
 /// records. Once the response arrives, the request names the host again.
 /// </para>
 /// <para>
-/// It also handles HTTP redirects manually so that each redirect hop is validated
-/// against SSRF rules. A redirect from https to http is returned, not followed.
+/// It follows redirects itself, checking each hop as it checks the first. A redirect from https to http is returned,
+/// not followed.
 /// <see cref="SsrfPrimaryHandlerFilter"/> puts it below every handler the client adds and sets <see cref="Sender"/>;
 /// it refuses to send until that is done, and again if the primary handler was replaced or changed since.
 /// </para>
@@ -64,6 +64,13 @@ internal class SsrfProtectionHandler : DelegatingHandler
         _resolver = resolver;
     }
 
+    /// <summary>
+    /// Refuses a synchronous send. The guard checks a request only in <see cref="SendAsync"/>, and the base class
+    /// would hand this one to the primary handler unchecked.
+    /// </summary>
+    protected override HttpResponseMessage Send(HttpRequestMessage request, CancellationToken cancellationToken) =>
+        throw new NotSupportedException("SSRF protection can't check a synchronous send. Send the request with SendAsync.");
+
     protected override async Task<HttpResponseMessage> SendAsync(
         HttpRequestMessage request,
         CancellationToken cancellationToken)
@@ -83,9 +90,8 @@ internal class SsrfProtectionHandler : DelegatingHandler
                 "A request that may use HTTP/3 can't be guarded: ask for HTTP/2 or lower, or exactly the version asked for.");
         }
 
-        // Track the current URI and method across hops: the URI each hop names, for correct relative redirect
-        // resolution, and the current method for correct method transitions (e.g., POST→301→GET→307 should preserve
-        // GET, not the original POST).
+        // A relative Location resolves against the hop that answered, and each hop's method follows from the one
+        // before it, not from the original: a POST redirected by a 301 and then a 307 is sent as a GET.
         var currentUri = request.RequestUri!;
         var currentMethod = request.Method;
 
@@ -112,8 +118,7 @@ internal class SsrfProtectionHandler : DelegatingHandler
             return response;
         }
 
-        // Manually follow redirects with SSRF validation on each hop. The last hop's request is left undisposed:
-        // the response returned refers to it as its RequestMessage.
+        // The last hop's request is left undisposed: the response returned refers to it as its RequestMessage.
         var redirectCount = 0;
         HttpRequestMessage? hop = null;
         while (_redirectStatusCodes.Contains(response.StatusCode) &&
@@ -170,8 +175,6 @@ internal class SsrfProtectionHandler : DelegatingHandler
                 throw;
             }
 
-            // Update tracking for next iteration: use the URI the hop names (redirectUri is not mutated by
-            // SendCheckedAsync)
             currentUri = redirectUri;
             currentMethod = redirectMethod;
         }
@@ -197,7 +200,9 @@ internal class SsrfProtectionHandler : DelegatingHandler
         }
 
         if (!ReferenceEquals(handler, Sender) ||
-            Sender is SocketsHttpHandler { AllowAutoRedirect: true } or SocketsHttpHandler { UseCookies: true })
+            Sender is SocketsHttpHandler { AllowAutoRedirect: true } or SocketsHttpHandler { UseCookies: true } ||
+            Sender is SocketsHttpHandler { SslOptions.CertificateChainPolicy: not { DisableCertificateDownloads: true } } ||
+            Sender is SocketsHttpHandler { SslOptions.CertificateChainPolicy.TrustMode: X509ChainTrustMode.CustomRootTrust })
         {
             throw new InvalidOperationException(
                 "SSRF protection's primary handler was replaced or changed after it was set up.");
@@ -234,7 +239,6 @@ internal class SsrfProtectionHandler : DelegatingHandler
             }
         }
 
-        // Pick the first valid IPv4 address (prefer IPv4 for compatibility)
         return resolvedAddresses
             .Select(a => a.IsIPv4MappedToIPv6 ? a.MapToIPv4() : a)
             .FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork)
@@ -330,7 +334,6 @@ internal class SsrfProtectionHandler : DelegatingHandler
     /// </summary>
     private static HttpMethod GetRedirectMethod(HttpMethod originalMethod, HttpStatusCode statusCode)
     {
-        // 307 and 308 preserve the original method
         if (statusCode is HttpStatusCode.TemporaryRedirect or (HttpStatusCode)308)
         {
             return originalMethod;
@@ -352,8 +355,8 @@ internal class SsrfProtectionHandler : DelegatingHandler
     }
 
     /// <summary>
-    /// Resolves a hostname to its IP addresses. If the host is already an IP address,
-    /// returns it directly after validation. A name that can't be resolved, or is too long to be, resolves to none.
+    /// Resolves a host name to its addresses. An IP address is returned as it is, unchecked: <see cref="CheckAsync"/>
+    /// checks every address. A name that can't be resolved, or is too long to be, resolves to none.
     /// </summary>
     private async Task<IPAddress[]> ResolveHostAsync(string host, CancellationToken cancellationToken)
     {

@@ -1,7 +1,7 @@
+using Bitwarden.Server.Sdk.Authorization;
 using Bitwarden.Server.Sdk.Authorization.CallChains;
-using Microsoft.AspNetCore.Builder;
 
-namespace Bitwarden.Server.Sdk.Authorization;
+namespace Microsoft.AspNetCore.Builder;
 
 /// <summary>
 /// Adds context authorization's middleware to the pipeline, each at the point a service's pipeline needs it.

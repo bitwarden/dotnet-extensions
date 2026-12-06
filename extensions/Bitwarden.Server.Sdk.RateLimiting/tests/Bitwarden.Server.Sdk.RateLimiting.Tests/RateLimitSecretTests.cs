@@ -21,7 +21,7 @@ public sealed class RateLimitSecretTests
     [Fact]
     public void ReadSecret_ReadsItsOwnKey()
     {
-        Assert.Equal(Secret, RateLimitSecret.ReadSecret(Configuration(Secret.ToString()), "Production"));
+        Assert.Equal(Secret, RateLimitSecret.ReadSecret(Configuration(Secret.ToBase64()), "Production"));
     }
 
     [Fact]
@@ -36,6 +36,14 @@ public sealed class RateLimitSecretTests
         var exception = Assert.Throws<InvalidOperationException>(() => RateLimitSecret.ReadSecret(Configuration(null), "Production"));
 
         Assert.Equal("RateLimiting:Secret must be set when counts are shared in Redis outside Development.", exception.Message);
+    }
+
+    [Fact]
+    public void ReadSecret_NullConfiguration_Throws()
+    {
+        var exception = Assert.Throws<ArgumentNullException>(() => RateLimitSecret.ReadSecret(null!, "Production"));
+
+        Assert.Equal("configuration", exception.ParamName);
     }
 
     private static IConfiguration Configuration(string? secret) => new SecretOnly(secret);

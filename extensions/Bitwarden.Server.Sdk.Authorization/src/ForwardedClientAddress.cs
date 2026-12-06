@@ -33,14 +33,8 @@ namespace Bitwarden.Server.Sdk.Authorization;
 /// <param name="proxies">Whose word is taken.</param>
 internal sealed class ForwardedClientAddress(RequestDelegate next, TrustedProxies proxies)
 {
-    /// <summary>
-    /// The header a proxy names the address it was connected from in.
-    /// </summary>
     internal const string ForwardedFor = "X-Forwarded-For";
 
-    /// <summary>
-    /// The header a proxy names the scheme it was connected over in.
-    /// </summary>
     internal const string ForwardedProto = "X-Forwarded-Proto";
 
     public async Task InvokeAsync(HttpContext http)

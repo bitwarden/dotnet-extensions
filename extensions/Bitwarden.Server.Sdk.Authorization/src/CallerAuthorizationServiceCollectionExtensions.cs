@@ -3,6 +3,7 @@ using Bitwarden.Server.Sdk.Authorization.CallChains;
 using Bitwarden.Server.Sdk.Context;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization.Policy;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
@@ -26,7 +27,7 @@ public static class CallerAuthorizationServiceCollectionExtensions
     /// handler is added once, however often this is called.
     /// </para>
     /// <para>
-    /// The middleware it needs is added with <see cref="CallerAuthorizationApplicationBuilderExtensions"/>.
+    /// The middleware it needs is added with <see cref="Microsoft.AspNetCore.Builder.CallerAuthorizationApplicationBuilderExtensions"/>.
     /// </para>
     /// </remarks>
     /// <param name="services">The service collection.</param>
@@ -79,7 +80,14 @@ public static class CallerAuthorizationServiceCollectionExtensions
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAuthorizationHandler, ContextRequirementsHandler>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAuthorizationHandler, AnyScopeHandler>());
         services.TryAddScoped<IOrganizationCreation, OrganizationCreation>();
-        services.TryAddSingleton<IAuthorizationMiddlewareResultHandler, AuthorizationResultHandler>();
+        // AddAuthorization registers the framework's result handler, which refuses with a bare status. That one is
+        // replaced, whichever was called first; a handler the service registered itself is kept. The last registration
+        // is the one resolved, and it is the framework's only when nothing else is registered.
+        var resultHandler = services.LastOrDefault(d => d.ServiceType == typeof(IAuthorizationMiddlewareResultHandler));
+        if (resultHandler is null || resultHandler.ImplementationType == typeof(AuthorizationMiddlewareResultHandler))
+        {
+            services.Replace(ServiceDescriptor.Singleton<IAuthorizationMiddlewareResultHandler, AuthorizationResultHandler>());
+        }
 
         // Every operation is authenticated unless it says otherwise. The fallback policy is what
         // makes that true by default rather than by each author remembering, so a new endpoint is

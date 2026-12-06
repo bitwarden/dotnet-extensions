@@ -22,6 +22,7 @@ public sealed class AcceptsReentryAttributeTests
         var refusal = Assert.Throws<ArgumentException>(() => new AcceptsReentryAttribute(reason!));
 
         Assert.Equal("reason", refusal.ParamName);
+        Assert.Equal("An accepted re-entry says why. (Parameter 'reason')", refusal.Message);
     }
 
     [Fact]

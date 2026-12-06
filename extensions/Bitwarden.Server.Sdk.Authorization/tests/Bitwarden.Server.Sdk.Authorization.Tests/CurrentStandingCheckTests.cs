@@ -27,7 +27,10 @@ public sealed class CurrentStandingCheckTests
             _ => Task.CompletedTask,
             services.GetRequiredService<IServiceProviderIsService>()));
 
-        Assert.Contains(nameof(ICurrentStanding), failure.Message, StringComparison.Ordinal);
+        Assert.Equal(
+            "A product service authorizes a person from their current standing, and no ICurrentStanding is registered. "
+            + "Register the implementation the standing's owner provides.",
+            failure.Message);
     }
 
     [Fact]
@@ -59,7 +62,9 @@ public sealed class CurrentStandingCheckTests
     {
         _standing.Membership = null;
 
-        await Assert.ThrowsAsync<NotFoundException>(() => InvokeAsync(Session(Organization)));
+        var refused = await Assert.ThrowsAsync<NotFoundException>(() => InvokeAsync(Session(Organization)));
+
+        Assert.Equal(ErrorDetails.NotFound, refused.Message);
     }
 
     [Fact]
@@ -105,7 +110,9 @@ public sealed class CurrentStandingCheckTests
     {
         _standing.ProviderRole = null;
 
-        await Assert.ThrowsAsync<NotFoundException>(() => InvokeAsync(Session(provider: Provider)));
+        var refused = await Assert.ThrowsAsync<NotFoundException>(() => InvokeAsync(Session(provider: Provider)));
+
+        Assert.Equal(ErrorDetails.NotFound, refused.Message);
     }
 
     // A role the platform doesn't define would outrank Owner where roles are compared, and None holds nothing: both
@@ -118,7 +125,9 @@ public sealed class CurrentStandingCheckTests
     {
         _standing.Membership = MemberStanding.Of(role);
 
-        await Assert.ThrowsAsync<NotFoundException>(() => InvokeAsync(Session(Organization)));
+        var refused = await Assert.ThrowsAsync<NotFoundException>(() => InvokeAsync(Session(Organization)));
+
+        Assert.Equal(ErrorDetails.NotFound, refused.Message);
     }
 
     [Theory]
@@ -128,7 +137,9 @@ public sealed class CurrentStandingCheckTests
     {
         _standing.ProviderRole = role;
 
-        await Assert.ThrowsAsync<NotFoundException>(() => InvokeAsync(Session(provider: Provider)));
+        var refused = await Assert.ThrowsAsync<NotFoundException>(() => InvokeAsync(Session(provider: Provider)));
+
+        Assert.Equal(ErrorDetails.NotFound, refused.Message);
     }
 
     [Theory]

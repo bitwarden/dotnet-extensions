@@ -58,11 +58,10 @@ A host that doesn't build on Bitwarden.Server.Sdk.Service registers the package 
 in `Program.cs`:
 
 ```csharp
-using Bitwarden.Server.Sdk.Authorization;
 using Bitwarden.Server.Sdk.Context;
 
-// A domain service, which other services call. A product service, which people call with their own session, is true;
-// its IServiceIdentity.IsProductService must be true as well.
+// False for a domain service, which other services call; true for a product service, which people call with their
+// own session. IServiceIdentity.IsProductService must agree.
 var isProductService = false;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -258,8 +257,9 @@ is:
 - unexpired, and addressed (`aud`) to this service by its own name;
 - issued to the caller presenting the service token (its `client_id` matches).
 
-The calling service exchanges a context token from Identity for each callee. The context is then the token's, and a plain header that is present must say the same. From a person's token, a Send's
-token or no token the headers are not read and the context is empty. Each refusal names the header at fault in the
+The calling service exchanges a context token from Identity for each callee. The context is then the token's, and a
+plain header that is present must say the same. From a person's token, a Send's token or no token the headers are not
+read and the context is empty. Each refusal names the header at fault in the
 error's `source.header`:
 
 | The call                                                                      | Status | Header named           |
@@ -270,6 +270,26 @@ error's `source.header`:
 | A context header sent more than once                                          | `400`  | That header            |
 | A malformed `Bitwarden-Context` object in the token                           | `400`  | `Bitwarden-Context`    |
 | An asserted context naming a person, at an operation not admitting the caller | `403`  | `Bitwarden-Delegation` |
+
+The whole exchange, from a person's request at a product service to the domain service it calls:
+
+```mermaid
+sequenceDiagram
+    participant C as Person's client
+    participant P as Product service
+    participant I as Identity
+    participant D as Domain service
+
+    C->>P: Request with the person's session token
+    Note over P: Authorization checks scope, organization, user, provider, role and permission
+    P->>I: Exchange for a context token addressed to the domain service
+    I-->>P: Context token, delegated from the person's token
+    P->>D: Service token, Bitwarden-Delegation, plain context headers
+    Note over D: Verifies the context token's signature, issuer, audience and client_id (401)
+    Note over D: Plain headers must agree with the token (400)
+    Note over D: Authorization checks scope and context only
+    D-->>P: Response, or the standard error document
+```
 
 An asserted context naming nobody, and a delegated one, are accepted everywhere. An operation that accepts an asserted
 context naming a person names the services that may send one, and why, as in `WidgetExpiryEndpoints.cs`:
@@ -372,7 +392,8 @@ public sealed class PartnerTokens(IHttpClientFactory clients)
 - **Nothing that touches a caller's data should set `Anonymous`.**
 - **Set both `ReadScope` and `WriteScope`.** Without them, an operation that declares no scope demands none.
 - **A role, a permission and `Anonymous` count on the handler only,** never inherited from its class.
-- **An `[Authorization]` that is never settled** demands nothing beyond the fallback policy's authenticated caller.
+- **An `[Authorization]` that is never settled refuses every request with `500`.** It yields no requirement, and
+  ASP.NET Core can't build a policy from none. Settle each operation with `WithStandards()` or `OperationAuthorization`.
 - **Read a role only where the standing was read.** On a product service, `ICallerRole` throws for a person's session
   whose standing wasn't resolved: an operation open to anybody, or code outside the request pipeline. It never falls
   back to the session's role claims.

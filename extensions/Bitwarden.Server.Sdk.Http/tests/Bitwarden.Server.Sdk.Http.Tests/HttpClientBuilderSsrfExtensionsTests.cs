@@ -1,6 +1,11 @@
 using System.Net;
+using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using Bitwarden.Server.Sdk.Environment;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
 
 namespace Bitwarden.Server.Sdk.Http.Tests;
 
@@ -88,6 +93,8 @@ public sealed class HttpClientBuilderSsrfExtensionsTests
         Assert.False(primary.AllowAutoRedirect);
     }
 
+    // A client left with the factory's own primary handler sends through it, with its redirects, cookies and
+    // certificate downloads off.
     [Fact]
     public void AClientWithTheFactorysPrimaryHandler_IsSetUp()
     {
@@ -104,6 +111,7 @@ public sealed class HttpClientBuilderSsrfExtensionsTests
         var sender = Assert.IsType<SocketsHttpHandler>(handler);
         Assert.False(sender.AllowAutoRedirect);
         Assert.False(sender.UseCookies);
+        Assert.True(sender.SslOptions.CertificateChainPolicy?.DisableCertificateDownloads);
     }
 
     // An attacker's server redirecting to the metadata address is refused however the client was put together:
@@ -215,6 +223,149 @@ public sealed class HttpClientBuilderSsrfExtensionsTests
         Assert.Equal(sent, server.Requests.Count);
     }
 
+    [Fact]
+    public void ASynchronousSend_IsRefusedBeforeConnecting()
+    {
+        using var server = new ScriptedServer();
+        var network = new FakeNetwork(server);
+        var services = Services(network);
+        services.AddHttpClient("test").AddSsrfProtection();
+        var client = services.BuildServiceProvider().GetRequiredService<IHttpClientFactory>().CreateClient("test");
+
+        var exception = Assert.Throws<NotSupportedException>(() => client.Send(
+            new HttpRequestMessage(HttpMethod.Get, "http://169.254.169.254/latest/meta-data/"),
+            TestContext.Current.CancellationToken));
+
+        Assert.Equal("SSRF protection can't check a synchronous send. Send the request with SendAsync.", exception.Message);
+        Assert.Empty(network.Opened);
+        Assert.Empty(server.Requests);
+    }
+
+    [Fact]
+    public async Task AnIssuerTheServersCertificateSaysToDownload_IsNotDownloaded()
+    {
+        using var issuerHost = new ScriptedServer();
+        using var issuer = Authority("CN=An issuer the server doesn't send");
+        using var certificate = Issue(issuer, "example.test", $"http://127.0.0.1:{issuerHost.Port}/issuer.cer");
+        using var server = new TlsServer(TlsServer.Serving(certificate));
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton<SsrfResolver>(new FakeNetwork(null, ("example.test", ["93.184.216.34"])));
+        services.AddHttpClient("test")
+            .AddSsrfProtection()
+            .ConfigurePrimaryHttpMessageHandler(() => ToLoopback(server.Port));
+        var client = services.BuildServiceProvider().GetRequiredService<IHttpClientFactory>().CreateClient("test");
+
+        // The certificate's issuer is unknown, so the call fails either way; what matters is what was fetched.
+        await Assert.ThrowsAsync<HttpRequestException>(
+            () => client.GetAsync("https://example.test/", TestContext.Current.CancellationToken));
+
+        Assert.Empty(issuerHost.Requests);
+    }
+
+    // A client's own chain policy (its revocation check, say) is the one it sends with, with downloads off.
+    [Fact]
+    public void AChainPolicyTheClientSet_IsKeptWithDownloadsOff()
+    {
+        var policy = new X509ChainPolicy { RevocationMode = X509RevocationMode.Offline };
+        var primary = new SocketsHttpHandler { SslOptions = { CertificateChainPolicy = policy } };
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddHttpClient("test")
+            .AddSsrfProtection()
+            .ConfigurePrimaryHttpMessageHandler(() => primary);
+
+        using var client = services.BuildServiceProvider().GetRequiredService<IHttpClientFactory>().CreateClient("test");
+
+        Assert.Same(policy, primary.SslOptions.CertificateChainPolicy);
+        Assert.Equal(X509RevocationMode.Offline, policy.RevocationMode);
+        Assert.True(policy.DisableCertificateDownloads);
+    }
+
+    // A client that trusts the internal authorities calls the deployment's own services; guarded too, it would let a
+    // stolen internal authority's key impersonate a webhook or an identity provider.
+    [Fact]
+    public void AGuardedClientTrustingTheInternalAuthorities_IsNotCreated()
+    {
+        using var authority = Authority("CN=Internal authority");
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddHttpClient("test")
+            .AddSsrfProtection()
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+            {
+                SslOptions = { CertificateChainPolicy = InternalTls.ChainPolicy([authority]) },
+            });
+        var factory = services.BuildServiceProvider().GetRequiredService<IHttpClientFactory>();
+
+        var exception = Assert.Throws<InvalidOperationException>(() => factory.CreateClient("test"));
+
+        Assert.Equal(
+            "SSRF protection on the 'test' client can't use a chain policy that trusts its own roots (CustomRootTrust). Guard a client that calls addresses outside Bitwarden, and give InternalTls.ChainPolicy only to a separate client that calls your own services.",
+            exception.Message);
+    }
+
+    // Nothing but the host need register the environment AddCloudSsrfProtection reads; with no self-host setting, it
+    // reads the cloud.
+    [Fact]
+    public async Task Cloud_WithNoEnvironmentRegistered_IsGuarded()
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton<IHostEnvironment>(new Host());
+        services.AddHttpClient("test").AddCloudSsrfProtection();
+        var client = services.BuildServiceProvider().GetRequiredService<IHttpClientFactory>().CreateClient("test");
+
+        await Assert.ThrowsAsync<SsrfProtectionException>(
+            () => client.GetAsync("https://169.254.169.254/latest/meta-data/", TestContext.Current.CancellationToken));
+    }
+
+    /// <summary>
+    /// A self-signed certificate authority named <paramref name="subject"/>.
+    /// </summary>
+    private static X509Certificate2 Authority(string subject)
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var request = new CertificateRequest(subject, key, HashAlgorithmName.SHA256);
+        request.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
+        return request.CreateSelfSigned(DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow.AddHours(12));
+    }
+
+    /// <summary>
+    /// A certificate for <paramref name="name"/>, with its private key, issued by <paramref name="issuer"/> and naming
+    /// <paramref name="issuerUrl"/>, if given, as where to download its issuer.
+    /// </summary>
+    private static X509Certificate2 Issue(X509Certificate2 issuer, string name, string? issuerUrl = null)
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var request = new CertificateRequest($"CN={name}", key, HashAlgorithmName.SHA256);
+        var names = new SubjectAlternativeNameBuilder();
+        names.AddDnsName(name);
+        request.CertificateExtensions.Add(names.Build());
+        if (issuerUrl is not null)
+        {
+            request.CertificateExtensions.Add(new X509AuthorityInformationAccessExtension([], [issuerUrl]));
+        }
+
+        using var issued = request.Create(issuer, DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow.AddHours(6), [1, 2, 3, 4]);
+        using var withKey = issued.CopyWithPrivateKey(key);
+        return X509CertificateLoader.LoadPkcs12(withKey.Export(X509ContentType.Pkcs12), null);
+    }
+
+    /// <summary>
+    /// A <see cref="SocketsHttpHandler"/> that connects to the loopback <paramref name="port"/> whatever address a
+    /// request names.
+    /// </summary>
+    private static SocketsHttpHandler ToLoopback(int port) => new()
+    {
+        ConnectCallback = async (_, cancellationToken) =>
+        {
+            var socket = new Socket(SocketType.Stream, ProtocolType.Tcp);
+            await socket.ConnectAsync(IPAddress.Loopback, port, cancellationToken);
+            return new NetworkStream(socket, ownsSocket: true);
+        },
+    };
+
     /// <summary>
     /// Services whose guards reach the network through <paramref name="network"/>, through <paramref name="proxy"/> or
     /// else directly.
@@ -239,6 +390,14 @@ public sealed class HttpClientBuilderSsrfExtensionsTests
             request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", "SECRET-TOKEN");
             return base.SendAsync(request, cancellationToken);
         }
+    }
+
+    private sealed class Host : IHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = Environments.Production;
+        public string ApplicationName { get; set; } = typeof(Host).Assembly.GetName().Name!;
+        public string ContentRootPath { get; set; } = AppContext.BaseDirectory;
+        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
     }
 
     private sealed class Install(bool selfHosted) : IBitwardenEnvironment
