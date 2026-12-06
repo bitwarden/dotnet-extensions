@@ -33,6 +33,11 @@
           "Microsoft.AspNetCore.Authentication.JwtBearer": "8.0.20"
         }
       },
+      "Bitwarden.Server.Sdk.Context": {
+        "type": "Transitive",
+        "resolved": "0.1.0",
+        "contentHash": "abVwb8LU0nZ+E+MvSLna5JHAYA5n3IczsdDcF4plQ41Y4hPih1TuGopaol3J308lwLdw+BtXIVlMOpmubS7M0g=="
+      },
       "Bitwarden.Server.Sdk.Environment": {
         "type": "Transitive",
         "resolved": "0.1.0",
@@ -43,6 +48,11 @@
           "Microsoft.Extensions.Logging.Abstractions": "10.0.9",
           "Microsoft.Extensions.Options": "10.0.9"
         }
+      },
+      "Bitwarden.Server.Sdk.Errors": {
+        "type": "Transitive",
+        "resolved": "0.1.0",
+        "contentHash": "AXddz0SIBU/9MOC121D0Dt9XTek/xk7auW0Vr6o/8H+gQ/NgkBG6MfYqBQ5NKVEuyN5TUPDEoLSmIZ+n9Ryosg=="
       },
       "Microsoft.ApplicationInsights": {
         "type": "Transitive",
@@ -318,9 +328,6 @@
           "System.IdentityModel.Tokens.Jwt": "[8.23.0, )"
         }
       },
-      "bitwarden.server.sdk.context": {
-        "type": "Project"
-      },
       "bitwarden.server.sdk.data.abstractions": {
         "type": "Project",
         "dependencies": {
@@ -328,9 +335,6 @@
           "Bitwarden.Server.Sdk.Errors": "[0.1.0, )",
           "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.14, )"
         }
-      },
-      "bitwarden.server.sdk.errors": {
-        "type": "Project"
       },
       "bitwarden.server.sdk.resources": {
         "type": "Project",
