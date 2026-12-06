@@ -61,7 +61,7 @@
     <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.23.0" />
     <!-- Every service documents its API. Referenced outright rather than switched on by an
          MSBuild property: a service that does not describe itself is not one we want to ship. -->
-    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.13" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.15" />
     <!-- Swagger UI only. The document itself comes from Microsoft.AspNetCore.OpenApi;
          Swashbuckle here is the embedded static UI, so docs are served by the service
          itself with no external asset fetch. -->
