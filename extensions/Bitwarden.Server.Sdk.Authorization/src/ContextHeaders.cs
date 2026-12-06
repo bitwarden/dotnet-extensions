@@ -91,10 +91,6 @@ internal sealed class ContextHeaders(RequestDelegate next)
     internal static VerifiedContext? Verified(HttpContext http) =>
         http.Items.TryGetValue(Key, out var verified) ? verified as VerifiedContext : null;
 
-    /// <summary>
-    /// What <see cref="BitwardenHeaders.Context"/> carried, as the context token signed it.
-    /// </summary>
-    internal static ContextValue? Read(HttpContext http) => Verified(http)?.Context;
 
     /// <summary>
     /// Answers <c>400</c> (or the status given) in the standard error shape, pointing at the header.

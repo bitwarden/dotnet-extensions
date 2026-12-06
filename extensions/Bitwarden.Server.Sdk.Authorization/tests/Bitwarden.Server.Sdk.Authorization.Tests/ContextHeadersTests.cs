@@ -211,7 +211,7 @@ public sealed class ContextHeadersTests
         ContextHeaders.Keep(http, verified);
 
         Assert.Same(verified, ContextHeaders.Verified(http));
-        Assert.Same(context, ContextHeaders.Read(http));
+        Assert.Same(context, ContextHeaders.Verified(http)?.Context);
     }
 
     [Fact]
@@ -220,7 +220,7 @@ public sealed class ContextHeadersTests
         var http = new DefaultHttpContext();
 
         Assert.Null(ContextHeaders.Verified(http));
-        Assert.Null(ContextHeaders.Read(http));
+        Assert.Null(ContextHeaders.Verified(http)?.Context);
     }
 
     [Theory]
