@@ -32,12 +32,6 @@ internal sealed class MessagingOptionsValidator : IValidateOptions<MessagingOpti
                 $"{nameof(MessagingOptions.MaxLockRenewalDuration)} cannot be negative.");
         }
 
-        if (options.MaxLockRenewalDuration < TimeSpan.Zero)
-        {
-            return ValidateOptionsResult.Fail(
-                $"{nameof(MessagingOptions.MaxLockRenewalDuration)} cannot be negative.");
-        }
-
         return ValidateOptionsResult.Success;
     }
 }
