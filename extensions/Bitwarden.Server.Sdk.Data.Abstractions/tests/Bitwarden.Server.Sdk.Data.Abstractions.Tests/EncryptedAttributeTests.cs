@@ -1,6 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 
-namespace Bitwarden.Server.Sdk.Common.Tests;
+namespace Bitwarden.Server.Sdk.Data.Abstractions.Tests;
 
 /// <summary>
 /// <see cref="EncryptedAttribute"/> holds a value to its length bound, and, when <c>WellFormed</c> is set, to an
@@ -38,8 +38,9 @@ public sealed class EncryptedAttributeTests
     {
         var attribute = new EncryptedAttribute { MaxLength = maxLength };
 
-        Assert.Throws<InvalidOperationException>(() => attribute.IsValid("a"));
-        Assert.Throws<InvalidOperationException>(attribute.EnsureBounded);
+        var expected = $"[Encrypted] needs an explicit, positive MaxLength; {maxLength} is not one.";
+        Assert.Equal(expected, Assert.Throws<InvalidOperationException>(() => attribute.IsValid("a")).Message);
+        Assert.Equal(expected, Assert.Throws<InvalidOperationException>(attribute.EnsureBounded).Message);
     }
 
     [Fact]
@@ -158,7 +159,9 @@ public sealed class EncryptedAttributeTests
         var attribute = new EncryptedAttribute { WellFormed = true };
         var context = new ValidationContext(new object()) { DisplayName = "Value", MemberName = "Value" };
 
-        Assert.Throws<InvalidOperationException>(() => attribute.GetValidationResult("not encrypted", context));
+        var exception = Assert.Throws<InvalidOperationException>(() => attribute.GetValidationResult("not encrypted", context));
+
+        Assert.Equal("[Encrypted] needs an explicit, positive MaxLength; 0 is not one.", exception.Message);
     }
 
     public static TheoryData<object?, int, bool> ValueKinds => new()
@@ -205,6 +208,8 @@ public sealed class EncryptedAttributeTests
         var attribute = new EncryptedAttribute();
         var context = new ValidationContext(new object()) { DisplayName = "Value", MemberName = "Value" };
 
-        Assert.Throws<InvalidOperationException>(() => attribute.GetValidationResult(null, context));
+        var exception = Assert.Throws<InvalidOperationException>(() => attribute.GetValidationResult(null, context));
+
+        Assert.Equal("[Encrypted] needs an explicit, positive MaxLength; 0 is not one.", exception.Message);
     }
 }
