@@ -211,7 +211,8 @@ for the full walkthrough.
 
 Implement `IMessageConsumer<TPayload, TCeiling>` and register with `AddMessageConsumer`. This
 registers both the subscriber and a hosted service in one call, and handles settlement
-automatically — `CompleteAsync` on success, `RequeueAsync` when `HandleAsync` throws:
+automatically: `CompleteAsync` on success, and `DeadLetterAsync` when `HandleAsync` throws, unless
+retries are configured (see [When a consumer throws](#when-a-consumer-throws)):
 
 ```csharp
 // Registration
@@ -251,7 +252,7 @@ Apps that genuinely need a singleton consumer can pre-register `TConsumer` thems
 
 ### With `ISubscriber<TPayload, TCeiling>` directly
 
-For more control — custom retry logic, dead-lettering after N deliveries, or consuming outside a
+For more control — retry logic that `ConsumerRetryOptions` doesn't cover, or consuming outside a
 `BackgroundService` — inject `ISubscriber<TPayload, TCeiling>` as a keyed service and iterate it
 yourself. Each message must be either completed or requeued before the next is requested:
 
@@ -297,20 +298,60 @@ broker metadata:
 | `TraceId`       | W3C traceparent of the publish span, for linking consumer traces to producer traces.                          |
 | `DeliveryCount` | Number of times this message has been delivered. `1` on the first attempt, incrementing with each redelivery. |
 
+### When a consumer throws
+
+By default a consumer registered with `AddMessageConsumer` or `AddCommandConsumer` doesn't retry: when
+it throws, the message is dead-lettered at once. To retry, configure `ConsumerRetryOptions` for the
+subscription or command queue, either when registering it:
+
+```csharp
+services.AddMessageConsumer<OrderPayload, OrderPayload.V2, OrderNotificationService>(
+    "orders", "notifications",
+    retry =>
+    {
+        retry.MaxDeliveries = 5;
+        retry.RetryDelay = TimeSpan.FromSeconds(1);
+        retry.MaxRetryDelay = TimeSpan.FromSeconds(10);
+    });
+```
+
+or from configuration, as named options: `{topic}/{subscription}` for a subscription, the queue's
+name for a command queue.
+
+```csharp
+services.AddOptions<ConsumerRetryOptions>("orders/notifications").BindConfiguration("Messaging:Retry:Orders");
+```
+
+- `MaxDeliveries`: how many times the message is delivered before a failure dead-letters it.
+  Default 1, which is no retry. Set it no higher than the broker's own delivery limit.
+- `RetryDelay`: how long the consumer waits after a failure before returning the message, doubling
+  with each delivery up to `MaxRetryDelay` (default thirty seconds). Default is no wait.
+
+While it waits, the consumer takes no other message from that subscription or queue; on a command
+queue that holds up every command family on it.
+
+A consumer that settles the message itself before throwing isn't retried. The dead-letter reason
+names the exception's type, never its message, which can carry data from the payload.
+
+On Azure Service Bus the message's lock is renewed while the consumer handles it and while it waits,
+for up to `MaxLockRenewalDuration` (five minutes by default; set it no shorter than the longest
+`MaxRetryDelay`).
+
 ### Broker outages
 
-Consumers registered with `AddMessageConsumer` keep running through a broker outage: they subscribe
-again, waiting one second at first and up to thirty seconds between attempts. A host whose broker
-is down when it starts still starts. On RabbitMQ, a send while the broker is unreachable throws
-`BrokerUnavailableException` rather than waiting for it. On Azure Service Bus, the client retries
-first, and a send throws `BrokerUnavailableException` once its retry policy gives up. A raw
-`ISubscriber` stream (registered with `AddSubscriber`) ends with `BrokerDisconnectedException`
-instead; subscribing again is up to you.
+Consumers registered with `AddMessageConsumer` or `AddCommandConsumer` keep running through a broker
+outage: they subscribe again, waiting one second at first and up to thirty seconds between attempts.
+A host whose broker is down when it starts still starts. On RabbitMQ, a send while the broker is
+unreachable throws `BrokerUnavailableException` rather than waiting for it. On Azure Service Bus,
+the client retries first, and a send throws `BrokerUnavailableException` once its retry policy gives
+up. A raw `ISubscriber` stream (registered with `AddSubscriber`) ends with
+`BrokerDisconnectedException` instead; subscribing again is up to you.
 
 ### Stopping gracefully
 
 For Azure Service Bus and RabbitMQ, unacknowledged messages are automatically requeued by the
-broker when the host shuts down.
+broker when the host shuts down. A hosted consumer whose handler throws `OperationCanceledException`
+because the host is stopping returns its message at once, neither dead-lettered nor delayed.
 
 For the in-memory channel backend, consumers registered with `AddMessageConsumer` are protected by
 an escrow mechanism: any messages left in the channel when the host stops are written to an
@@ -324,6 +365,41 @@ services.AddSingleton<IMessageEscrowStore, MyDatabaseEscrowStore>();
 Without a registered `IMessageEscrowStore`, undelivered messages are logged as errors and
 discarded. Consumers should be idempotent — escrow provides at-least-once delivery rather than
 exactly-once.
+
+## Commands
+
+A command asks one service to do something, such as `send.mail`. The receiving service owns one
+command queue, `{service}.commands`, carrying every command family it accepts. Senders send to it;
+only its owner reads it.
+
+Register a sender for each command family you send, and send exactly as you publish:
+
+```csharp
+services.AddCommandSender<SendMailPayload, SendMail>("notification.commands");
+
+public class InviteService(
+    [FromKeyedServices("notification.commands#send.mail")] Publisher<SendMailPayload, SendMail> mail)
+{
+    public Task InviteAsync(Invitation invitation, CancellationToken ct) =>
+        mail.Publish(new SendMail(invitation.Email, "invite")).SendAsync(ct);
+}
+```
+
+The receiving service registers one consumer per command family it accepts:
+
+```csharp
+services.AddCommandConsumer<SendMailPayload, SendMail, SendMailConsumer>("notification.commands");
+services.AddCommandConsumer<SendPushPayload, SendPush, SendPushConsumer>("notification.commands");
+```
+
+Consumers implement `IMessageConsumer<TPayload, TCeiling>` and are hosted like those registered
+with `AddMessageConsumer`. A command whose family has no consumer is dead-lettered.
+
+Unlike an event, a command nobody will receive is an error: if the receiver's queue doesn't exist,
+or on RabbitMQ isn't bound to its exchange yet, `SendAsync` throws `BrokerUnavailableException`.
+
+Commands are versioned the same way as events. The in-memory backend doesn't escrow commands, so
+commands still queued at shutdown are lost.
 
 ## Observability
 

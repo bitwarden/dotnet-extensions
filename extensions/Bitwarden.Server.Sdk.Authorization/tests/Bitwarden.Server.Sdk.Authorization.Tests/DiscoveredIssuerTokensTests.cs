@@ -40,6 +40,38 @@ public sealed class DiscoveredIssuerTokensTests : IDisposable
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     [Fact]
+    public void Constructor_NoAuthority_Throws()
+    {
+        Assert.Equal("authority", Assert.Throws<ArgumentNullException>(() => new DiscoveredIssuerTokens(null!, _http)).ParamName);
+    }
+
+    [Fact]
+    public void Constructor_NoHttpClient_Throws()
+    {
+        Assert.Equal(
+            "http",
+            Assert.Throws<ArgumentNullException>(() => new DiscoveredIssuerTokens(new Uri("http://issuer.invalid/"), null!)).ParamName);
+    }
+
+    [Fact]
+    public async Task Validate_NoToken_Throws()
+    {
+        var refusal = await Assert.ThrowsAsync<ArgumentNullException>(() => _tokens.ValidateAsync(null!, Token));
+
+        Assert.Equal("token", refusal.ParamName);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task Validate_ABlankToken_Throws(string token)
+    {
+        var refusal = await Assert.ThrowsAsync<ArgumentException>(() => _tokens.ValidateAsync(token, Token));
+
+        Assert.Equal("token", refusal.ParamName);
+    }
+
+    [Fact]
     public async Task ATokenTheIssuerSigned_Valid_WithItsClaims()
     {
         var result = await _tokens.ValidateAsync(Mint(_first, "first"), Token);

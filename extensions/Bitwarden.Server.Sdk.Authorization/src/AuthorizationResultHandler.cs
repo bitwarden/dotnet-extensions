@@ -1,4 +1,3 @@
-using System.Net.Mime;
 using Bitwarden.Server.Sdk.Errors;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Authorization.Policy;
@@ -30,30 +29,15 @@ internal sealed class AuthorizationResultHandler : IAuthorizationMiddlewareResul
             return;
         }
 
-        var challenged = authorizeResult.Challenged;
-
-        var (status, code, title, detail) = challenged
-            ? (StatusCodes.Status401Unauthorized, ErrorCodes.Unauthenticated,
-                ErrorTitles.Unauthenticated, ErrorDetails.Unauthenticated)
-            : (StatusCodes.Status403Forbidden, ErrorCodes.Forbidden,
-                ErrorTitles.Forbidden, Reason(authorizeResult) ?? ErrorDetails.Forbidden);
-
-        context.Response.StatusCode = status;
-        context.Response.ContentType = MediaTypeNames.Application.Json;
-
-        await context.Response.WriteAsJsonAsync(new ErrorResponse
+        if (authorizeResult.Challenged)
         {
-            Errors =
-            [
-                new Error
-                {
-                    Status = status.ToString(),
-                    Code = code,
-                    Title = title,
-                    Detail = detail,
-                },
-            ],
-        });
+            await ErrorDocument.WriteAsync(context, StatusCodes.Status401Unauthorized, ErrorDetails.Unauthenticated);
+        }
+        else
+        {
+            await ErrorDocument.WriteAsync(
+                context, StatusCodes.Status403Forbidden, Reason(authorizeResult) ?? ErrorDetails.Forbidden);
+        }
     }
 
     /// <summary>

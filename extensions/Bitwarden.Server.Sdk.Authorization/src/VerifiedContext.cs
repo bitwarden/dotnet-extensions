@@ -1,4 +1,3 @@
-
 using Bitwarden.Server.Sdk.Context;
 
 namespace Bitwarden.Server.Sdk.Authorization;
