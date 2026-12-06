@@ -21,7 +21,7 @@ public sealed class RateLimitRedisFixture : IAsyncLifetime
     private const int InnerRedisPort = 6379;
 
     public IContainer Container { get; } = new ContainerBuilder()
-        .WithImage("redis@sha256:87c61606a75b9881ae72965b6c1e3a6d676294877cad108035812c34b06b7434") // 8.10.1-alpine
+        .WithImage("redis@sha256:87c61606a75b9881ae72965b6c1e3a6d676294877cad108035812c34b06b7434") // 8.12.1-alpine
         .WithPortBinding(InnerRedisPort, true)
         .WithWaitStrategy(Wait.ForUnixContainer().UntilMessageIsLogged("Ready to accept connections"))
         .Build();
