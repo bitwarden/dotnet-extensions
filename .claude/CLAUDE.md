@@ -193,7 +193,7 @@ End each lesson with the pull requests it came from, such as `(#514)`. This sect
 
 ### Build Errors
 
--   Ensure .NET 10.0 SDK installed (check with `dotnet --version`)
+-   Ensure the SDK version in `global.json` is installed (check with `dotnet --version`; install it with `dotnetup sdk install`, see README.md)
 -   Run `dotnet restore` to ensure all dependencies downloaded
 
 ### Test Failures
