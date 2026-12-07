@@ -70,7 +70,7 @@ public sealed class ContextHeadersTests : IAsyncLifetime
         ContextHeaders.Keep(http, verified);
 
         Assert.Same(verified, ContextHeaders.Verified(http));
-        Assert.Same(verified.Context, ContextHeaders.Read(http));
+        Assert.Same(verified.Context, ContextHeaders.Verified(http)?.Context);
     }
 
     [Fact]
@@ -79,7 +79,7 @@ public sealed class ContextHeadersTests : IAsyncLifetime
         var http = new DefaultHttpContext();
 
         Assert.Null(ContextHeaders.Verified(http));
-        Assert.Null(ContextHeaders.Read(http));
+        Assert.Null(ContextHeaders.Verified(http)?.Context);
     }
 
     [Theory]

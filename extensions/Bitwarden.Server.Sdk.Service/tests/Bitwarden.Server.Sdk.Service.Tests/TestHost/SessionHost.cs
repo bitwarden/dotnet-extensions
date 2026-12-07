@@ -202,11 +202,10 @@ public sealed class SessionHost : IAsyncDisposable
         IReadOnlyDictionary<string, object> extra,
         params string[] scopes)
     {
-        var claims = new Dictionary<string, object>(extra)
-        {
-            ["client_id"] = user is null ? "internal.some-service" : "web",
-            ["scope"] = scopes,
-        };
+        var claims = new Dictionary<string, object>(extra) { ["scope"] = scopes };
+
+        // A test presenting another client's token, such as an organization's API key, names it itself.
+        claims.TryAdd("client_id", user is null ? "internal.some-service" : "web");
 
         if (audiences.Count > 0)
         {

@@ -274,6 +274,10 @@ public sealed class OpenApiExportTests
 
     private sealed class Exported(bool described) : Service("export-probe", "Export Probe", [])
     {
+        // Its operations declare no scope of their own, so the service's defaults name them.
+        protected override global::Bitwarden.Server.Sdk.Authorization.AuthorizationDefaults Authorization =>
+            new() { ReadScope = "probes.read", WriteScope = "probes.write" };
+
         protected override WebApplicationBuilder CreateBuilder()
         {
             var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Testing" });
@@ -294,6 +298,10 @@ public sealed class OpenApiExportTests
 
     private sealed class ExportedOverTls(string[] args) : Service("export-probe", "Export Probe", args)
     {
+        // Its operations declare no scope of their own, so the service's defaults name them.
+        protected override global::Bitwarden.Server.Sdk.Authorization.AuthorizationDefaults Authorization =>
+            new() { ReadScope = "probes.read", WriteScope = "probes.write" };
+
         protected override WebApplicationBuilder CreateBuilder()
         {
             var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Testing" });
@@ -309,6 +317,10 @@ public sealed class OpenApiExportTests
     // Registers nothing of its own, so the only check on the secret is the one Service registers when serving.
     private sealed class ServedWithoutSecret() : Service("export-probe", "Export Probe", [])
     {
+        // Its operations declare no scope of their own, so the service's defaults name them.
+        protected override global::Bitwarden.Server.Sdk.Authorization.AuthorizationDefaults Authorization =>
+            new() { ReadScope = "probes.read", WriteScope = "probes.write" };
+
         protected override WebApplicationBuilder CreateBuilder()
         {
             var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Testing" });
@@ -326,6 +338,10 @@ public sealed class OpenApiExportTests
 
     private sealed class ExportedWithoutSecret(string[] args) : Service("export-probe", "Export Probe", args)
     {
+        // Its operations declare no scope of their own, so the service's defaults name them.
+        protected override global::Bitwarden.Server.Sdk.Authorization.AuthorizationDefaults Authorization =>
+            new() { ReadScope = "probes.read", WriteScope = "probes.write" };
+
         protected override WebApplicationBuilder CreateBuilder()
         {
             var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Testing" });

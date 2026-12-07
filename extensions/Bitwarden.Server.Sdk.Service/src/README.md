@@ -58,7 +58,7 @@ service belongs in Client.
 | `Http/FinishedWrites.cs`                          | Writes that run to the end when their client leaves                        |
 | `BrowserOrigins.cs`                               | `Service:BrowserOrigins`, its checks and the CORS policy                   |
 | `Observability/`                                  | Telemetry, the request log scope and the health status publisher           |
-| `Features/`                                       | The config resource and the LaunchDarkly context builder                   |
+| `Features/`                                       | The config resource, the LaunchDarkly context builder and the cache switches |
 | `Sagas/`                                          | The guard on operations whose writes span services                         |
 | `OpenApi/`                                        | Schema transformers, the documentation UI's assets and the export          |
 

@@ -33,7 +33,7 @@ public sealed class ServiceContextBuilderClientTests
         ["person"] = [new("sub", Person.ToString()), new("organizations", Member.ToString())],
         ["nobody"] = [new("client_id", "installation.x"), new("client_sub", Guid.NewGuid().ToString())],
         ["scim"] = [new("client_id", $"organization.{Organization}"), new("client_sub", Organization.ToString()), new("organization", Organization.ToString())],
-        ["organization-api-key"] = [new("client_id", $"organization.{Organization}"), new("client_sub", $"organization.{Organization}"), new("organization", Organization.ToString())],
+        ["organization-api-key"] = [new("client_id", $"organization.{Organization}"), new("client_sub", Organization.ToString()), new("client_type", "Organization")],
         ["organization"] = [new("type", "Organization"), new("organization", Organization.ToString())],
         ["service-account"] = [new("type", "ServiceAccount"), new("service_account", ServiceAccount.ToString()), new("organization", Organization.ToString())],
         ["service-account-without-account"] = [new("type", "ServiceAccount"), new("organization", Organization.ToString())],

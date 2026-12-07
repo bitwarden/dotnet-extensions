@@ -7,7 +7,7 @@ namespace Bitwarden.Server.Sdk.RateLimiting;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Off when self-hosted (<c>globalSettings:selfHosted</c>): limits apply only in Bitwarden's cloud.
+/// Off when self-hosted (<c>IBitwardenEnvironment.SelfHosted</c>): limits apply only in Bitwarden's cloud.
 /// Off when <see cref="Enabled"/> is false, which a development environment may set so its test
 /// suites aren't throttled. No rules, no limiting.
 /// </para>

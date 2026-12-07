@@ -15,6 +15,9 @@ public sealed class ProductClientTests
 {
     private const string Name = "a-product";
 
+    private const string SecondRequest =
+        "A product client's call sent a second request. Each call sends one, with the token it was given.";
+
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     [Fact]
@@ -113,7 +116,21 @@ public sealed class ProductClientTests
     {
         var client = Client(new FakeService((_, _) => (200, """{"name":"one"}""")));
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => client.TwiceAsync("person-token", Token));
+        var refusal = await Assert.ThrowsAsync<InvalidOperationException>(() => client.TwiceAsync("person-token", Token));
+
+        Assert.Equal(SecondRequest, refusal.Message);
+    }
+
+    // A client registered without AddProductClient has no handler to record the answer.
+    [Fact]
+    public async Task AClientNotRegisteredAsAProductClient_Throws()
+    {
+        using var http = new HttpClient(new FakeService((_, _) => (200, """{"name":"one"}"""))) { BaseAddress = new Uri("http://product.invalid/") };
+        var client = new TestClient(http);
+
+        var refusal = await Assert.ThrowsAsync<InvalidOperationException>(() => client.ReadAsync("person-token", Token));
+
+        Assert.Equal("A product client's call had no answer recorded: register the client with AddProductClient.", refusal.Message);
     }
 
     [Fact]
@@ -175,7 +192,7 @@ public sealed class ProductClientTests
         else
         {
             var refusal = Assert.Throws<OptionsValidationException>(validate);
-            Assert.Contains("Tls:RequireHttps", refusal.Message, StringComparison.Ordinal);
+            Assert.Equal($"Tls:RequireHttps is set, and the {Name} product client's BaseAddress is not https.", refusal.Message);
         }
     }
 
@@ -235,8 +252,10 @@ public sealed class ProductClientTests
         services.AddProductClient<OtherClient, OtherClient>(Name, "my-client");
         using var provider = services.BuildServiceProvider();
 
-        await Assert.ThrowsAsync<InvalidOperationException>(
+        var refusal = await Assert.ThrowsAsync<InvalidOperationException>(
             () => provider.GetRequiredService<TestClient>().ReadAsync("person-token", Token));
+
+        Assert.Equal(SecondRequest, refusal.Message);
     }
 
     private static TestClient Client(FakeService service) => Provider(service).GetRequiredService<TestClient>();

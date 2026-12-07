@@ -33,6 +33,7 @@ public sealed class BulkReplaceJsonConverterTests
         var actual = Assert.Throws<ResourceContractException>(() => JsonSerializer.Deserialize<BulkReplace<Widget>>(
             """{"data":[{"id":"1","type":"gadget","attributes":{}}]}""", Options));
 
+        Assert.Equal("A resource of type \"widget\" was expected, but \"gadget\" was declared.", actual.Message);
         Assert.Equal("/data/0/type", actual.Pointer);
     }
 
@@ -69,6 +70,7 @@ public sealed class BulkReplaceJsonConverterTests
         var actual = Assert.Throws<ResourceContractException>(() => Read(
             """{"data":[{"id":"1","type":"Widget","attributes":{}}]}"""));
 
+        Assert.Equal("A resource of type \"widget\" was expected, but \"Widget\" was declared.", actual.Message);
         Assert.Equal("/data/0/type", actual.Pointer);
     }
 

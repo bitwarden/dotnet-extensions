@@ -153,6 +153,7 @@ public sealed class SsrfPrimaryHandlerFilterTests
             () => Run(new SsrfPrimaryHandlerFilter("guarded", _ => true), Builder("guarded", new Answering())));
     }
 
+    // A ConnectCallback of the client's own is kept: the guard readdresses the request rather than connecting for it.
     [Fact]
     public void ASocketsHandlerWithItsOwnConnectCallback_IsKept()
     {

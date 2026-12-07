@@ -50,7 +50,7 @@ public sealed class CallerRoleTests : IAsyncLifetime
         Assert.Equal(ProductServiceRefusal(header), error.GetProperty("detail").GetString());
     }
 
-    // Refused before authentication: the answer is the same whatever the token, or with none.
+    // Refused before authorization: the answer is the same whatever the token, or with none.
     [Fact]
     public async Task GetProbe_HeaderWithNoToken_Refused400()
     {

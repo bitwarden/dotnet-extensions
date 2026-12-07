@@ -30,7 +30,9 @@ public sealed class StandardBulkDeleteAttributeTests
     [InlineData(" ")]
     public void Collection_Blank_Refused(string collection)
     {
-        Assert.ThrowsAny<ArgumentException>(() => new StandardBulkDeleteAttribute(collection));
+        var actual = Assert.ThrowsAny<ArgumentException>(() => new StandardBulkDeleteAttribute(collection));
+
+        Assert.Equal("collection", actual.ParamName);
     }
 
     // The safer of the two modes, so an operation that says nothing never answers best-effort.

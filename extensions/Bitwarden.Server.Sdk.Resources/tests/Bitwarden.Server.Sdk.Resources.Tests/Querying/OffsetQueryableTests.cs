@@ -43,7 +43,9 @@ public sealed class OffsetQueryableTests
     [Fact]
     public void TotalFrom_MoreRowsThanThePageHolds_Throws()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => new Page { Number = 1, Size = 10 }.TotalFrom(11));
+        var actual = Assert.Throws<ArgumentOutOfRangeException>(() => new Page { Number = 1, Size = 10 }.TotalFrom(11));
+
+        Assert.Equal("returned", actual.ParamName);
     }
 
     [Fact]

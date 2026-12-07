@@ -280,18 +280,21 @@ public sealed class CurrentContextTests
     }
 
     [Theory]
-    [InlineData(CallerCredential.User, "sub")]
+    [InlineData(CallerCredential.User, "person")]
     [InlineData(CallerCredential.Organization, "organization")]
-    [InlineData(CallerCredential.Machine, "service_account")]
-    public void Credential_ProductService_IsTheKindOfToken(CallerCredential expected, string claim)
+    [InlineData(CallerCredential.Machine, "machine")]
+    public void Credential_ProductService_IsTheKindOfToken(CallerCredential expected, string kind)
     {
-        var claims = new List<Claim> { new(claim, Guid.NewGuid().ToString()) };
-        if (claim == "service_account")
+        var organization = Guid.NewGuid().ToString();
+        Claim[] claims = kind switch
         {
-            claims.Add(new Claim("organization", Guid.NewGuid().ToString()));
-        }
+            "person" => [new("sub", Guid.NewGuid().ToString())],
+            // An organization's API key, as the server's Identity issues it: its client and its client_sub name the organization.
+            "organization" => [new("client_id", $"organization.{organization}"), new("client_sub", organization), new("client_type", "Organization")],
+            _ => [new("type", "ServiceAccount"), new("service_account", Guid.NewGuid().ToString()), new("organization", organization)],
+        };
 
-        var context = DuringProduct(_ => { }, [.. claims]);
+        var context = DuringProduct(_ => { }, claims);
 
         Assert.Equal(expected, context.Credential);
     }
@@ -348,7 +351,8 @@ public sealed class CurrentContextTests
         var apiKey = DuringProduct(
             request => request.Headers[BitwardenHeaders.Context] = header,
             new Claim("client_id", $"organization.{organization}"),
-            new Claim("organization", organization.ToString())).UserOrganizationIds;
+            new Claim("client_sub", organization.ToString()),
+            new Claim("client_type", "Organization")).UserOrganizationIds;
 
         Assert.Null(person);
         Assert.Equal([organization], apiKey);

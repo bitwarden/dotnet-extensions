@@ -170,13 +170,16 @@ public sealed class OrganizationCredentialTests : IAsyncLifetime
         Assert.Equal("The 'probes.read' scope is required.", await Detail(response));
     }
 
+    // An organization's API key as the server's Identity issues it: the client's own sub and type claims written as
+    // client_sub and client_type, and no organization claim.
     private static string Credential(Guid organization, params string[] scopes) =>
         SessionHost.Token(
             user: null,
             new Dictionary<string, object>
             {
-                ["organization"] = organization.ToString(),
-                ["client_sub"] = $"organization.{organization}",
+                ["client_id"] = $"organization.{organization}",
+                ["client_sub"] = organization.ToString(),
+                ["client_type"] = "Organization",
             },
             scopes.Length > 0 ? scopes : [SessionHost.OrganizationCredentialScope]);
 

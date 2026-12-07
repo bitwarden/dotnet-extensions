@@ -1,7 +1,8 @@
 namespace Bitwarden.Server.Sdk.RateLimiting;
 
 /// <summary>
-/// A rule chosen to count a request: the rule, its period, and the bucket its count is kept in.
+/// A rule chosen to count a request, or the limit a counted request is over: the rule, its period, and the bucket
+/// its count is kept in.
 /// </summary>
 /// <param name="Rule">The rule.</param>
 /// <param name="Period">Its period.</param>

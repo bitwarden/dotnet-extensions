@@ -100,7 +100,7 @@ public sealed class OperationAuthorizationTests
         var settled = OperationAuthorization.Settle(
             new AuthorizationAttribute { User = ContextRequirement.Required },
             new AuthorizationAttribute { User = ContextRequirement.Forbidden, Organization = ContextRequirement.Optional },
-            new AuthorizationDefaults(),
+            new AuthorizationDefaults { ReadScope = "read", WriteScope = "write" },
             reads: true);
 
         Assert.True(settled.Settled);
@@ -128,30 +128,46 @@ public sealed class OperationAuthorizationTests
     }
 
     [Fact]
-    public void Settle_NoScopeAnywhere_IsEmpty()
+    public void Settle_NoScopeAnywhere_RefusesToStart()
     {
-        Assert.Equal(string.Empty, OperationAuthorization.Settle(null, null, new AuthorizationDefaults(), reads: true).Scope);
+        var refusal = Assert.Throws<InvalidOperationException>(() =>
+            OperationAuthorization.Settle(null, null, new AuthorizationDefaults(), reads: true));
+
+        Assert.Equal(
+            "An operation that isn't open to anybody demands no scope. Declare its scope with [Authorization(Scope = ...)] "
+            + "on it or its class, or set the service's ReadScope and WriteScope.",
+            refusal.Message);
     }
 
+    // An inherited Anonymous is dropped, which leaves the operations closed.
     [Fact]
-    public void Settle_RolePermissionAndAnonymous_AreNeverInherited()
+    public void Settle_AnonymousOnTheClass_IsDropped()
     {
-        var settled = OperationAuthorization.Settle(
-            null,
-            new AuthorizationAttribute
-            {
-                OrganizationRole = OrganizationRole.Owner,
-                Permission = OrganizationPermission.ManageUsers,
-                ProviderRole = ProviderRole.ProviderAdmin,
-                Anonymous = true,
-            },
-            new AuthorizationDefaults(),
-            reads: true);
+        var settled = OperationAuthorization.Settle(null, new AuthorizationAttribute { Anonymous = true }, new AuthorizationDefaults { ReadScope = "read", WriteScope = "write" }, reads: true);
 
-        Assert.Equal(OrganizationRole.None, settled.OrganizationRole);
-        Assert.Equal(OrganizationPermission.None, settled.Permission);
-        Assert.Equal(ProviderRole.None, settled.ProviderRole);
         Assert.False(settled.Anonymous);
+    }
+
+    // Dropped, an inherited role or permission would leave the operations open to any member, so it is refused.
+    [Theory]
+    [InlineData("organization role")]
+    [InlineData("permission")]
+    [InlineData("provider role")]
+    public void Settle_ARoleOrPermissionOnTheClass_Refused(string declared)
+    {
+        var inherited = declared switch
+        {
+            "organization role" => new AuthorizationAttribute { OrganizationRole = OrganizationRole.Owner },
+            "permission" => new AuthorizationAttribute { Permission = OrganizationPermission.ManageUsers },
+            _ => new AuthorizationAttribute { ProviderRole = ProviderRole.ProviderAdmin },
+        };
+
+        var refusal = Assert.Throws<InvalidOperationException>(() => OperationAuthorization.Settle(null, inherited, new AuthorizationDefaults { ReadScope = "read", WriteScope = "write" }, reads: true));
+
+        Assert.Equal(
+            "A role or a permission is declared on a class, where no operation would demand it. Declare it on each "
+                + "operation.",
+            refusal.Message);
     }
 
     // An anonymous operation also says so to the framework, which otherwise challenges before any requirement runs.
@@ -176,7 +192,7 @@ public sealed class OperationAuthorizationTests
     [InlineData(false, true, "body", typeof(NamedProvider))]
     public void CheckNamesOwner_NamedInThePathOrTheBody_Accepted(bool organization, bool provider, string parameter, Type type)
     {
-        OperationAuthorization.CheckNamesOwner(
+        CheckNamesOwner(
             "probe", organization, provider, [(parameter, type)], new List<object> { NamesOwner() });
     }
 
@@ -189,7 +205,7 @@ public sealed class OperationAuthorizationTests
             ? "'probe' names an organization in its request, so its path must carry {organizationId} or its body implement INamesOrganization."
             : "'probe' names a provider in its request, so its path must carry {providerId} or its body implement INamesProvider.";
 
-        var refusal = Assert.Throws<InvalidOperationException>(() => OperationAuthorization.CheckNamesOwner(
+        var refusal = Assert.Throws<InvalidOperationException>(() => CheckNamesOwner(
             "probe", organization, provider, [("id", typeof(Guid))], new List<object> { NamesOwner() }));
 
         Assert.Equal(expected, refusal.Message);
@@ -214,7 +230,7 @@ public sealed class OperationAuthorizationTests
 
         var metadata = kind == "none-settled" ? new List<object>() : new List<object> { settled };
 
-        var refusal = Assert.Throws<InvalidOperationException>(() => OperationAuthorization.CheckNamesOwner(
+        var refusal = Assert.Throws<InvalidOperationException>(() => CheckNamesOwner(
             "probe",
             organization: kind != "provider-optional",
             provider: kind == "provider-optional",
@@ -241,7 +257,7 @@ public sealed class OperationAuthorizationTests
             default: settled.ProviderRole = ProviderRole.ServiceUser; break;
         }
 
-        var refusal = Assert.Throws<InvalidOperationException>(() => OperationAuthorization.CheckNamesOwner(
+        var refusal = Assert.Throws<InvalidOperationException>(() => CheckNamesOwner(
             "probe", organization: true, provider: false, [("organizationId", typeof(Guid))], new List<object> { settled }));
 
         Assert.Equal(
@@ -261,7 +277,7 @@ public sealed class OperationAuthorizationTests
     [MemberData(nameof(Incompatible))]
     public void CheckNamesOwner_AlsoAcceptingACredentialOrCreating_Refused(Attribute declaration)
     {
-        var refusal = Assert.Throws<InvalidOperationException>(() => OperationAuthorization.CheckNamesOwner(
+        var refusal = Assert.Throws<InvalidOperationException>(() => CheckNamesOwner(
             "probe", organization: true, provider: false, [("organizationId", typeof(Guid))], new List<object> { NamesOwner(), declaration }));
 
         Assert.Equal(
@@ -303,7 +319,7 @@ public sealed class OperationAuthorizationTests
             refusal.Message);
     }
 
-    public static TheoryData<Attribute> AlsoOrganizations() => new()
+    public static TheoryData<Attribute> AlsoAnOwner() => new()
     {
         new AcceptsOrganizationCredentialAttribute("api.organization"),
         new NamesOrganizationAttribute(),
@@ -311,13 +327,16 @@ public sealed class OperationAuthorizationTests
     };
 
     [Theory]
-    [MemberData(nameof(AlsoOrganizations))]
-    public void CheckAcceptsSendCredential_AlsoAnOrganizations_Refused(Attribute declaration)
+    [MemberData(nameof(AlsoAnOwner))]
+    public void CheckAcceptsSendCredential_AlsoAnOrganizationsCredentialOrANamedOwner_RefusedNamingAllThree(Attribute declaration)
     {
         var refusal = Assert.Throws<InvalidOperationException>(() =>
             OperationAuthorization.CheckAcceptsSendCredential("probe", new List<object> { SendOnly(), declaration }));
 
-        Assert.Equal("'probe' accepts a Send credential; it can't also accept an organization's.", refusal.Message);
+        Assert.Equal(
+            "'probe' accepts a Send credential; it can't also accept an organization's credential or name an "
+            + "organization or provider in its request.",
+            refusal.Message);
     }
 
     [Fact]
@@ -379,4 +398,17 @@ public sealed class OperationAuthorizationTests
         Provider = ContextRequirement.Forbidden,
         Settled = true,
     };
+
+    /// <summary>
+    /// Checks an operation whose handler takes these parameters, each one's name also a value its route carries.
+    /// </summary>
+    private static void CheckNamesOwner(
+        string name, bool organization, bool provider, (string Name, Type Type)[] parameters, IList<object> metadata) =>
+        OperationAuthorization.CheckNamesOwner(
+            name,
+            organization,
+            provider,
+            parameters.Select(parameter => parameter.Name),
+            parameters.Select(parameter => parameter.Type),
+            metadata);
 }

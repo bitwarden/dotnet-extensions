@@ -68,6 +68,25 @@ internal sealed class ServiceContextBuilder(IHttpContextAccessor accessor, ICont
     /// </summary>
     internal const string AnonymousKey = "25a15cac-58cf-4ac0-ad0f-b17c4bd92294";
 
+    private static readonly AsyncLocal<bool> NobodyInParticular = new();
+
+    /// <summary>
+    /// Evaluates flags for nobody in particular until disposed, even inside a request: for a flag every party must see
+    /// alike, such as the service cache's switches, which the owner and every reader of its cache must agree on.
+    /// </summary>
+    /// <returns>Restores the request's own context when disposed.</returns>
+    internal static IDisposable ForNobodyInParticular()
+    {
+        var previous = NobodyInParticular.Value;
+        NobodyInParticular.Value = true;
+        return new Restore(previous);
+    }
+
+    private sealed class Restore(bool previous) : IDisposable
+    {
+        public void Dispose() => NobodyInParticular.Value = previous;
+    }
+
     internal const string DeviceKind = "device";
     internal const string OrganizationKind = "organization";
     internal const string ServiceAccountKind = "service-account";
@@ -82,7 +101,7 @@ internal sealed class ServiceContextBuilder(IHttpContextAccessor accessor, ICont
     /// <inheritdoc />
     public LdContext Build()
     {
-        if (accessor.HttpContext is not { } http)
+        if (accessor.HttpContext is not { } http || NobodyInParticular.Value)
         {
             return LdContext.Builder(AnonymousKey)
                 .Kind(ContextKind.Default)

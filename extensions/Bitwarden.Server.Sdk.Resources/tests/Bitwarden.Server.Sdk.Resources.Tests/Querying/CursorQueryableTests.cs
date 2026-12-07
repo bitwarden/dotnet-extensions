@@ -62,7 +62,7 @@ public sealed class CursorQueryableTests
         var actual = Assert.Throws<InvalidCursorException>(() =>
             Collection.AsQueryable().Page(new CursorPage { Size = 2, After = cursor }, Sort.By(SortBy.Descending("Name")), row => row.Id).ToList());
 
-        Assert.Contains("different sort", actual.Message, StringComparison.Ordinal);
+        Assert.Equal("'page[after]' cannot be used: it was issued for a different sort. A cursor continues the order it was issued in.", actual.Message);
     }
 
     [Theory]
@@ -71,7 +71,9 @@ public sealed class CursorQueryableTests
     [InlineData("W10")]
     public void Page_MalformedCursor_IsRefused(string cursor)
     {
-        Assert.Throws<InvalidCursorException>(() => Next(cursor));
+        var actual = Assert.Throws<InvalidCursorException>(() => Next(cursor));
+
+        Assert.Equal("'page[after]' cannot be used: it was not issued by this operation.", actual.Message);
     }
 
     [Theory]
@@ -87,7 +89,9 @@ public sealed class CursorQueryableTests
     [InlineData("""{"s":"Name","k":["\uD800",1]}""")]
     public void Page_TamperedCursor_IsRefused(string json)
     {
-        Assert.Throws<InvalidCursorException>(() => Next(Encode(json)));
+        var actual = Assert.Throws<InvalidCursorException>(() => Next(Encode(json)));
+
+        Assert.Equal("'page[after]' cannot be used: it was not issued by this operation.", actual.Message);
     }
 
     [Fact]
@@ -104,7 +108,7 @@ public sealed class CursorQueryableTests
         var actual = Assert.Throws<InvalidOperationException>(() =>
             Collection.AsQueryable().Page(new CursorPage { Size = 2 }, Sort.By(SortBy.Ascending("Score")), row => row.Id).ToList());
 
-        Assert.Contains("Row.Score can be null", actual.Message, StringComparison.Ordinal);
+        Assert.Equal("Row.Score can be null, and cannot be paged by cursor: providers disagree about where nulls sort, so the same cursor would mean different things on each.", actual.Message);
     }
 
     // Annotated as nullable, a reference type holds null as surely as a Nullable<T> does, and the
@@ -115,7 +119,7 @@ public sealed class CursorQueryableTests
         var actual = Assert.Throws<InvalidOperationException>(() =>
             Collection.AsQueryable().Page(new CursorPage { Size = 2 }, Sort.By(SortBy.Ascending("Nickname")), row => row.Id).ToList());
 
-        Assert.Contains("Row.Nickname can be null", actual.Message, StringComparison.Ordinal);
+        Assert.Equal("Row.Nickname can be null, and cannot be paged by cursor: providers disagree about where nulls sort, so the same cursor would mean different things on each.", actual.Message);
     }
 
     [Fact]
@@ -124,7 +128,7 @@ public sealed class CursorQueryableTests
         var actual = Assert.Throws<InvalidOperationException>(() =>
             Collection.AsQueryable().Page(new CursorPage { Size = 2 }, ByName, row => row.Nickname).ToList());
 
-        Assert.Contains("the tie-break of Row can be null", actual.Message, StringComparison.Ordinal);
+        Assert.Equal("the tie-break of Row can be null, and cannot be paged by cursor: providers disagree about where nulls sort, so the same cursor would mean different things on each.", actual.Message);
     }
 
     // A key type no converter reads mints no cursor, so any cursor naming one was not issued here.
@@ -133,8 +137,10 @@ public sealed class CursorQueryableTests
     {
         var page = new CursorPage { Size = 2, After = Encode("""{"s":"Handle","k":[1,1]}""") };
 
-        Assert.Throws<InvalidCursorException>(() =>
+        var actual = Assert.Throws<InvalidCursorException>(() =>
             Collection.AsQueryable().Page(page, Sort.By(SortBy.Ascending("Handle")), row => row.Id).ToList());
+
+        Assert.Equal("'page[after]' cannot be used: it was not issued by this operation.", actual.Message);
     }
 
     // The cursor's values travel as captured values, as a provider parameterizes them, not
@@ -153,8 +159,10 @@ public sealed class CursorQueryableTests
     [Fact]
     public void Page_NullableTieBreak_IsAWiringError()
     {
-        Assert.Throws<InvalidOperationException>(() =>
+        var actual = Assert.Throws<InvalidOperationException>(() =>
             Collection.AsQueryable().Page(new CursorPage { Size = 2 }, ByName, row => (int?)row.Id).ToList());
+
+        Assert.Equal("the tie-break of Row can be null, and cannot be paged by cursor: providers disagree about where nulls sort, so the same cursor would mean different things on each.", actual.Message);
     }
 
     [Fact]

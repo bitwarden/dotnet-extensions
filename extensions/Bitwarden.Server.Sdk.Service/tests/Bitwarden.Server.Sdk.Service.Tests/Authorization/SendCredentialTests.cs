@@ -22,7 +22,8 @@ public sealed class SendCredentialTests : IAsyncLifetime
 
     private static string SendToken(string? send, params string[] scopes)
     {
-        var claims = new Dictionary<string, object> { ["sub"] = $"send:{send}" };
+        // As Identity mints a Send's token: typed Send, its sub naming the Send.
+        var claims = new Dictionary<string, object> { ["type"] = "Send", ["sub"] = $"send:{send}" };
         if (send is not null)
         {
             claims["send_id"] = send;

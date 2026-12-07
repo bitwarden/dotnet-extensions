@@ -70,6 +70,10 @@ public sealed class StandardEndpointCheckTests
     private sealed class Filtered(string handler)
         : Service("filtered-probe", "Filtered Probe", [])
     {
+        // Its operations declare no scope of their own, so the service's defaults name them.
+        protected override global::Bitwarden.Server.Sdk.Authorization.AuthorizationDefaults Authorization =>
+            new() { ReadScope = "probes.read", WriteScope = "probes.write" };
+
         protected override WebApplicationBuilder CreateBuilder()
         {
             var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Testing" });
@@ -95,6 +99,10 @@ public sealed class StandardEndpointCheckTests
     private sealed class Published(bool hidden, string verb = "GET")
         : Service("published-probe", "Published Probe", [])
     {
+        // Its operations declare no scope of their own, so the service's defaults name them.
+        protected override global::Bitwarden.Server.Sdk.Authorization.AuthorizationDefaults Authorization =>
+            new() { ReadScope = "probes.read", WriteScope = "probes.write" };
+
         protected override WebApplicationBuilder CreateBuilder()
         {
             var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Testing" });

@@ -30,6 +30,28 @@ public sealed class ServiceContextBuilderTests
         Assert.True(context.Anonymous);
     }
 
+    // The service cache's switches: every party, and every service reading the cache, must get the same answer.
+    [Fact]
+    public void Build_ForNobodyInParticular_InARequestWithAPerson_SingleAnonymousContext()
+    {
+        var http = new DefaultHttpContext();
+        http.Request.Headers["Device-Identifier"] = "device-1";
+        var builder = Builder(http, user: Person, organizations: [Guid.NewGuid()]);
+
+        LdContext context;
+        using (ServiceContextBuilder.ForNobodyInParticular())
+        {
+            context = builder.Build();
+        }
+
+        Assert.False(context.Multiple);
+        Assert.Equal(ServiceContextBuilder.AnonymousKey, context.Key);
+        Assert.True(context.Anonymous);
+
+        // Disposed: the request's own context again.
+        Assert.Equal(Person.ToString(), Kind(builder.Build(), ContextKind.Default).Key);
+    }
+
     [Fact]
     public void Build_RequestWithoutUser_AnonymousUserMarkedAnonymous()
     {

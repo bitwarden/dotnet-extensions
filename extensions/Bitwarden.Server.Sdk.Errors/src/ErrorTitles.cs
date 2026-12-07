@@ -100,7 +100,7 @@ public static class ErrorTitles
     public const string Forbidden = "The caller is not permitted to do this.";
 
     /// <summary>
-    /// Title for <see cref="ErrorCodes.KeyRotationInProgress"/>.
+    /// Title for <see cref="ErrorCodes.TooManyRequests"/>.
     /// </summary>
-    public const string KeyRotationInProgress = "A key rotation is in progress.";
+    public const string TooManyRequests = "Too many requests.";
 }

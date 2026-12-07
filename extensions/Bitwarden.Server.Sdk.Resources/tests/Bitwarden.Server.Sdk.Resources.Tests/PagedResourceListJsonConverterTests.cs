@@ -33,6 +33,7 @@ public sealed class PagedResourceListJsonConverterTests
         var actual = Assert.Throws<ResourceContractException>(() => JsonSerializer.Deserialize<PagedResourceListDocument<Widget>>(
             """{"data":[{"type":"widget","attributes":{}},{"attributes":{}}]}""", Options));
 
+        Assert.Equal("A resource must declare \"type\": \"widget\".", actual.Message);
         Assert.Equal("/data/1/type", actual.Pointer);
     }
 

@@ -32,7 +32,9 @@ public sealed class PersonTests
     [Fact]
     public async Task BindAsync_NoRequest_Refused()
     {
-        await Assert.ThrowsAsync<ArgumentNullException>(async () => await Person.BindAsync(null!));
+        var actual = await Assert.ThrowsAsync<ArgumentNullException>(async () => await Person.BindAsync(null!));
+
+        Assert.Equal("context", actual.ParamName);
     }
 
     [Fact]

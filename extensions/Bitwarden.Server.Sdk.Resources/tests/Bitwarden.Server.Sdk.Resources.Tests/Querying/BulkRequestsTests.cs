@@ -20,6 +20,7 @@ public sealed class BulkRequestsTests
     {
         var refusal = Assert.Throws<InvalidRequestException>(() => BulkRequests.RequireAtMost(501, 500, "/data"));
 
+        Assert.Equal("501 were named and this operation takes at most 500 at a time.", refusal.Message);
         Assert.Equal("/data", refusal.Pointer);
     }
 
@@ -29,6 +30,7 @@ public sealed class BulkRequestsTests
         var refusal = Assert.Throws<InvalidRequestException>(() => BulkRequests.RequireDistinct(
             ["7b1e0000-0000-4000-8000-0000000000aa", "other", "7B1E0000-0000-4000-8000-0000000000AA"]));
 
+        Assert.Equal("The same item is named more than once.", refusal.Message);
         Assert.Equal("/ids/2", refusal.Pointer);
     }
 

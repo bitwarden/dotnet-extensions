@@ -57,7 +57,7 @@ public sealed class SortableFieldsTests
     {
         var actual = Assert.Throws<InvalidOperationException>(() => SortableFields.DefaultOf(typeof(Unsorted)));
 
-        Assert.Contains("'Unsorted' declares no sortable fields", actual.Message, StringComparison.Ordinal);
+        Assert.Equal("'Unsorted' declares no sortable fields, so it has no default sort. Mark one of its fields [Sortable(Default = true)].", actual.Message);
     }
 
     [Theory]
@@ -85,17 +85,43 @@ public sealed class SortableFieldsTests
     }
 
     [Theory]
-    [InlineData(typeof(PropertyNamingAField), "only the resource may name a field")]
-    [InlineData(typeof(ResourceNamingNoField), "without naming a field")]
-    [InlineData(typeof(ResourceNamingNoSuchProperty), "has no such property")]
-    [InlineData(typeof(DeclaredTwice), "declares 'name' sortable more than once")]
-    [InlineData(typeof(NoDefault), "marks 0 of its sortable fields")]
-    [InlineData(typeof(TwoDefaults), "marks 2 of its sortable fields")]
+    [ClassData(typeof(DeclarationsThatCannotMeanAnything))]
     public void Of_DeclarationThatCannotMeanAnything_Throws(Type resource, string expected)
     {
         var actual = Assert.Throws<InvalidOperationException>(() => SortableFields.Of(resource));
 
-        Assert.Contains(expected, actual.Message, StringComparison.Ordinal);
+        Assert.Equal(expected, actual.Message);
+    }
+
+    public sealed class DeclarationsThatCannotMeanAnything : TheoryData<Type, string>
+    {
+        public DeclarationsThatCannotMeanAnything()
+        {
+            Add(new TheoryDataRow<Type, string>(
+                typeof(PropertyNamingAField),
+                "'PropertyNamingAField.Name' is marked [Sortable(\"name\")]. A property marks itself sortable; only the resource may name a field.")
+            { TestDisplayName = "A property naming a field" });
+            Add(new TheoryDataRow<Type, string>(
+                typeof(ResourceNamingNoField),
+                "'ResourceNamingNoField' is marked [Sortable] without naming a field. On a resource the attribute names an inherited property, as in [Sortable(nameof(CreatedAt))].")
+            { TestDisplayName = "A resource naming no field" });
+            Add(new TheoryDataRow<Type, string>(
+                typeof(ResourceNamingNoSuchProperty),
+                "'ResourceNamingNoSuchProperty' is marked [Sortable(\"Nope\")], but has no such property.")
+            { TestDisplayName = "A resource naming a property it does not have" });
+            Add(new TheoryDataRow<Type, string>(
+                typeof(DeclaredTwice),
+                "'DeclaredTwice' declares 'name' sortable more than once.")
+            { TestDisplayName = "A field declared sortable twice" });
+            Add(new TheoryDataRow<Type, string>(
+                typeof(NoDefault),
+                "'NoDefault' marks 0 of its sortable fields [Sortable(Default = true)]; exactly one must be. A collection is returned in some order whether the caller chose it or not, and a page is only meaningful against an order the caller knows.")
+            { TestDisplayName = "No default sort" });
+            Add(new TheoryDataRow<Type, string>(
+                typeof(TwoDefaults),
+                "'TwoDefaults' marks 2 of its sortable fields [Sortable(Default = true)]; exactly one must be. A collection is returned in some order whether the caller chose it or not, and a page is only meaningful against an order the caller knows.")
+            { TestDisplayName = "Two default sorts" });
+        }
     }
 
     [Sortable(nameof(CreatedAt), Default = true, Descending = true)]

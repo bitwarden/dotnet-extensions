@@ -93,8 +93,10 @@ public sealed class ModelValidationTests
     {
         var errors = new List<ModelError>();
 
-        Assert.Throws<InvalidOperationException>(
+        var actual = Assert.Throws<InvalidOperationException>(
             () => ModelValidation.Validate(new Unbounded { Name = new string('a', 256) }, string.Empty, Services, errors));
+
+        Assert.Equal("[Encrypted] needs an explicit, positive MaxLength; 0 is not one.", actual.Message);
         Assert.Empty(errors);
     }
 
@@ -150,7 +152,12 @@ public sealed class ModelValidationTests
         var chain = Chain(31);
         Last(chain).Number = "1";
 
-        Assert.Throws<InvalidOperationException>(() => Validate(chain));
+        var actual = Assert.Throws<InvalidOperationException>(() => Validate(chain));
+
+        Assert.Equal(
+            $"Validation exceeded the maximum depth of 32 at '{string.Join('.', Enumerable.Repeat("Next", 31))}.Number'. "
+            + "The model is nested too deeply.",
+            actual.Message);
     }
 
     // A list's objects sit a level below it, as a member does; its text does not count, as a
@@ -163,7 +170,12 @@ public sealed class ModelValidationTests
         last.Number = "1";
         last.Links = [new Link { Number = "1" }];
 
-        Assert.Throws<InvalidOperationException>(() => Validate(chain));
+        var actual = Assert.Throws<InvalidOperationException>(() => Validate(chain));
+
+        Assert.Equal(
+            $"Validation exceeded the maximum depth of 32 at '{string.Join('.', Enumerable.Repeat("Next", 30))}.Links[0]'. "
+            + "The model is nested too deeply.",
+            actual.Message);
     }
 
     // A value made only of lists, or of dictionaries and lists, has no member to stop at: each way
@@ -174,7 +186,10 @@ public sealed class ModelValidationTests
     {
         var actual = Assert.Throws<InvalidOperationException>(() => Validate(new Nest { Lists = Nested<Lists>(40) }));
 
-        Assert.StartsWith("Validation exceeded the maximum depth of 32 at 'Lists[0]", actual.Message, StringComparison.Ordinal);
+        Assert.Equal(
+            $"Validation exceeded the maximum depth of 32 at 'Lists{string.Concat(Enumerable.Repeat("[0]", 31))}'. "
+            + "The model is nested too deeply.",
+            actual.Message);
     }
 
     [Fact]
@@ -286,6 +301,75 @@ public sealed class ModelValidationTests
 
         Assert.Equal("Item", error.Key);
         Assert.Equal("Item not checked, in CheckedHolder.", error.Message);
+    }
+
+    // A rule on the parameter a body was bound to runs with the body's own, once its members pass, and first, as a
+    // controller lists a parameter's attributes before its type's.
+    [Fact]
+    public void Validate_BodyParameterWithARule_RunBeforeTheTypesOwn()
+    {
+        var errors = new List<ModelError>();
+
+        ModelValidation.Validate(new Checked { Number = "1" }, string.Empty, Services, errors, Parameter("body"));
+
+        Assert.Equal(
+            [new ModelError(string.Empty, "body refused, given Checked."), new ModelError(string.Empty, "body not checked, in Checked.")],
+            errors);
+    }
+
+    [Fact]
+    public void Validate_BodyParameterValidatingItself_CalledByTheParametersName()
+    {
+        var errors = new List<ModelError>();
+
+        ModelValidation.Validate(new Introspective(), string.Empty, Services, errors, Parameter("self"));
+
+        Assert.Equal([new ModelError(string.Empty, "self/self")], errors);
+    }
+
+    [Fact]
+    public void Validate_BodyParameterWithAFailingMember_ParameterRuleNotRun()
+    {
+        var errors = new List<ModelError>();
+
+        ModelValidation.Validate(new Checked(), string.Empty, Services, errors, Parameter("body"));
+
+        Assert.Equal("Number", Assert.Single(errors).Key);
+    }
+
+    // A controller gives a null value an object of its own as the context's instance, which a rule may not be handed.
+    [Fact]
+    public void ValidateParameter_Null_ValidatedAsNull()
+    {
+        var errors = new List<ModelError>();
+
+        ModelValidation.ValidateParameter(Parameter("body"), null, string.Empty, Services, errors);
+
+        Assert.Equal([new ModelError(string.Empty, "body refused, given Object.")], errors);
+    }
+
+    [Theory]
+    [InlineData("code", "q")]
+    [InlineData("Other", "q.Other")]
+    public void ValidateParameter_FailureNamingAMember_KeyedAsAControllerKeysIt(string member, string key)
+    {
+        var errors = new List<ModelError>();
+
+        ModelValidation.ValidateParameter(Parameter("code"), member, "q", Services, errors);
+
+        Assert.Equal([new ModelError(key, "Names a member.")], errors);
+    }
+
+    private static RequestParameter Parameter(string name)
+    {
+        var info = typeof(ModelValidationTests).GetMethod(nameof(Takes), BindingFlags.NonPublic | BindingFlags.Static)!
+            .GetParameters().Single(parameter => parameter.Name == name);
+
+        return new RequestParameter(info.Position, info, ParameterKind.Body, name, ValuePlace.Query, Required: false);
+    }
+
+    private static void Takes([Refused] Checked body, [NamesMember] string code, Introspective self)
+    {
     }
 
     private static List<ModelError> Validate(object model)
@@ -427,6 +511,32 @@ public sealed class ModelValidationTests
                 ? ValidationResult.Success
                 : new ValidationResult(
                     $"{validationContext.DisplayName} not checked, in {validationContext.ObjectInstance.GetType().Name}.");
+    }
+
+    /// <summary>
+    /// Refuses itself, saying what it was called.
+    /// </summary>
+    private sealed class Introspective : IValidatableObject
+    {
+        public IEnumerable<ValidationResult> Validate(ValidationContext validationContext) =>
+            [new($"{validationContext.DisplayName}/{validationContext.MemberName}")];
+    }
+
+    [AttributeUsage(AttributeTargets.Parameter)]
+    private sealed class RefusedAttribute : ValidationAttribute
+    {
+        protected override ValidationResult? IsValid(object? value, ValidationContext validationContext) =>
+            new($"{validationContext.DisplayName} refused, given {validationContext.ObjectInstance.GetType().Name}.");
+    }
+
+    /// <summary>
+    /// Fails naming the member its value says.
+    /// </summary>
+    [AttributeUsage(AttributeTargets.Parameter)]
+    private sealed class NamesMemberAttribute : ValidationAttribute
+    {
+        protected override ValidationResult? IsValid(object? value, ValidationContext validationContext) =>
+            new("Names a member.", [(string)value!]);
     }
 
     private sealed class CheckedList

@@ -33,7 +33,7 @@ public sealed class CircuitBreakerHandlerTests
 
         var refused = await Assert.ThrowsAsync<ServiceUnavailableException>(() => probe.SendAsync(HttpMethod.Get, Token));
         Assert.Equal(Callee, refused.Service);
-        Assert.Contains("failed 3 calls in a row", refused.Detail, StringComparison.Ordinal);
+        Assert.Equal("The callee-service service failed 3 calls in a row and is not called again for up to 5 seconds.", refused.Detail);
         Assert.Equal(3, callee.Attempts.Count);
 
         clock.Advance(TimeSpan.FromSeconds(5));
@@ -64,7 +64,8 @@ public sealed class CircuitBreakerHandlerTests
         clock.Advance(TimeSpan.FromSeconds(5));
         await Assert.ThrowsAsync<ServiceUnavailableException>(() => probe.SendAsync(HttpMethod.Get, Token));
 
-        await Assert.ThrowsAsync<ServiceUnavailableException>(() => probe.SendAsync(HttpMethod.Get, Token));
+        var refused = await Assert.ThrowsAsync<ServiceUnavailableException>(() => probe.SendAsync(HttpMethod.Get, Token));
+        Assert.Equal("The callee-service service failed 1 calls in a row and is not called again for up to 5 seconds.", refused.Detail);
         Assert.Equal(2, callee.Attempts.Count);
 
         clock.Advance(TimeSpan.FromSeconds(5));
@@ -102,6 +103,7 @@ public sealed class CircuitBreakerHandlerTests
         {
             var unavailable = await Assert.ThrowsAsync<ServiceUnavailableException>(() => probe.SendAsync(HttpMethod.Get, Token));
             Assert.Equal(ServiceTokenProvider.Issuer, unavailable.Service);
+            Assert.Equal("The identity service could not be reached for a token for calls to callee-service.", unavailable.Detail);
         }
 
         identity.Down = false;
@@ -136,7 +138,7 @@ public sealed class CircuitBreakerHandlerTests
         await Assert.ThrowsAsync<ServiceUnavailableException>(() => probe.SendAsync(HttpMethod.Get, Token));
         var refused = await Assert.ThrowsAsync<ServiceUnavailableException>(() => probe.SendAsync(HttpMethod.Get, Token));
 
-        Assert.Contains("in a row", refused.Detail, StringComparison.Ordinal);
+        Assert.Equal("The callee-service service failed 2 calls in a row and is not called again for up to 5 seconds.", refused.Detail);
         Assert.Equal(5, callee.Attempts.Count);
     }
 
@@ -156,7 +158,7 @@ public sealed class CircuitBreakerHandlerTests
 
         var refused = await Assert.ThrowsAsync<ServiceUnavailableException>(() => other.SendAsync(HttpMethod.Get, Token));
 
-        Assert.Contains("in a row", refused.Detail, StringComparison.Ordinal);
+        Assert.Equal("The callee-service service failed 1 calls in a row and is not called again for up to 5 seconds.", refused.Detail);
         Assert.Single(callee.Attempts);
     }
 }

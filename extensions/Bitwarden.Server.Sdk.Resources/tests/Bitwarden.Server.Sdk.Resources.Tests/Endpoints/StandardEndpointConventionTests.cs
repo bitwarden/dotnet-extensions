@@ -72,8 +72,9 @@ public sealed class StandardEndpointConventionTests
     // factory builds that endpoint: each test below runs on both of the framework's code paths.
 #pragma warning disable RDG002
     // The framework puts its validation filter on every endpoint of a host that calls AddValidation, first and whatever
-    // the handler takes; where it has nothing of the service's own to check, it is the platform's, as the standard
-    // filter is. Built by a host, as the framework builds it, with the request delegate generator and without.
+    // the handler takes. The standards turn it off, so it adds nothing and is the platform's, as the standard filter is,
+    // whatever the handler takes. Built by a host, as the framework builds it, with the request delegate generator and
+    // without.
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -98,29 +99,40 @@ public sealed class StandardEndpointConventionTests
         Assert.Equal(0, Assert.Single(endpoint.Metadata.OfType<EndpointFilters>()).Count);
     }
 
-    // A rule on a parameter is the service's own, and the validation filter refuses a request breaking it before the
-    // handler runs.
+    // A rule on a parameter is checked by the standard filter, so the validation filter has nothing to do there either.
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void Apply_HostCallingAddValidationForARuleOnAParameter_CountsTheValidationFilter(bool generated)
+    public void Apply_HostCallingAddValidationForARuleOnAParameter_CountsNoFilters(bool generated)
     {
         var endpoint = BuiltWithValidation(generated
             ? group => group.MapGet("{id}", Handlers.ReadShortWidget)
             : group => group.MapGet("{id}", Runtime(Handlers.ReadShortWidget)));
 
-        Assert.Equal(1, Assert.Single(endpoint.Metadata.OfType<EndpointFilters>()).Count);
+        Assert.Equal(0, Assert.Single(endpoint.Metadata.OfType<EndpointFilters>()).Count);
     }
 
-    // A body's type is the service's own, and may carry rules the validation filter checks.
+    // A body's rules are checked by the standard filter too.
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void Apply_HostCallingAddValidationForABody_CountsTheValidationFilter(bool generated)
+    public void Apply_HostCallingAddValidationForABody_CountsNoFilters(bool generated)
     {
         var endpoint = BuiltWithValidation(generated
             ? group => group.MapPost("", Handlers.CreateWidget)
             : group => group.MapPost("", Runtime(Handlers.CreateWidget)));
+
+        Assert.Equal(0, Assert.Single(endpoint.Metadata.OfType<EndpointFilters>()).Count);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Apply_HostCallingAddValidationWithValidationTurnedBackOn_CountsTheValidationFilter(bool generated)
+    {
+        var endpoint = BuiltWithValidation(generated
+            ? group => group.MapGet("{id}", Handlers.ReadWidget).Add(TurnValidationBackOn)
+            : group => group.MapGet("{id}", Runtime(Handlers.ReadWidget)).Add(TurnValidationBackOn));
 
         Assert.Equal(1, Assert.Single(endpoint.Metadata.OfType<EndpointFilters>()).Count);
     }
@@ -302,9 +314,11 @@ public sealed class StandardEndpointConventionTests
     [Fact]
     public void Apply_PersonWithoutRequiringOneAndNothingCollecting_Thrown()
     {
-        var services = new ServiceCollection().AddOptions().BuildServiceProvider();
+        var services = new ServiceCollection().AddOptions().AddSingleton(Scoped).BuildServiceProvider();
 
-        Assert.Throws<InvalidOperationException>(() => StandardEndpointConvention.Apply(Endpoint(nameof(Handlers.Mine), services: services)));
+        var actual = Assert.Throws<InvalidOperationException>(() => StandardEndpointConvention.Apply(Endpoint(nameof(Handlers.Mine), services: services)));
+
+        Assert.Equal("'Handlers.Mine' takes the Person, so it must require one: declare User = ContextRequirement.Required on it or its class.", actual.Message);
     }
 
     [Fact]
@@ -357,6 +371,14 @@ public sealed class StandardEndpointConventionTests
     /// </summary>
     private static Delegate Runtime(Delegate handler) => handler;
 
+    private static void TurnValidationBackOn(EndpointBuilder endpoint)
+    {
+        foreach (var disabled in endpoint.Metadata.OfType<IDisableValidationMetadata>().ToList())
+        {
+            endpoint.Metadata.Remove(disabled);
+        }
+    }
+
     /// <summary>
     /// The one endpoint <paramref name="map"/> maps under the standards, as a host calling <c>AddValidation</c> builds it.
     /// </summary>
@@ -365,6 +387,7 @@ public sealed class StandardEndpointConventionTests
         var builder = WebApplication.CreateSlimBuilder();
         builder.Services.AddValidation();
         builder.Services.AddSingleton(TimeProvider.System);
+        builder.Services.AddSingleton(Scoped);
         var app = builder.Build();
         map(app.MapGroup("api/v1/widgets").WithStandards());
 
@@ -382,15 +405,17 @@ public sealed class StandardEndpointConventionTests
         return endpoint;
     }
 
+    /// <summary>
+    /// A service's defaults naming its scopes, as a service's must when its operations declare none.
+    /// </summary>
+    private static readonly AuthorizationDefaults Scoped = new() { ReadScope = "widgets.read", WriteScope = "widgets.write" };
+
     private static ServiceProvider Services(AuthorizationDefaults? defaults = null, StandardEndpointProblems? problems = null)
     {
         var services = new ServiceCollection().AddOptions();
         services.AddSingleton(problems ?? new StandardEndpointProblems());
 
-        if (defaults is not null)
-        {
-            services.AddSingleton(defaults);
-        }
+        services.AddSingleton(defaults ?? Scoped);
 
         return services.BuildServiceProvider();
     }

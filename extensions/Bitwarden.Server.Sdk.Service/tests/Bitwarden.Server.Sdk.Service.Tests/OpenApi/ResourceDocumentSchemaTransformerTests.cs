@@ -181,6 +181,10 @@ public sealed class ResourceDocumentSchemaTransformerTests
 
     private sealed class Documented() : Service("documents-probe", "Documents Probe", [])
     {
+        // Its operations declare no scope of their own, so the service's defaults name them.
+        protected override global::Bitwarden.Server.Sdk.Authorization.AuthorizationDefaults Authorization =>
+            new() { ReadScope = "probes.read", WriteScope = "probes.write" };
+
         protected override WebApplicationBuilder CreateBuilder()
         {
             var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Testing" });

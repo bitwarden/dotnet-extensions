@@ -30,8 +30,11 @@ internal sealed class RedisRateLimitCounters : IRateLimitCounters, IDisposable
     /// </summary>
     public const string Purpose = "ip-rate-limit";
 
-    // INCR, and the window's expiry when the key is new (or lost its expiry), in one step.
-    private const string Increment = """
+    // Redis runs a script as one step: it adds one to the count and sets the window's expiry only when the key has none
+    // (a new key, or one that lost its expiry). Two separate commands could fail between them and leave a count that
+    // never expires. The server's rate-limit library (AspNetCoreRateLimit's RedisProcessingStrategy) does the same with
+    // its own script.
+    private const string IncrementAndSetWindowScript = """
         local count = redis.call('INCR', KEYS[1])
         if redis.call('PTTL', KEYS[1]) < 0 then
             redis.call('PEXPIRE', KEYS[1], ARGV[1])
@@ -96,7 +99,7 @@ internal sealed class RedisRateLimitCounters : IRateLimitCounters, IDisposable
             }
 
             var count = (long)await redis.GetDatabase().ScriptEvaluateAsync(
-                Increment,
+                IncrementAndSetWindowScript,
                 [new RedisKey(_prefix + Key(bucket))],
                 [(long)Math.Ceiling(period.TotalMilliseconds)]);
 
