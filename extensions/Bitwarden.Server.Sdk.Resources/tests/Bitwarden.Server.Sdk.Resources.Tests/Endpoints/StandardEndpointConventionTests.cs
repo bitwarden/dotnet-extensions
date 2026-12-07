@@ -314,7 +314,7 @@ public sealed class StandardEndpointConventionTests
     [Fact]
     public void Apply_PersonWithoutRequiringOneAndNothingCollecting_Thrown()
     {
-        var services = new ServiceCollection().AddOptions().BuildServiceProvider();
+        var services = new ServiceCollection().AddOptions().AddSingleton(Scoped).BuildServiceProvider();
 
         var actual = Assert.Throws<InvalidOperationException>(() => StandardEndpointConvention.Apply(Endpoint(nameof(Handlers.Mine), services: services)));
 
@@ -387,6 +387,7 @@ public sealed class StandardEndpointConventionTests
         var builder = WebApplication.CreateSlimBuilder();
         builder.Services.AddValidation();
         builder.Services.AddSingleton(TimeProvider.System);
+        builder.Services.AddSingleton(Scoped);
         var app = builder.Build();
         map(app.MapGroup("api/v1/widgets").WithStandards());
 
@@ -404,15 +405,17 @@ public sealed class StandardEndpointConventionTests
         return endpoint;
     }
 
+    /// <summary>
+    /// A service's defaults naming its scopes, as a service's must when its operations declare none.
+    /// </summary>
+    private static readonly AuthorizationDefaults Scoped = new() { ReadScope = "widgets.read", WriteScope = "widgets.write" };
+
     private static ServiceProvider Services(AuthorizationDefaults? defaults = null, StandardEndpointProblems? problems = null)
     {
         var services = new ServiceCollection().AddOptions();
         services.AddSingleton(problems ?? new StandardEndpointProblems());
 
-        if (defaults is not null)
-        {
-            services.AddSingleton(defaults);
-        }
+        services.AddSingleton(defaults ?? Scoped);
 
         return services.BuildServiceProvider();
     }

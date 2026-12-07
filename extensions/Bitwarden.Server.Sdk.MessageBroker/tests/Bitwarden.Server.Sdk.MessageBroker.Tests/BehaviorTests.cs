@@ -111,8 +111,8 @@ public abstract class BehaviorTests : IAsyncLifetime
     /// <summary>
     /// Whether disposing the <see cref="IAsyncEnumerator{T}"/> returned by
     /// <see cref="ISubscriber{T}.SubscribeAsync"/> immediately requeues any unsettled message
-    /// held by that enumerator. True for broker backends (ASB releases the lock on receiver
-    /// close; Rabbit requeues unacked messages on channel close). False for the in-memory channel
+    /// held by that enumerator. True for broker backends (the ASB receiver abandons the message it
+    /// holds before closing; Rabbit requeues unacked messages on channel close). False for the in-memory channel
     /// backend, which simply discards the message.
     /// </summary>
     protected virtual bool SupportsDisposalRequeue => true;
@@ -268,7 +268,9 @@ public abstract class BehaviorTests : IAsyncLifetime
 
                 // Once the limit is reached, wait a few seconds more for a delivery that shouldn't come.
                 if (deliveries.Count == limited.Deliveries)
+                {
                     receiveCts.CancelAfter(TimeSpan.FromSeconds(3));
+                }
             }
         }
         catch (OperationCanceledException) { /* expected: nothing more to deliver */ }
@@ -309,7 +311,11 @@ public abstract class BehaviorTests : IAsyncLifetime
         await foreach (var envelope in subscriber.SubscribeAsync(TestContext.Current.CancellationToken))
         {
             await envelope.CompleteAsync(TestContext.Current.CancellationToken);
-            if (envelope.Payload.Id != marker) continue;
+            if (envelope.Payload.Id != marker)
+            {
+                continue;
+            }
+
             Assert.Equal(messageId, envelope.MessageId);
             break;
         }
@@ -324,15 +330,24 @@ public abstract class BehaviorTests : IAsyncLifetime
 
         var markers = new HashSet<int> { Random.Shared.Next(), Random.Shared.Next() };
         foreach (var marker in markers)
+        {
             await publisher.Publish(new MyItem(marker)).SendAsync(TestContext.Current.CancellationToken);
+        }
 
         var ids = new List<string>();
         await foreach (var envelope in subscriber.SubscribeAsync(TestContext.Current.CancellationToken))
         {
             await envelope.CompleteAsync(TestContext.Current.CancellationToken);
-            if (!markers.Contains(envelope.Payload.Id)) continue;
+            if (!markers.Contains(envelope.Payload.Id))
+            {
+                continue;
+            }
+
             ids.Add(envelope.MessageId);
-            if (ids.Count == markers.Count) break;
+            if (ids.Count == markers.Count)
+            {
+                break;
+            }
         }
 
         Assert.Equal(ids.Count, ids.Distinct().Count());
@@ -378,7 +393,10 @@ public abstract class BehaviorTests : IAsyncLifetime
         await foreach (var envelope in subscriber.SubscribeAsync(TestContext.Current.CancellationToken))
         {
             await envelope.CompleteAsync(TestContext.Current.CancellationToken);
-            if (++count >= 2) break;
+            if (++count >= 2)
+            {
+                break;
+            }
         }
 
         Assert.Equal(2, count);
@@ -442,14 +460,24 @@ public abstract class BehaviorTests : IAsyncLifetime
         Assert.Equal(1, enumerator.Current.DeliveryCount);
         await enumerator.DisposeAsync(); // unsettled — broker must requeue immediately
 
-        // The message must be immediately available with an incremented DeliveryCount.
-        await foreach (var envelope in subscriber.SubscribeAsync(ct))
+        // The message must be immediately available with an incremented DeliveryCount. The deadline is
+        // shorter than any broker lock, so a message that only comes back once its lock expires fails.
+        using var redeliveryDeadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        redeliveryDeadline.CancelAfter(TimeSpan.FromSeconds(10));
+        try
         {
-            Assert.Equal(1, envelope.Payload.Id);
-            Assert.True(envelope.DeliveryCount > 1,
-                $"Expected DeliveryCount > 1 after enumerator disposal but got {envelope.DeliveryCount}.");
-            await envelope.CompleteAsync(ct);
-            break;
+            await foreach (var envelope in subscriber.SubscribeAsync(redeliveryDeadline.Token))
+            {
+                Assert.Equal(1, envelope.Payload.Id);
+                Assert.True(envelope.DeliveryCount > 1,
+                    $"Expected DeliveryCount > 1 after enumerator disposal but got {envelope.DeliveryCount}.");
+                await envelope.CompleteAsync(ct);
+                break;
+            }
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            Assert.Fail("The unsettled message was not requeued within 10 seconds of disposing the enumerator.");
         }
     }
 
@@ -512,7 +540,9 @@ public abstract class BehaviorTests : IAsyncLifetime
         var publisher = host.Services.GetRequiredKeyedService<Publisher<MyItemPayload, MyItem>>(PublisherKey);
 
         for (var i = 0; i < total; i++)
+        {
             await publisher.Publish(new MyItem(i)).SendAsync(TestContext.Current.CancellationToken);
+        }
 
         // First subscriber receives and completes firstBatch messages, then stops.
         var firstHost = await CreateSecondaryInstanceAsync(host);
@@ -522,7 +552,10 @@ public abstract class BehaviorTests : IAsyncLifetime
         {
             await envelope.CompleteAsync(TestContext.Current.CancellationToken);
             firstIds.Add(envelope.Payload.Id);
-            if (firstIds.Count >= firstBatch) break;
+            if (firstIds.Count >= firstBatch)
+            {
+                break;
+            }
         }
 
         // Dispose the first subscriber's host (simulates host shutdown).
@@ -540,7 +573,10 @@ public abstract class BehaviorTests : IAsyncLifetime
         {
             await envelope.CompleteAsync(TestContext.Current.CancellationToken);
             secondIds.Add(envelope.Payload.Id);
-            if (secondIds.Count >= total - firstBatch) break;
+            if (secondIds.Count >= total - firstBatch)
+            {
+                break;
+            }
         }
 
         var allIds = firstIds.Concat(secondIds).Order().ToList();
@@ -817,7 +853,10 @@ public abstract class BehaviorTests : IAsyncLifetime
         await foreach (var envelope in subscriber.SubscribeAsync(TestContext.Current.CancellationToken))
         {
             await envelope.CompleteAsync(TestContext.Current.CancellationToken);
-            if (envelope.MessageId == messageId) break;
+            if (envelope.MessageId == messageId)
+            {
+                break;
+            }
         }
 
         AssertConsumerSpans(activities, before);
@@ -867,7 +906,9 @@ public abstract class BehaviorTests : IAsyncLifetime
                     await envelope.CompleteAsync(TestContext.Current.CancellationToken);
                     bag.Add(envelope.Payload.Id);
                     if (Interlocked.Increment(ref totalReceived) >= messageCount)
+                    {
                         cts.Cancel();
+                    }
                 }
             }
             catch (OperationCanceledException) { }
@@ -885,7 +926,9 @@ public abstract class BehaviorTests : IAsyncLifetime
         await Task.Delay(200, TestContext.Current.CancellationToken);
 
         for (var i = 0; i < messageCount; i++)
+        {
             await publisher.Publish(new MyItem(i)).SendAsync(TestContext.Current.CancellationToken);
+        }
 
         await collectTask;
 
@@ -922,7 +965,9 @@ public abstract class BehaviorTests : IAsyncLifetime
                     await envelope.CompleteAsync(TestContext.Current.CancellationToken);
                     bag.Add(envelope.Payload.Id);
                     if (Interlocked.Increment(ref totalReceived) >= totalMessages)
+                    {
                         cts.Cancel();
+                    }
                 }
             }
             catch (OperationCanceledException) { }
@@ -940,12 +985,16 @@ public abstract class BehaviorTests : IAsyncLifetime
             Task.Run(async () =>
             {
                 for (var i = 0; i < messagesPerPublisher; i++)
+                {
                     await publisher1.Publish(new MyItem(i)).SendAsync(TestContext.Current.CancellationToken);
+                }
             }, TestContext.Current.CancellationToken),
             Task.Run(async () =>
             {
                 for (var i = messagesPerPublisher; i < totalMessages; i++)
+                {
                     await publisher2.Publish(new MyItem(i)).SendAsync(TestContext.Current.CancellationToken);
+                }
             }, TestContext.Current.CancellationToken));
 
         await collectTask;
@@ -981,7 +1030,9 @@ public abstract class BehaviorTests : IAsyncLifetime
                     await envelope.CompleteAsync(TestContext.Current.CancellationToken);
                     received.Add(envelope.Payload.Id);
                     if (received.Count >= messagesPerPublisher * 2)
+                    {
                         cts.Cancel();
+                    }
                 }
             }
             catch (OperationCanceledException) { }
@@ -992,12 +1043,16 @@ public abstract class BehaviorTests : IAsyncLifetime
             Task.Run(async () =>
             {
                 for (var i = 0; i < messagesPerPublisher; i++)
+                {
                     await publisher1.Publish(new MyItem(i)).SendAsync(TestContext.Current.CancellationToken);
+                }
             }, TestContext.Current.CancellationToken),
             Task.Run(async () =>
             {
                 for (var i = messagesPerPublisher; i < messagesPerPublisher * 2; i++)
+                {
                     await publisher2.Publish(new MyItem(i)).SendAsync(TestContext.Current.CancellationToken);
+                }
             }, TestContext.Current.CancellationToken));
 
         await subscribeTask;
@@ -1082,7 +1137,9 @@ public abstract class BehaviorTests : IAsyncLifetime
             {
                 deliveries++;
                 if (deliveries == 1)
+                {
                     await envelope.RequeueAsync(cancellationToken: ct);
+                }
                 else
                 {
                     await envelope.CompleteAsync(ct);
@@ -1135,7 +1192,9 @@ public abstract class BehaviorTests : IAsyncLifetime
                     await envelope.CompleteAsync(TestContext.Current.CancellationToken);
                     bag.Add(envelope.Payload.Id);
                     if (Interlocked.Increment(ref totalReceived) >= messageCount)
+                    {
                         cts.Cancel();
+                    }
                 }
             }
             catch (OperationCanceledException) { }
@@ -1148,7 +1207,9 @@ public abstract class BehaviorTests : IAsyncLifetime
         await Task.Delay(200, TestContext.Current.CancellationToken);
 
         for (var i = 0; i < messageCount; i++)
+        {
             await publisher.Publish(new MyItem(i)).SendAsync(TestContext.Current.CancellationToken);
+        }
 
         await collectTask;
 

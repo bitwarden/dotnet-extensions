@@ -183,7 +183,7 @@ public static partial class ContextHeader
 
     /// <summary>
     /// Whether a value is a client version as <see cref="System.Version.ToString()"/> writes one: two to four whole
-    /// numbers of up to nine digits, joined by dots.
+    /// numbers of up to nine digits, with no leading zero, joined by dots.
     /// </summary>
     /// <param name="value">The value.</param>
     public static bool IsClientVersion(string? value) => value is not null && ClientVersionPattern().IsMatch(value);
@@ -475,8 +475,11 @@ public static partial class ContextHeader
     /// </summary>
     /// <remarks>
     /// <c>IPAddress.TryParse</c> also takes IPv4's legacy forms (<c>1</c>, <c>127.1</c>, <c>017.0.0.1</c> read as
-    /// octal, <c>0x7f.0.0.1</c>), and IPv6 with a zone (<c>fe80::1%eth0</c>), brackets or a port. None of them is an
-    /// address another service can use, and the legacy forms name a different address than they appear to.
+    /// octal, <c>0x7f.0.0.1</c>), a leading zero in the IPv4 tail of an IPv6 address (<c>::ffff:203.0.113.010</c>),
+    /// IPv6 with a zone (<c>fe80::1%eth0</c>), brackets or a port, and the deprecated
+    /// IPv4-compatible form (<c>::203.0.113.9</c>). None of them is an address another service can use, the legacy
+    /// forms name a different address than they appear to, and the IPv4-compatible form spells an IPv4 client a
+    /// second way.
     /// </remarks>
     /// <param name="value">The value.</param>
     public static bool IsAddress(string? value)
@@ -494,12 +497,28 @@ public static partial class ContextHeader
 
         if (address.AddressFamily == AddressFamily.InterNetworkV6)
         {
-            return value.All(character => char.IsAsciiHexDigit(character) || character is ':' or '.');
+            return !IsIPv4Compatible(address)
+                && value.All(character => char.IsAsciiHexDigit(character) || character is ':' or '.')
+                && (!value.Contains('.') || IsDottedDecimal(value[(value.LastIndexOf(':') + 1)..]));
         }
 
+        return IsDottedDecimal(value);
+    }
+
+    // Four decimal numbers with no leading zero, which another reader could take as octal.
+    private static bool IsDottedDecimal(string value)
+    {
         var parts = value.Split('.');
         return parts.Length == 4 && parts.All(part =>
             part.Length is > 0 and <= 3 && part.All(char.IsAsciiDigit) && (part.Length == 1 || part[0] != '0'));
+    }
+
+    // ::/96 but the loopback, ::1. The unspecified address, ::, is refused before this is asked.
+    private static bool IsIPv4Compatible(IPAddress address)
+    {
+        var bytes = address.GetAddressBytes();
+
+        return bytes.AsSpan(0, 12).IndexOfAnyExcept((byte)0) < 0 && !address.Equals(IPAddress.IPv6Loopback);
     }
 
     /// <summary>
@@ -515,12 +534,14 @@ public static partial class ContextHeader
         return parsed.IsIPv4MappedToIPv6 ? parsed.MapToIPv4() : parsed;
     }
 
-    // Guid.TryParseExact takes surrounding whitespace, so the length is checked first: a padded identifier is refused.
+    // Guid.TryParseExact takes surrounding whitespace and a '+' or '0x' before each group, so the length and the
+    // characters are checked first: a padded or prefixed identifier is refused.
     private static bool TryIdentifier(string? text, out Guid identifier)
     {
         identifier = Guid.Empty;
 
         return text is { Length: GuidLength }
+            && text.All(character => char.IsAsciiHexDigit(character) || character == '-')
             && Guid.TryParseExact(text, "D", out identifier)
             && identifier != Guid.Empty;
     }
@@ -562,7 +583,7 @@ public static partial class ContextHeader
     [GeneratedRegex(@"^[A-Za-z0-9_]+\z")]
     private static partial Regex MemberNamePattern();
 
-    [GeneratedRegex(@"^[0-9]{1,9}(\.[0-9]{1,9}){1,3}\z")]
+    [GeneratedRegex(@"^(0|[1-9][0-9]{0,8})(\.(0|[1-9][0-9]{0,8})){1,3}\z")]
     private static partial Regex ClientVersionPattern();
 
     private sealed class Members

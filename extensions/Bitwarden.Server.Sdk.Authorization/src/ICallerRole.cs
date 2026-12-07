@@ -6,9 +6,9 @@ namespace Bitwarden.Server.Sdk.Authorization;
 /// <remarks>
 /// <para>
 /// The counterpart of <see cref="Bitwarden.Server.Sdk.Context.IContext"/>, and deliberately not
-/// part of it. Context is <em>asserted</em> by the caller and says what a call is about; this is
-/// <em>proven</em> by the session's signature and says what the caller may do. The two travel
-/// differently, and the existing interface says so at length.
+/// part of it. Context says what a call is about; this says what the caller may do there, and is
+/// answered from the person's current standing, not from the request. The two are read from
+/// different places and kept apart.
 /// </para>
 /// <para>
 /// <b>For product services only.</b> A domain service never sees a user session (it terminates
@@ -17,18 +17,18 @@ namespace Bitwarden.Server.Sdk.Authorization;
 /// the human behind the request was entitled to ask is the product layer's job.
 /// </para>
 /// <para>
-/// The role and permissions are read from claims rather than fetched. That is not a shortcut
-/// around asking the service that owns them: a signed, lifetime-bounded assertion by an
-/// authority is a different thing from a copy of another service's row. The cost is that a
-/// demoted administrator keeps their role until the session expires.
+/// The role and permissions are the person's <em>current</em> standing (<see cref="ICurrentStanding"/>),
+/// read once per request before authorization runs, never the role and permission claims the session
+/// was issued with: a person demoted, revoked or removed since is answered as they stand now on the
+/// next request, and a session naming an organization or provider they no longer hold is refused
+/// before any handler. Synchronous all the same, because the reading is done before anything asks.
 /// </para>
 /// <para>
 /// A role is about one organization, so it counts only for that one. The session names the
 /// organization it was issued for in its <c>organization</c> claim, and the role and
 /// permissions answer only when that is the organization the request is about. With no
 /// organization in context, or another one, the caller is <see cref="OrganizationRole.None"/> and
-/// holds nothing; otherwise an owner of one organization could act as an owner of another by
-/// naming it in <c>Bitwarden-Organization</c>.
+/// holds nothing; otherwise a role held in one organization would count in another.
 /// </para>
 /// </remarks>
 public interface ICallerRole

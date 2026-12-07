@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
+using Bitwarden.Server.Sdk.Authorization;
 using Bitwarden.Server.Sdk.Environment;
 using Bitwarden.Server.Sdk.Errors;
 using Bitwarden.Server.Sdk.Resources.Endpoints;
@@ -487,6 +488,9 @@ public sealed class StandardEndpointFilterTests
         var builder = WebApplication.CreateSlimBuilder();
         builder.Services.AddSingleton<Ran>();
         builder.Services.AddSingleton<Received>();
+
+        // The operations declare no scope of their own, so the service's defaults name them.
+        builder.Services.AddSingleton(new AuthorizationDefaults { ReadScope = "rules.read", WriteScope = "rules.write" });
 
         if (validation)
         {
