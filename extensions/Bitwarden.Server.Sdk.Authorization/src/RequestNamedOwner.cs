@@ -27,9 +27,6 @@ internal sealed class RequestNamedOwner(IHttpContextAccessor accessor, IContext 
             : null;
 
     private static Guid? Named(HttpContext http, string routeValue, object key) =>
-        Guid.TryParse(http.GetRouteValue(routeValue)?.ToString(), out var fromPath) && fromPath != Guid.Empty
-            ? fromPath
-            : http.Items.TryGetValue(key, out var fromBody) && fromBody is Guid named && named != Guid.Empty
-                ? named
-                : null;
+        TokenClients.Identifier(http.GetRouteValue(routeValue)?.ToString())
+        ?? (http.Items.TryGetValue(key, out var fromBody) && fromBody is Guid named ? TokenClients.Identifier(named) : null);
 }

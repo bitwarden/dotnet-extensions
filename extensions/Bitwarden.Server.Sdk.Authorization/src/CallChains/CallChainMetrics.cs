@@ -15,9 +15,6 @@ internal sealed class CallChainMetrics
     /// </remarks>
     internal const string MeterName = "Bitwarden.Server.Sdk.Service.CallChains";
 
-    /// <summary>
-    /// The counter's name.
-    /// </summary>
     internal const string ReentriesName = "bitwarden.call.reentries";
 
     /// <summary>

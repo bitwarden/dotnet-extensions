@@ -20,8 +20,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\Bitwarden.Server.Sdk.Context\src\Bitwarden.Server.Sdk.Context.csproj" />
-    <ProjectReference Include="..\..\Bitwarden.Server.Sdk.Errors\src\Bitwarden.Server.Sdk.Errors.csproj" />
+    <PackageReference Include="Bitwarden.Server.Sdk.Context" Version="0.1.0" />
+    <PackageReference Include="Bitwarden.Server.Sdk.Errors" Version="0.1.0" />
   </ItemGroup>
 
   <ItemGroup>
