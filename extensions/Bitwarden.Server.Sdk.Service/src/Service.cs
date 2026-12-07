@@ -5,7 +5,6 @@ using Bitwarden.Server.Sdk.Authorization;
 using Bitwarden.Server.Sdk.Context;
 using Bitwarden.Server.Sdk.Data;
 using Bitwarden.Server.Sdk.Idempotency;
-using Bitwarden.Server.Sdk.RateLimiting;
 using Bitwarden.Server.Sdk.Resources;
 using Bitwarden.Server.Sdk.Sagas;
 using Bitwarden.Server.Sdk.Service.OpenApi;
@@ -471,7 +470,7 @@ public abstract class Service
         // closed until someone opens it.
         builder.Services.AddBitwardenAuthentication();
         var isProductService = _isProductService;
-        builder.Services.AddCallerAuthorization(isProductService);
+        builder.Services.AddCallerAuthorization();
 
         InternalTlsTrust.Add(builder.Services, builder.Configuration);
         InternalTlsServer.Add(builder.Services, builder.Configuration, describing: Describing);
@@ -512,6 +511,13 @@ public abstract class Service
         // that registers its own from ConfigureServices, which runs after, still wins.
         builder.Services.AddFeatureFlagServices();
         builder.Services.AddContextBuilder<Features.ServiceContextBuilder>();
+
+        // The service cache's switches, for the cache this service owns and those its clients read: feature flags
+        // (ServiceCacheFlags), so an incident can switch caching, or the refusal of writes the cache can't be told
+        // of, off without a release. Added rather than tried, so they replace the caching packages' always-on default
+        // whichever registers first.
+        builder.Services.AddHttpContextAccessor();
+        builder.Services.AddSingleton<Bitwarden.Server.Sdk.Resources.Caching.IServiceCacheSwitches, Features.FeatureFlagServiceCacheSwitches>();
 
         SelfHosting.AddDetails(builder.Services);
 
@@ -639,17 +645,16 @@ public abstract class Service
     ///     Per-address request limits, off when self-hosted or with no rules.
     ///   </description></item>
     ///   <item><description>
-    ///     For a product service (one marked <see cref="ProductServiceAttribute"/>), refusing a
-    ///     request that carries any header only services send (<see cref="BitwardenHeaders.ServiceOnly"/>).
-    ///   </description></item>
-    ///   <item><description>
     ///     <c>UseSwaggerUI()</c> at <c>/docs</c>: the service's API documentation, rendered from
     ///     its own OpenAPI document. The UI's assets are embedded in the service, so nothing is
     ///     fetched from an external origin to read them.
     ///   </description></item>
     ///   <item><description>
-    ///     Authentication, then, for a domain service, the strict reading of
-    ///     <see cref="BitwardenHeaders.Context"/> from another service, then authorization.
+    ///     Authentication, then whom the request concerns (<c>UseCallerContext()</c>): for a product service (one
+    ///     marked <see cref="ProductServiceAttribute"/>), refusing a request that carries any header only services
+    ///     send (<see cref="BitwardenHeaders.ServiceOnly"/>) and reading the person's current standing; for a domain
+    ///     service, the strict reading of <see cref="BitwardenHeaders.Context"/> from another service. Then
+    ///     authorization.
     ///   </description></item>
     ///   <item><description>
     ///     The call chain (<see cref="Context.BitwardenHeaders.CallChain"/>): the services a call passed through,
@@ -717,15 +722,6 @@ public abstract class Service
         // carries the headers a browser needs to read it.
         app.UseIpRateLimiting();
 
-        // Before anything reads the context, and before authentication, so the answer is the same
-        // whatever the token: a product service refuses every header only services send
-        // (BitwardenHeaders.ServiceOnly), one list.
-        // See ProductServiceAttribute.
-        if (_isProductService)
-        {
-            app.UseContextRefusal();
-        }
-
         // Before authorization on purpose. The documentation surface is public; the API it
         // documents is not. It is served by middleware rather than an endpoint, so the
         // fallback policy, which applies to any request without one, would close it.
@@ -767,21 +763,13 @@ public abstract class Service
 
         app.UseBitwardenAuthentication();
 
-        // A domain service believes another service's call only as its context token says, so
-        // verifying it waits for the service token; a missing or forged one is refused 401, and a
-        // malformed or disagreeing context 400, before authorization or an operation reads any of it.
-        if (!_isProductService)
-        {
-            app.UseContextHeaders();
-        }
-
-        // A product service authorizes a person from their standing as it is now, not as their session was issued: read
-        // once, after the session is validated and before anything authorizes, and a person who no longer holds what
-        // their session names is refused. The service must register an ICurrentStanding, or it fails to start.
-        if (_isProductService)
-        {
-            app.UseCurrentStanding();
-        }
+        // Whom a request concerns, as the service's kind says (IServiceIdentity). A product service refuses every header
+        // only services send (BitwardenHeaders.ServiceOnly), one list, whatever the token, then reads the person's
+        // standing as it is now, not as their session was issued, and refuses one who no longer holds what their session
+        // names; it must register an ICurrentStanding, or it fails to start. A domain service believes another service's
+        // call only as its context token says, which waits for the service token: a missing or forged one is refused
+        // 401, and a malformed or disagreeing context 400, before authorization or an operation reads any of it.
+        app.UseCallerContext();
 
         app.UseAuthorization();
 
