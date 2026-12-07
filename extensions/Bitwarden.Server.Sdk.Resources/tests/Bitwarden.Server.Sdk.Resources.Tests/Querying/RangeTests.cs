@@ -12,7 +12,9 @@ public sealed class RangeTests
     [Fact]
     public void New_Inverted_IsRefused()
     {
-        Assert.Throws<ArgumentException>(() => new Range<int>(5, true, 1, true));
+        var actual = Assert.Throws<ArgumentException>(() => new Range<int>(5, true, 1, true));
+
+        Assert.Equal("The lower bound is above the upper bound.", actual.Message);
     }
 
     // Equal bounds are a range of one value only when both ends include it. Otherwise nothing
@@ -23,7 +25,9 @@ public sealed class RangeTests
     [InlineData(false, false)]
     public void New_EqualBoundsWithAnExclusiveEnd_IsRefused(bool lowerInclusive, bool upperInclusive)
     {
-        Assert.Throws<ArgumentException>(() => new Range<int>(3, lowerInclusive, 3, upperInclusive));
+        var actual = Assert.Throws<ArgumentException>(() => new Range<int>(3, lowerInclusive, 3, upperInclusive));
+
+        Assert.Equal("The bounds are equal and one excludes itself, so nothing is in range.", actual.Message);
     }
 
     [Fact]

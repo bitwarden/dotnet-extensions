@@ -63,7 +63,7 @@ internal static class CallerDelegation
         }
 
         if (!token.TryGetPayloadValue<string>(ContextToken.ClientClaim, out var client)
-            || !string.Equals(client, http.User.FindFirst(InternalCaller.ClientClaim)?.Value, StringComparison.Ordinal))
+            || !string.Equals(client, CallerSession.Of(http)?.FindFirst(InternalCaller.ClientClaim)?.Value, StringComparison.Ordinal))
         {
             return (null, Unsigned("The context token was issued to another caller."));
         }
@@ -147,7 +147,7 @@ internal static class CallerDelegation
             : null;
 
     /// <summary>
-    /// An owner claim: absent, or an identifier.
+    /// An owner claim: absent, or an identifier that isn't all zeros.
     /// </summary>
     private static bool Owner(JsonWebToken token, string claim, out Guid? owner)
     {
@@ -158,13 +158,8 @@ internal static class CallerDelegation
             return true;
         }
 
-        if (Guid.TryParse(value, out var parsed) && parsed != Guid.Empty)
-        {
-            owner = parsed;
-            return true;
-        }
-
-        return false;
+        owner = TokenClients.Identifier(value);
+        return owner is not null;
     }
 
     /// <summary>

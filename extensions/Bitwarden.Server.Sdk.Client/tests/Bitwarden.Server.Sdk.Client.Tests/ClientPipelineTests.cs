@@ -31,8 +31,7 @@ public sealed class ClientPipelineTests
 
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), $"Took {watch.Elapsed}, past the client's deadline.");
         Assert.Equal(ServiceTokenProvider.Issuer, unavailable.Service);
-        Assert.Contains(Callee, unavailable.Detail, StringComparison.Ordinal);
-        Assert.Contains("0.5 seconds", unavailable.Detail, StringComparison.Ordinal);
+        Assert.Equal("The identity service did not issue a token for calls to callee-service within 0.5 seconds.", unavailable.Detail);
     }
 
     [Fact]
@@ -46,7 +45,7 @@ public sealed class ClientPipelineTests
         var unavailable = await Assert.ThrowsAsync<ServiceUnavailableException>(() => probe.GetAsync(Token));
 
         Assert.Equal(ServiceTokenProvider.Issuer, unavailable.Service);
-        Assert.Contains("a context token", unavailable.Detail, StringComparison.Ordinal);
+        Assert.Equal("The identity service did not issue a context token for calls to callee-service within 0.5 seconds.", unavailable.Detail);
         Assert.Null(callee.Authorization);
     }
 
@@ -60,7 +59,7 @@ public sealed class ClientPipelineTests
         var unavailable = await Assert.ThrowsAsync<ServiceUnavailableException>(() => probe.GetAsync(Token));
 
         Assert.Equal(ServiceTokenProvider.Issuer, unavailable.Service);
-        Assert.Contains("within 0.2 seconds", unavailable.Detail, StringComparison.Ordinal);
+        Assert.Equal("The identity service did not issue a token for calls to callee-service within 0.2 seconds.", unavailable.Detail);
     }
 
     [Fact]
@@ -72,7 +71,7 @@ public sealed class ClientPipelineTests
         var unavailable = await Assert.ThrowsAsync<ServiceUnavailableException>(() => probe.GetAsync(Token));
 
         Assert.Equal(ServiceTokenProvider.Issuer, unavailable.Service);
-        Assert.Contains(Callee, unavailable.Detail, StringComparison.Ordinal);
+        Assert.Equal("The identity service could not be reached for a token for calls to callee-service.", unavailable.Detail);
         Assert.IsType<HttpRequestException>(unavailable.InnerException);
     }
 
@@ -88,7 +87,7 @@ public sealed class ClientPipelineTests
         var unavailable = await Assert.ThrowsAsync<ServiceUnavailableException>(() => probe.GetAsync(Token));
 
         Assert.Equal(ServiceTokenProvider.Issuer, unavailable.Service);
-        Assert.Contains(((int)status).ToString(System.Globalization.CultureInfo.InvariantCulture), unavailable.Detail, StringComparison.Ordinal);
+        Assert.Equal($"The identity service answered {(int)status} when asked for a token for calls to callee-service.", unavailable.Detail);
     }
 
     // Identity refusing the credential is this service's misconfiguration, never the callee's answer: no status a
@@ -106,8 +105,10 @@ public sealed class ClientPipelineTests
 
         Assert.Equal(HttpStatusCode.InternalServerError, failed.Status);
         Assert.Equal(status, Assert.IsType<HttpRequestException>(failed.InnerException).StatusCode);
-        Assert.Contains($"{(int)status}", failed.Message, StringComparison.Ordinal);
-        Assert.Contains("could not obtain a token", failed.Message, StringComparison.Ordinal);
+        Assert.Equal(
+            $"internal.caller could not obtain a token for callee-service from http://identity.invalid, which answered {(int)status}. "
+            + "The credential, the scopes or callees it may request, or the identity address is wrong.",
+            failed.Message);
     }
 
     [Fact]
@@ -120,6 +121,7 @@ public sealed class ClientPipelineTests
         var unavailable = await Assert.ThrowsAsync<ServiceUnavailableException>(() => probe.GetAsync(Token));
 
         Assert.Equal(Callee, unavailable.Service);
+        Assert.Equal("The callee-service service did not answer within 0.5 seconds.", unavailable.Detail);
     }
 
     [Fact]
@@ -131,6 +133,7 @@ public sealed class ClientPipelineTests
         var unavailable = await Assert.ThrowsAsync<ServiceUnavailableException>(() => probe.GetAsync(Token));
 
         Assert.Equal(Callee, unavailable.Service);
+        Assert.Equal("The callee-service service answered 503.", unavailable.Detail);
     }
 
     [Fact]

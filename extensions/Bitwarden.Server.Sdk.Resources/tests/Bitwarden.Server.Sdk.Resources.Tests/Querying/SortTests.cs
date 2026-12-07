@@ -23,8 +23,17 @@ public sealed class SortTests
     [Fact]
     public void By_NoField_Throws()
     {
-        Assert.Throws<ArgumentException>(() => Sort.By());
-        Assert.Throws<ArgumentNullException>(() => Sort.By(null!));
+        var actual = Assert.Throws<ArgumentException>(() => Sort.By());
+
+        Assert.Equal("A sort must order by at least one field. (Parameter 'fields')", actual.Message);
+    }
+
+    [Fact]
+    public void By_NullFields_Throws()
+    {
+        var actual = Assert.Throws<ArgumentNullException>(() => Sort.By(null!));
+
+        Assert.Equal("fields", actual.ParamName);
     }
 
     [Fact]
@@ -41,7 +50,7 @@ public sealed class SortTests
     {
         var actual = Assert.Throws<InvalidOperationException>(() => Sort.Default<Unsorted>());
 
-        Assert.Contains("[Sortable(Default = true)]", actual.Message, StringComparison.Ordinal);
+        Assert.Equal("'Unsorted' declares no sortable fields, so it has no default sort. Mark one of its fields [Sortable(Default = true)].", actual.Message);
     }
 
     [Fact]
@@ -58,7 +67,7 @@ public sealed class SortTests
     {
         var actual = await Assert.ThrowsAsync<InvalidSortException>(async () => await Sort.BindAsync(Request("?sort=name"), Parameter(nameof(Nothing))));
 
-        Assert.EndsWith("This collection cannot be sorted.", Assert.Single(actual.Errors).Detail, StringComparison.Ordinal);
+        Assert.Equal("'name' cannot be used to sort: 'name' is not a field this collection sorts by. This collection cannot be sorted.", Assert.Single(actual.Errors).Detail);
     }
 
     [Fact]

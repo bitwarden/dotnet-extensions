@@ -162,8 +162,10 @@ public sealed class RequestBodyCheckTests
     [Fact]
     public async Task Body_UnreadableWithAnUnreadableSort_TheSortsRefusal()
     {
-        await Assert.ThrowsAsync<InvalidSortException>(
+        var actual = await Assert.ThrowsAsync<InvalidSortException>(
             () => Send(nameof(Handlers.WithSort), "{nope", "application/json", "?sort=nothing"));
+
+        Assert.Equal("'sort' cannot be applied: 'nothing' is not a field this collection sorts by.", actual.Message);
     }
 
     [Fact]

@@ -189,7 +189,7 @@ public sealed class UndoTests
     {
         var undo = new Undo(_logger);
 
-        Assert.Throws<ArgumentException>(() => undo.Add(" ", _ => Task.CompletedTask));
+        Assert.Equal("write", Assert.Throws<ArgumentException>(() => undo.Add(" ", _ => Task.CompletedTask)).ParamName);
     }
 
     [Fact]

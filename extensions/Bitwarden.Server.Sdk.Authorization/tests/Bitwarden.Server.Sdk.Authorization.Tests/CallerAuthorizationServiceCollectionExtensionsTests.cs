@@ -22,7 +22,7 @@ public sealed class CallerAuthorizationServiceCollectionExtensionsTests
     [InlineData(false)]
     public void AddCallerAuthorization_RegistersWhatEveryServiceNeeds(bool isProductService)
     {
-        var services = new ServiceCollection().AddCallerAuthorization(isProductService);
+        var services = new ServiceCollection().AddTestServiceIdentity(isProductService).AddCallerAuthorization();
 
         Assert.Equal(ServiceLifetime.Singleton, Single<IContext>(services).Lifetime);
         Assert.Equal(ServiceLifetime.Singleton, Single<ICallerProof>(services).Lifetime);
@@ -43,28 +43,29 @@ public sealed class CallerAuthorizationServiceCollectionExtensionsTests
         Assert.Equal(typeof(AuthorizationResultHandler), Single<IAuthorizationMiddlewareResultHandler>(services).ImplementationType);
     }
 
-    [Theory]
-    [InlineData(true, new[] { typeof(ServiceAudience), typeof(PersonSessionTokens) })]
-    [InlineData(false, new[] { typeof(ServiceAudience) })]
-    public void AddCallerAuthorization_TokenChecks_ForTheKindOfService(bool isProductService, Type[] expected)
-    {
-        var services = new ServiceCollection().AddCallerAuthorization(isProductService);
-
-        Assert.Equal(
-            expected,
-            services.Where(d => d.ServiceType == typeof(IPostConfigureOptions<JwtBearerOptions>)).Select(d => d.ImplementationType));
-    }
-
-    // Only a product service has a request that names an owner its session was not issued for.
+    // Each check reads the kind of service from its identity when it runs, so both kinds register the same ones.
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void AddCallerAuthorization_RequestNamedOwner_ProductServiceOnly(bool isProductService)
+    public void AddCallerAuthorization_TokenChecks_TheSameForEitherKindOfService(bool isProductService)
     {
-        var services = new ServiceCollection().AddCallerAuthorization(isProductService);
+        var services = new ServiceCollection().AddTestServiceIdentity(isProductService).AddCallerAuthorization();
 
         Assert.Equal(
-            isProductService ? [typeof(RequestNamedOwner)] : Array.Empty<Type>(),
+            [typeof(ServiceAudience), typeof(BearerSessionIdentity), typeof(PersonSessionTokens)],
+            services.Where(d => d.ServiceType == typeof(IPostConfigureOptions<JwtBearerOptions>)).Select(d => d.ImplementationType));
+    }
+
+    // It answers only on an operation that names an owner, a product service's declaration.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AddCallerAuthorization_RequestNamedOwner_ForEitherKindOfService(bool isProductService)
+    {
+        var services = new ServiceCollection().AddTestServiceIdentity(isProductService).AddCallerAuthorization();
+
+        Assert.Equal(
+            [typeof(RequestNamedOwner)],
             services.Where(d => d.ServiceType == typeof(IRequestNamedOwner)).Select(d => d.ImplementationType));
     }
 
@@ -74,7 +75,7 @@ public sealed class CallerAuthorizationServiceCollectionExtensionsTests
     public void AddCallerAuthorization_TheContext_ReadsAsTheKindOfService(bool isProductService)
     {
         var person = Guid.NewGuid();
-        using var provider = new ServiceCollection().AddCallerAuthorization(isProductService).BuildServiceProvider();
+        using var provider = new ServiceCollection().AddTestServiceIdentity(isProductService).AddCallerAuthorization().BuildServiceProvider();
         provider.GetRequiredService<IHttpContextAccessor>().HttpContext = new DefaultHttpContext
         {
             User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(CurrentContext.SubjectClaim, person.ToString())], "Bearer")),
@@ -95,7 +96,7 @@ public sealed class CallerAuthorizationServiceCollectionExtensionsTests
         var services = new ServiceCollection()
             .AddSingleton<IContext>(context)
             .AddSingleton<ICallerRole>(role)
-            .AddCallerAuthorization(isProductService: true);
+            .AddTestServiceIdentity(true).AddCallerAuthorization();
 
         Assert.Same(context, Single<IContext>(services).ImplementationInstance);
         Assert.Same(role, Single<ICallerRole>(services).ImplementationInstance);
@@ -107,7 +108,7 @@ public sealed class CallerAuthorizationServiceCollectionExtensionsTests
         using var provider = new ServiceCollection()
             .AddScoped<IOrganizationCreation, NoCreation>()
             .AddSingleton<IAuthorizationMiddlewareResultHandler, PassingResultHandler>()
-            .AddCallerAuthorization(isProductService: true)
+            .AddTestServiceIdentity(true).AddCallerAuthorization()
             .BuildServiceProvider();
         using var scope = provider.CreateScope();
 
@@ -122,7 +123,7 @@ public sealed class CallerAuthorizationServiceCollectionExtensionsTests
     [InlineData(false)]
     public void AddCallerAuthorization_AfterAddAuthorization_ReplacesTheFrameworksResultHandler(bool isProductService)
     {
-        var services = new ServiceCollection().AddAuthorization().AddCallerAuthorization(isProductService);
+        var services = new ServiceCollection().AddAuthorization().AddTestServiceIdentity(isProductService).AddCallerAuthorization();
 
         Assert.Equal(typeof(AuthorizationResultHandler), Single<IAuthorizationMiddlewareResultHandler>(services).ImplementationType);
     }
@@ -133,7 +134,7 @@ public sealed class CallerAuthorizationServiceCollectionExtensionsTests
         using var provider = new ServiceCollection()
             .AddAuthorization()
             .AddSingleton<IAuthorizationMiddlewareResultHandler, PassingResultHandler>()
-            .AddCallerAuthorization(isProductService: true)
+            .AddTestServiceIdentity(true).AddCallerAuthorization()
             .BuildServiceProvider();
 
         Assert.IsType<PassingResultHandler>(provider.GetRequiredService<IAuthorizationMiddlewareResultHandler>());
@@ -143,10 +144,10 @@ public sealed class CallerAuthorizationServiceCollectionExtensionsTests
     public void AddCallerAuthorization_Twice_AddsEachTokenCheckOnce()
     {
         var services = new ServiceCollection()
-            .AddCallerAuthorization(isProductService: true)
-            .AddCallerAuthorization(isProductService: true);
+            .AddTestServiceIdentity(true).AddCallerAuthorization()
+            .AddTestServiceIdentity(true).AddCallerAuthorization();
 
-        Assert.Equal(2, services.Count(d => d.ServiceType == typeof(IPostConfigureOptions<JwtBearerOptions>)));
+        Assert.Equal(3, services.Count(d => d.ServiceType == typeof(IPostConfigureOptions<JwtBearerOptions>)));
         Assert.Single(services, d => d.ServiceType == typeof(IContext));
         Assert.Single(services, d => d.ImplementationType == typeof(ContextRequirementsHandler));
         Assert.Single(services, d => d.ImplementationType == typeof(AnyScopeHandler));
@@ -155,7 +156,7 @@ public sealed class CallerAuthorizationServiceCollectionExtensionsTests
     [Fact]
     public void AddCallerAuthorization_TheFallbackPolicy_IsTheDefaultContextRequirement()
     {
-        using var provider = new ServiceCollection().AddCallerAuthorization(isProductService: false).BuildServiceProvider();
+        using var provider = new ServiceCollection().AddTestServiceIdentity(false).AddCallerAuthorization().BuildServiceProvider();
 
         var fallback = provider.GetRequiredService<IOptions<AuthorizationOptions>>().Value.FallbackPolicy;
 
@@ -171,8 +172,7 @@ public sealed class CallerAuthorizationServiceCollectionExtensionsTests
     {
         using var provider = new ServiceCollection()
             .AddLogging()
-            .AddSingleton<IServiceIdentity>(new Identity("widget-service"))
-            .AddCallerAuthorization(isProductService: false)
+            .AddTestServiceIdentity(false).AddCallerAuthorization()
             .BuildServiceProvider();
         using var scope = provider.CreateScope();
         var fallback = provider.GetRequiredService<IOptions<AuthorizationOptions>>().Value.FallbackPolicy!;
@@ -192,7 +192,7 @@ public sealed class CallerAuthorizationServiceCollectionExtensionsTests
             .Build();
         using var provider = new ServiceCollection()
             .AddSingleton<IConfiguration>(configuration)
-            .AddCallerAuthorization(isProductService: false)
+            .AddTestServiceIdentity(false).AddCallerAuthorization()
             .BuildServiceProvider();
 
         Assert.True(provider.GetRequiredService<IOptionsMonitor<CallChainOptions>>().CurrentValue.RefuseReentry);
@@ -200,11 +200,6 @@ public sealed class CallerAuthorizationServiceCollectionExtensionsTests
 
     private static ServiceDescriptor Single<T>(IServiceCollection services) =>
         Assert.Single(services, d => d.ServiceType == typeof(T));
-
-    private sealed record Identity(string Name) : IServiceIdentity
-    {
-        public string Title => Name;
-    }
 
     private sealed class StatedContext : IContext
     {

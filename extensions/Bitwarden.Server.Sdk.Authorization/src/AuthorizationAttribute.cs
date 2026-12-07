@@ -110,11 +110,8 @@ public sealed class AuthorizationAttribute : AuthorizeAttribute, IAuthorizationR
     /// Whether this is the settled attribute the convention produced.
     /// </summary>
     /// <remarks>
-    /// Only the settled one demands anything. A service, a handler's class and an operation may
-    /// each declare part of the answer, and requirements compose as <em>and</em>, so if every one
-    /// of them produced a requirement, an operation could tighten its class but never relax
-    /// it. The convention reads all three, settles one, and that is the only one the pipeline
-    /// ever sees.
+    /// Only the settled one demands anything, as requirements compose as <em>and</em>
+    /// (<see cref="OperationAuthorization"/>).
     /// </remarks>
     internal bool Settled { get; init; }
 

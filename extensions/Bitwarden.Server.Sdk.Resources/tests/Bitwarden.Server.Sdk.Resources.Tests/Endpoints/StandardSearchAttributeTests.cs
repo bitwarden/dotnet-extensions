@@ -22,6 +22,8 @@ public sealed class StandardSearchAttributeTests
     [InlineData(" ")]
     public void Collection_Blank_Refused(string collection)
     {
-        Assert.ThrowsAny<ArgumentException>(() => new StandardSearchAttribute(collection));
+        var actual = Assert.ThrowsAny<ArgumentException>(() => new StandardSearchAttribute(collection));
+
+        Assert.Equal("collection", actual.ParamName);
     }
 }

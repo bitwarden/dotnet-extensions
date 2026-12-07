@@ -25,13 +25,15 @@ public sealed class QueryTests
         var actual = Assert.Throws<InvalidRequestException>(() => Parse(Or(comparisons)));
 
         Assert.Equal("/filter", actual.Pointer);
-        Assert.Contains($"at most {Query.MaxTerms} terms", actual.Message, StringComparison.Ordinal);
+        Assert.Equal($"An expression may hold at most {Query.MaxTerms} terms, counting every operator, field and literal.", actual.Message);
     }
 
     [Fact]
     public void Parse_TensOfThousandsOfTerms_IsRefused()
     {
-        Assert.Throws<InvalidRequestException>(() => Parse(Or(50_000)));
+        var actual = Assert.Throws<InvalidRequestException>(() => Parse(Or(50_000)));
+
+        Assert.Equal($"An expression may hold at most {Query.MaxTerms} terms, counting every operator, field and literal.", actual.Message);
     }
 
     // The limit counts every operator, field and literal; an expression just inside it is read.
@@ -53,7 +55,7 @@ public sealed class QueryTests
         var actual = Assert.Throws<InvalidRequestException>(() => Parse(filter));
 
         Assert.Equal("/filter", actual.Pointer);
-        Assert.Contains(expected, actual.Message, StringComparison.Ordinal);
+        Assert.Equal($"An expression must apply exactly one operator, and this one {expected}.", actual.Message);
     }
 
     [Fact]
@@ -62,8 +64,7 @@ public sealed class QueryTests
         var actual = Assert.Throws<InvalidRequestException>(() => Parse("""{ "and": [{ "like": [{ "var": "Name" }, "a"] }, { "==": [{ "var": "Name" }, "a"] }] }"""));
 
         Assert.Equal("/filter/and/0", actual.Pointer);
-        Assert.Contains("'like' is not an operator", actual.Message, StringComparison.Ordinal);
-        Assert.Contains("'=='", actual.Message, StringComparison.Ordinal);
+        Assert.Equal("'like' is not an operator a query may use. The permitted operators are 'var', '==', '!=', '>', '>=', '<', '<=', 'in', 'and', 'or', '!'.", actual.Message);
     }
 
     [Fact]
@@ -73,6 +74,7 @@ public sealed class QueryTests
 
         var actual = Assert.Throws<InvalidRequestException>(() => Query.Parse(document.RootElement, "/data/filter"));
 
+        Assert.Equal("A filter here must be a condition: a comparison such as '==' or 'in' between a field and a value, or 'and', 'or' or '!' over conditions.", actual.Message);
         Assert.Equal("/data/filter", actual.Pointer);
     }
 

@@ -19,17 +19,20 @@ public static class IpRateLimitingServiceCollectionExtensions
     /// no rules. Counts in Redis are keyed with <see cref="RateLimitSecret"/>, which outside <c>Development</c> must
     /// be set whenever a Redis is configured and enabled, even while limits are off.
     /// </summary>
+    /// <remarks>
+    /// The counters are Redis when shared counting is enabled and has a connection string, and this process's memory
+    /// otherwise. The middleware builds them as the pipeline is built, so a host missing the secret doesn't start.
+    /// Self-hosting is read from <c>IBitwardenEnvironment.SelfHosted</c>, which this registers if the host hasn't.
+    /// </remarks>
     /// <param name="services">The service collection.</param>
     /// <returns>The service collection.</returns>
     public static IServiceCollection AddIpRateLimiting(this IServiceCollection services)
     {
+        services.AddBitwardenEnvironment();
         services.AddOptions<IpRateLimitOptions>().BindConfiguration(IpRateLimitOptions.SectionName);
         services.TryAddSingleton<IIpRateLimitRefusal, PlatformIpRateLimitRefusal>();
         services.AddOptions<DistributedIpRateLimitingOptions>().BindConfiguration(DistributedIpRateLimitingOptions.SectionName);
         services.TryAddSingleton(provider => new MemoryRateLimitCounters(provider.GetService<TimeProvider>() ?? TimeProvider.System));
-        // Redis when distributed limiting is enabled and has a connection string, this process's
-        // memory otherwise. Redis's keys need the rate-limit secret, read here: the middleware builds the
-        // counters as the pipeline is built, so a host missing it doesn't start.
         services.TryAddSingleton<IRateLimitCounters>(provider =>
         {
             var distributed = provider.GetRequiredService<IOptions<DistributedIpRateLimitingOptions>>().Value;

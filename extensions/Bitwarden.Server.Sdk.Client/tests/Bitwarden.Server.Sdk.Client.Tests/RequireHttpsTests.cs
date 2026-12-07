@@ -31,5 +31,8 @@ public sealed class RequireHttpsTests
 
         Assert.Equal(required, options.RequireHttps);
         Assert.Equal(valid, result.Succeeded);
+        Assert.Equal(
+            valid ? null : "Tls:RequireHttps is set, and the callee-service client's BaseAddress or IdentityUri is not https.",
+            result.FailureMessage);
     }
 }

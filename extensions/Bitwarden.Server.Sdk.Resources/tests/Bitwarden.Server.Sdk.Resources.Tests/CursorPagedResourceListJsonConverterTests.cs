@@ -31,6 +31,7 @@ public sealed class CursorPagedResourceListJsonConverterTests
         var actual = Assert.Throws<ResourceContractException>(() => JsonSerializer.Deserialize<CursorPagedResourceListDocument<Widget>>(
             """{"data":[{"type":"gadget","attributes":{}}]}""", Options));
 
+        Assert.Equal("A resource of type \"widget\" was expected, but \"gadget\" was declared.", actual.Message);
         Assert.Equal("/data/0/type", actual.Pointer);
     }
 

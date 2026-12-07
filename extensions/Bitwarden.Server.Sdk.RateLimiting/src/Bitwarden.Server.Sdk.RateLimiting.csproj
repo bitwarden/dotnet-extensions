@@ -30,8 +30,9 @@
 
   <ItemGroup>
     <PackageReference Include="Bitwarden.Server.Sdk.Context" Version="0.1.0" />
-    <PackageReference Include="Bitwarden.Server.Sdk.Errors" Version="0.1.0" />
-    <PackageReference Include="Bitwarden.Server.Sdk.Resources.Caching.Abstractions" Version="0.1.0" />
+    <PackageReference Include="Bitwarden.Server.Sdk.Environment" Version="0.1.0" />
+    <PackageReference Include="Bitwarden.Server.Sdk.Errors" Version="0.2.0" />
+    <PackageReference Include="Bitwarden.Server.Sdk.Resources.Caching.Abstractions" Version="0.2.0" />
   </ItemGroup>
 
   <ItemGroup>

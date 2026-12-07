@@ -28,7 +28,7 @@ public sealed class SortBindingTests
     {
         var actual = Assert.Throws<InvalidSortException>(() => SortBinding.Bind(Query("secret"), typeof(Item)));
 
-        Assert.Contains("'secret' is not a field this collection sorts by", actual.Message, StringComparison.Ordinal);
+        Assert.Equal("'sort' cannot be applied: 'secret' is not a field this collection sorts by.", actual.Message);
     }
 
     [Fact]
@@ -36,7 +36,7 @@ public sealed class SortBindingTests
     {
         var actual = Assert.Throws<InvalidSortException>(() => SortBinding.Bind(Query("name,-Name"), typeof(Item)));
 
-        Assert.Contains("'name' is named more than once", actual.Message, StringComparison.Ordinal);
+        Assert.Equal("'sort' cannot be applied: 'name' is named more than once.", actual.Message);
     }
 
     [Theory]
@@ -46,7 +46,7 @@ public sealed class SortBindingTests
     {
         var actual = Assert.Throws<InvalidSortException>(() => SortBinding.Bind(Query(sort), typeof(Item)));
 
-        Assert.Contains("names no field", actual.Message, StringComparison.Ordinal);
+        Assert.Equal("'sort' cannot be applied: names no field.", actual.Message);
     }
 
     private static QueryCollection Query(string sort) =>

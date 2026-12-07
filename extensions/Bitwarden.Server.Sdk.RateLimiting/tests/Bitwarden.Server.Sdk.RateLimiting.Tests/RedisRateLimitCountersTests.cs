@@ -1,8 +1,7 @@
 using System.Net;
 using System.Reflection;
+using Bitwarden.Server.Sdk.Context;
 using Bitwarden.Server.Sdk.CryptoPrimitives;
-using DotNet.Testcontainers.Builders;
-using DotNet.Testcontainers.Containers;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
@@ -12,26 +11,6 @@ using StackExchange.Redis;
 using static Bitwarden.Server.Sdk.RateLimiting.Tests.IpRateLimitingTests;
 
 namespace Bitwarden.Server.Sdk.RateLimiting.Tests;
-
-/// <summary>
-/// A Redis of its own for the shared per-address counts.
-/// </summary>
-public sealed class RateLimitRedisFixture : IAsyncLifetime
-{
-    private const int InnerRedisPort = 6379;
-
-    public IContainer Container { get; } = new ContainerBuilder()
-        .WithImage("redis:alpine")
-        .WithPortBinding(InnerRedisPort, true)
-        .WithWaitStrategy(Wait.ForUnixContainer().UntilMessageIsLogged("Ready to accept connections"))
-        .Build();
-
-    public string ConnectionString => $"{Container.Hostname}:{Container.GetMappedPublicPort(InnerRedisPort)}";
-
-    public async ValueTask InitializeAsync() => await Container.StartAsync(TestContext.Current.CancellationToken);
-
-    public async ValueTask DisposeAsync() => await Container.DisposeAsync();
-}
 
 /// <summary>
 /// Counts kept in Redis (<c>globalSettings:distributedIpRateLimiting</c>): every instance of a service counts an
@@ -48,15 +27,15 @@ public sealed class RedisRateLimitCountersTests(RateLimitRedisFixture redis) : I
         var service = $"svc-{Guid.NewGuid():N}";
         using var first = Counters(service);
         using var second = Counters(service);
-        var a = Limits(Options(Rule("post:*", "1m", 2)), counters: first);
-        var b = Limits(Options(Rule("post:*", "1m", 2)), counters: second);
+        var firstInstance = Limits(Options(Rule("post:*", "1m", 2)), counters: first);
+        var secondInstance = Limits(Options(Rule("post:*", "1m", 2)), counters: second);
 
-        Assert.Equal(200, await Send(a, "POST", "/a"));
-        Assert.Equal(200, await Send(b, "POST", "/a"));
-        Assert.Equal(429, await Send(a, "POST", "/a"));
-        Assert.Equal(429, await Send(b, "POST", "/a"));
+        Assert.Equal(200, await Send(firstInstance, "POST", "/a"));
+        Assert.Equal(200, await Send(secondInstance, "POST", "/a"));
+        Assert.Equal(429, await Send(firstInstance, "POST", "/a"));
+        Assert.Equal(429, await Send(secondInstance, "POST", "/a"));
 
-        Assert.Equal(200, await Send(b, "POST", "/a", IPAddress.Parse("198.51.100.77")));
+        Assert.Equal(200, await Send(secondInstance, "POST", "/a", IPAddress.Parse("198.51.100.77")));
     }
 
     [Fact]
@@ -140,6 +119,35 @@ public sealed class RedisRateLimitCountersTests(RateLimitRedisFixture redis) : I
             key.ToString());
     }
 
+    // A service's own name prefixes its keys when it has one, not the host's application name.
+    [Fact]
+    public async Task AHost_PrefixesKeysWithItsServiceIdentity()
+    {
+        var service = $"svc-{Guid.NewGuid():N}";
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["globalSettings:distributedIpRateLimiting:redisConnectionString"] = redis.ConnectionString,
+                [RateLimitSecret.SecretKey] = Convert.ToBase64String(Enumerable.Repeat((byte)3, CacheSecret.Length).ToArray()),
+            })
+            .Build();
+        await using var provider = new ServiceCollection()
+            .AddSingleton<IConfiguration>(configuration)
+            .AddSingleton<IHostEnvironment>(new ProductionHost($"host-{Guid.NewGuid():N}"))
+            .AddSingleton<IServiceIdentity>(new Identity(service))
+            .AddLogging()
+            .AddIpRateLimiting()
+            .BuildServiceProvider();
+
+        var counters = provider.GetRequiredService<IRateLimitCounters>();
+        Assert.True(await counters.TryTakeAsync("bucket", 1, TimeSpan.FromMinutes(1), TestContext.Current.CancellationToken));
+
+        await using var connection = await ConnectionMultiplexer.ConnectAsync(redis.ConnectionString);
+        var server = connection.GetServer(connection.GetEndPoints()[0]);
+        var key = Assert.Single(server.Keys(pattern: $"{service}:*"));
+        Assert.StartsWith($"{service}:ip-rate-limit:", key.ToString(), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Redis_HoldsNoAddress_AndEveryKeyExpires()
     {
@@ -161,6 +169,24 @@ public sealed class RedisRateLimitCountersTests(RateLimitRedisFixture redis) : I
         Assert.InRange(ttl.Value, TimeSpan.FromMinutes(59), TimeSpan.FromHours(1));
     }
 
+    // A key that lost its expiry gets the window's again with the next count, so no window is left open for good.
+    [Fact]
+    public async Task AKeyWithoutAnExpiry_GetsOneWithTheNextCount()
+    {
+        var service = $"svc-{Guid.NewGuid():N}";
+        using var counters = Counters(service);
+        Assert.True(await counters.TryTakeAsync("bucket", 5, TimeSpan.FromHours(1), TestContext.Current.CancellationToken));
+        await using var connection = await ConnectionMultiplexer.ConnectAsync(redis.ConnectionString);
+        var key = Assert.Single(connection.GetServer(connection.GetEndPoints()[0]).Keys(pattern: $"{service}:*"));
+        Assert.True(await connection.GetDatabase().KeyPersistAsync(key));
+
+        Assert.True(await counters.TryTakeAsync("bucket", 5, TimeSpan.FromHours(1), TestContext.Current.CancellationToken));
+
+        var ttl = await connection.GetDatabase().KeyTimeToLiveAsync(key);
+        Assert.NotNull(ttl);
+        Assert.InRange(ttl.Value, TimeSpan.FromMinutes(59), TimeSpan.FromHours(1));
+    }
+
     [Fact]
     public async Task RedisAway_SkipsLimiting()
     {
@@ -177,7 +203,8 @@ public sealed class RedisRateLimitCountersTests(RateLimitRedisFixture redis) : I
         Assert.Equal(200, await Send(limits, "POST", "/a"));
     }
 
-    // The threshold: by default 10 failures within 120 seconds set Redis aside until the window closes.
+    // The threshold: enough failures within the window, here 3 within 120 seconds, set Redis aside until the window
+    // closes. RedisRateLimitCountersThresholdTests pins the defaults.
     [Fact]
     public async Task EnoughFailures_SetRedisAside_UntilTheWindowCloses()
     {
@@ -191,7 +218,7 @@ public sealed class RedisRateLimitCountersTests(RateLimitRedisFixture redis) : I
             time,
             NullLogger<RedisRateLimitCounters>.Instance);
 
-        for (var i = 0; i < 5; i++)
+        for (var attempt = 0; attempt < 5; attempt++)
         {
             Assert.True(await counters.TryTakeAsync("bucket", 1, TimeSpan.FromMinutes(1), TestContext.Current.CancellationToken));
         }
@@ -217,7 +244,7 @@ public sealed class RedisRateLimitCountersTests(RateLimitRedisFixture redis) : I
             TimeProvider.System,
             NullLogger<RedisRateLimitCounters>.Instance);
 
-        for (var i = 0; i < 3; i++)
+        for (var attempt = 0; attempt < 3; attempt++)
         {
             Assert.True(await counters.TryTakeAsync("bucket", 1, TimeSpan.FromMinutes(1), TestContext.Current.CancellationToken));
         }
@@ -273,7 +300,7 @@ public sealed class RedisRateLimitCountersTests(RateLimitRedisFixture redis) : I
             TimeProvider.System,
             NullLogger<RedisRateLimitCounters>.Instance);
 
-        for (var i = 0; i < 3; i++)
+        for (var attempt = 0; attempt < 3; attempt++)
         {
             Assert.True(await counters.TryTakeAsync("bucket", 1, TimeSpan.FromMinutes(1), TestContext.Current.CancellationToken));
         }
@@ -339,6 +366,14 @@ public sealed class RedisRateLimitCountersTests(RateLimitRedisFixture redis) : I
                     throw new NotSupportedException(targetMethod?.Name);
             }
         }
+    }
+
+    private sealed class Identity(string name) : IServiceIdentity
+    {
+        public string Name => name;
+        public string Title => name;
+        public bool IsProductService => false;
+        public string Audience => name;
     }
 
     private sealed class ProductionHost(string applicationName) : IHostEnvironment

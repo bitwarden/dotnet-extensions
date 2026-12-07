@@ -67,7 +67,9 @@ public sealed class ResourceDocumentJsonConverterTests
     [Fact]
     public void Read_TypeOfDifferentCase_Refused()
     {
-        Assert.Throws<ResourceContractException>(() => Read("""{"data":{"type":"Widget","attributes":{}}}"""));
+        var actual = Assert.Throws<ResourceContractException>(() => Read("""{"data":{"type":"Widget","attributes":{}}}"""));
+
+        Assert.Equal("A resource of type \"widget\" was expected, but \"Widget\" was declared.", actual.Message);
     }
 
     [Fact]
