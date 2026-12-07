@@ -6,9 +6,9 @@ namespace Bitwarden.Server.Sdk.Authorization;
 /// <remarks>
 /// <para>
 /// The counterpart of <see cref="Bitwarden.Server.Sdk.Context.IContext"/>, and deliberately not
-/// part of it. Context is <em>asserted</em> by the caller and says what a call is about; this is
-/// <em>proven</em> by the session's signature and says what the caller may do. The two travel
-/// differently, and the existing interface says so at length.
+/// part of it. Context says what a call is about; this says what the caller may do there, and is
+/// answered from the person's current standing, not from the request. The two are read from
+/// different places and kept apart.
 /// </para>
 /// <para>
 /// <b>For product services only.</b> A domain service never sees a user session (it terminates
@@ -28,8 +28,7 @@ namespace Bitwarden.Server.Sdk.Authorization;
 /// organization it was issued for in its <c>organization</c> claim, and the role and
 /// permissions answer only when that is the organization the request is about. With no
 /// organization in context, or another one, the caller is <see cref="OrganizationRole.None"/> and
-/// holds nothing; otherwise an owner of one organization could act as an owner of another by
-/// naming it in <c>Bitwarden-Organization</c>.
+/// holds nothing; otherwise a role held in one organization would count in another.
 /// </para>
 /// </remarks>
 public interface ICallerRole

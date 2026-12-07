@@ -39,11 +39,6 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Bitwarden.Server.Sdk.Authorization.Tests" />
-    <InternalsVisibleTo Include="Bitwarden.Server.Sdk.Service.Tests" />
-    <InternalsVisibleTo Include="Bitwarden.Server.Sdk.Service.MinimalApi.Tests" />
-    <InternalsVisibleTo Include="Bitwarden.Server.Sdk.Service.Testing" />
-    <!-- The service-owned cache settles authorization exactly as the standard operations do. -->
-    <InternalsVisibleTo Include="Bitwarden.Server.Sdk.Resources.Caching" />
   </ItemGroup>
 
 </Project>

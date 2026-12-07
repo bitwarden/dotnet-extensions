@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Text.Json;
 using Bitwarden.Server.Sdk.Errors;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -62,9 +63,9 @@ public sealed class CurrentStandingCheckTests
     {
         _standing.Membership = null;
 
-        var refused = await Assert.ThrowsAsync<NotFoundException>(() => InvokeAsync(Session(Organization)));
+        var refused = await RefusedAsync(Session(Organization));
 
-        Assert.Equal(ErrorDetails.NotFound, refused.Message);
+        Assert.Equal((StatusCodes.Status404NotFound, ErrorDetails.NotFound), refused);
     }
 
     [Fact]
@@ -89,9 +90,9 @@ public sealed class CurrentStandingCheckTests
         _standing.ProviderOf = movedAway ? Guid.NewGuid() : Provider;
         _standing.ProviderRole = removed ? null : ProviderRole.ProviderAdmin;
 
-        var refused = await Assert.ThrowsAsync<ForbiddenException>(() => InvokeAsync(Session(Organization, Provider)));
+        var refused = await RefusedAsync(Session(Organization, Provider));
 
-        Assert.Equal(CurrentStandingCheck.NotProviderStaff, refused.Message);
+        Assert.Equal((StatusCodes.Status403Forbidden, CurrentStandingCheck.NotProviderStaff), refused);
     }
 
     [Fact]
@@ -110,9 +111,9 @@ public sealed class CurrentStandingCheckTests
     {
         _standing.ProviderRole = null;
 
-        var refused = await Assert.ThrowsAsync<NotFoundException>(() => InvokeAsync(Session(provider: Provider)));
+        var refused = await RefusedAsync(Session(provider: Provider));
 
-        Assert.Equal(ErrorDetails.NotFound, refused.Message);
+        Assert.Equal((StatusCodes.Status404NotFound, ErrorDetails.NotFound), refused);
     }
 
     // A role the platform doesn't define would outrank Owner where roles are compared, and None holds nothing: both
@@ -125,9 +126,9 @@ public sealed class CurrentStandingCheckTests
     {
         _standing.Membership = MemberStanding.Of(role);
 
-        var refused = await Assert.ThrowsAsync<NotFoundException>(() => InvokeAsync(Session(Organization)));
+        var refused = await RefusedAsync(Session(Organization));
 
-        Assert.Equal(ErrorDetails.NotFound, refused.Message);
+        Assert.Equal((StatusCodes.Status404NotFound, ErrorDetails.NotFound), refused);
     }
 
     [Theory]
@@ -137,9 +138,9 @@ public sealed class CurrentStandingCheckTests
     {
         _standing.ProviderRole = role;
 
-        var refused = await Assert.ThrowsAsync<NotFoundException>(() => InvokeAsync(Session(provider: Provider)));
+        var refused = await RefusedAsync(Session(provider: Provider));
 
-        Assert.Equal(ErrorDetails.NotFound, refused.Message);
+        Assert.Equal((StatusCodes.Status404NotFound, ErrorDetails.NotFound), refused);
     }
 
     [Theory]
@@ -150,9 +151,9 @@ public sealed class CurrentStandingCheckTests
         _standing.ProviderOf = Provider;
         _standing.ProviderRole = role;
 
-        var refused = await Assert.ThrowsAsync<ForbiddenException>(() => InvokeAsync(Session(Organization, Provider)));
+        var refused = await RefusedAsync(Session(Organization, Provider));
 
-        Assert.Equal(CurrentStandingCheck.NotProviderStaff, refused.Message);
+        Assert.Equal((StatusCodes.Status403Forbidden, CurrentStandingCheck.NotProviderStaff), refused);
     }
 
     [Fact]
@@ -224,6 +225,26 @@ public sealed class CurrentStandingCheckTests
 
         Assert.True(reached);
         return http;
+    }
+
+    /// <summary>
+    /// Runs the check on a request it refuses, and reads the error document it answered with.
+    /// </summary>
+    private async Task<(int Status, string? Detail)> RefusedAsync(ClaimsPrincipal user)
+    {
+        var services = new ServiceCollection().AddSingleton<ICurrentStanding>(_standing).BuildServiceProvider();
+        var http = new DefaultHttpContext { User = user, RequestServices = services, Response = { Body = new MemoryStream() } };
+        http.SetEndpoint(new Endpoint(null, EndpointMetadataCollection.Empty, "GetWidget"));
+        var reached = false;
+
+        var check = new CurrentStandingCheck(_ => { reached = true; return Task.CompletedTask; }, services.GetRequiredService<IServiceProviderIsService>());
+        await check.InvokeAsync(http);
+
+        Assert.False(reached);
+        http.Response.Body.Position = 0;
+        using var document = await JsonDocument.ParseAsync(http.Response.Body, cancellationToken: TestContext.Current.CancellationToken);
+        var error = Assert.Single(document.RootElement.GetProperty("errors").EnumerateArray());
+        return (http.Response.StatusCode, error.GetProperty("detail").GetString());
     }
 
     private static ClaimsPrincipal Session(Guid? organization = null, Guid? provider = null, bool person = true)
