@@ -29,9 +29,9 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\Bitwarden.Server.Sdk.Authorization\src\Bitwarden.Server.Sdk.Authorization.csproj" />
-    <ProjectReference Include="..\..\Bitwarden.Server.Sdk.Context\src\Bitwarden.Server.Sdk.Context.csproj" />
-    <ProjectReference Include="..\..\Bitwarden.Server.Sdk.Errors\src\Bitwarden.Server.Sdk.Errors.csproj" />
-    <ProjectReference Include="..\..\Bitwarden.Server.Sdk.Idempotency.Abstractions\src\Bitwarden.Server.Sdk.Idempotency.Abstractions.csproj" />
+    <PackageReference Include="Bitwarden.Server.Sdk.Context" Version="0.1.0" />
+    <PackageReference Include="Bitwarden.Server.Sdk.Errors" Version="0.1.0" />
+    <PackageReference Include="Bitwarden.Server.Sdk.Idempotency.Abstractions" Version="0.1.0" />
   </ItemGroup>
 
   <ItemGroup>

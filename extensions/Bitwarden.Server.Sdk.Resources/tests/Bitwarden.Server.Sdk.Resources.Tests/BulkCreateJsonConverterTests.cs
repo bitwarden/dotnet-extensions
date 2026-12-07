@@ -84,6 +84,7 @@ public sealed class BulkCreateJsonConverterTests
         var actual = Assert.Throws<ResourceContractException>(() => Read(
             """{"data":[{"type":"widget","attributes":{}},{"type":"gadget","attributes":{}}]}"""));
 
+        Assert.Equal("A resource of type \"widget\" was expected, but \"gadget\" was declared.", actual.Message);
         Assert.Equal("/data/1/type", actual.Pointer);
     }
 

@@ -120,7 +120,9 @@ public sealed class DefaultStringLengthSchemaTransformerTests
     {
         var schema = Schema(("secret", new OpenApiSchema { Type = JsonSchemaType.String }));
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => Transform(schema, typeof(Unbounded)));
+        var actual = await Assert.ThrowsAsync<InvalidOperationException>(() => Transform(schema, typeof(Unbounded)));
+
+        Assert.Equal("[Encrypted] needs an explicit, positive MaxLength; 0 is not one.", actual.Message);
     }
 
     [Fact]

@@ -1,6 +1,8 @@
+using System.ComponentModel.DataAnnotations;
 using Bitwarden.Server.Sdk.Errors;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Primitives;
 
 namespace Bitwarden.Server.Sdk.Resources.Endpoints;
 
@@ -27,7 +29,9 @@ internal static class RequestRefusal
             })]);
 
     /// <summary>
-    /// Names what is wrong with a route, query or header value, as a controller's binder would.
+    /// Names what is wrong with a route, query or header value, as a controller's binder would, then
+    /// holds a value that binds to the parameter's validation attributes, as a controller's
+    /// validation would.
     /// </summary>
     public static void CheckSimple(
         HttpContext http,
@@ -48,42 +52,148 @@ internal static class RequestRefusal
                 sources[parameter.ModelName] = source;
             }
 
+            // A controller validates a parameter nothing was sent for only when it is required: declared so, or a
+            // value that cannot be null. It validates it as null, which only a rule requiring a value refuses.
+            else if (parameter.Validators.Count > 0
+                && (parameter.Validators.Any(validator => validator is RequiredAttribute)
+                    || Nullable.GetUnderlyingType(parameter.Info.ParameterType) is null && parameter.Info.ParameterType.IsValueType))
+            {
+                Validate(http, parameter, value: null, errors, sources, source);
+            }
+
             return;
         }
 
-        var element = parameter.Info.ParameterType.IsArray ? parameter.Info.ParameterType.GetElementType()! : parameter.Underlying;
+        var isArray = parameter.Info.ParameterType.IsArray;
+        var declared = isArray ? parameter.Info.ParameterType.GetElementType()! : parameter.Info.ParameterType;
+        var element = Nullable.GetUnderlyingType(declared) ?? declared;
+        var bound = new List<object?>();
+        var refused = false;
 
-        foreach (var value in parameter.Info.ParameterType.IsArray ? values : [values[^1]])
+        // Whitespace is a value to convert for a nullable value type, which a controller would bind as none but the
+        // platform cannot bind at all: refused by name rather than with nothing said.
+        var nullableValue = Nullable.GetUnderlyingType(declared) is not null;
+
+        // A single value is the first sent, as a controller's binder takes it, and named in a refusal as every value
+        // sent, joined.
+        foreach (var value in isArray ? values : [values[0]])
         {
-            if (string.IsNullOrEmpty(value))
+            var named = isArray || values.Count == 1 ? value : new StringValues([.. values]).ToString();
+
+            // A controller's binder reads an empty or blank value as none, which a value that cannot be null refuses.
+            if (nullableValue ? string.IsNullOrEmpty(value) : string.IsNullOrWhiteSpace(value))
             {
-                if (element.IsValueType && Nullable.GetUnderlyingType(parameter.Info.ParameterType) is null && !parameter.Info.ParameterType.IsArray)
+                if (declared.IsValueType && !nullableValue)
                 {
-                    errors.Add(new ModelError(parameter.ModelName, $"The value '{value}' is invalid."));
-                    sources[parameter.ModelName] = source;
+                    errors.Add(new ModelError(parameter.ModelName, $"The value '{named}' is invalid."));
+                    refused = true;
+                    continue;
                 }
 
+                // A required value sent blank is refused as one not sent is: the handler would receive it as none.
+                if (parameter.Required)
+                {
+                    errors.Add(new ModelError(parameter.ModelName, Required(parameter.DisplayName)));
+                    sources[parameter.ModelName] = source;
+                    return;
+                }
+
+                bound.Add(null);
                 continue;
             }
 
             if (!RequestParameters.Converts(element, value))
             {
-                errors.Add(new ModelError(parameter.ModelName, $"The value '{value}' is not valid."));
-                sources[parameter.ModelName] = source;
-                return;
+                errors.Add(new ModelError(parameter.ModelName, $"The value '{named}' is not valid."));
+                refused = true;
+                continue;
             }
+
+            bound.Add(Convert(element, value));
+        }
+
+        // Every value of an array that fails is named, in the order sent, as a controller's binder names them.
+        if (refused)
+        {
+            sources[parameter.ModelName] = source;
+            return;
+        }
+
+        if (parameter.Validators.Count == 0)
+        {
+            return;
+        }
+
+        if (isArray)
+        {
+            var array = Array.CreateInstance(declared, bound.Count);
+
+            for (var i = 0; i < bound.Count; i++)
+            {
+                array.SetValue(bound[i], i);
+            }
+
+            Validate(http, parameter, array, errors, sources, source);
+        }
+        else
+        {
+            Validate(http, parameter, bound[0], errors, sources, source);
         }
     }
 
     /// <summary>
-    /// A simple value's raw text, and whether it came from the query.
+    /// Holds a simple value to its parameter's validation attributes, a failure keyed and pointed as a
+    /// binding failure of the same value is.
     /// </summary>
-    private static (IReadOnlyList<string?> Values, bool FromQuery) Read(HttpContext http, RequestParameter parameter)
+    private static void Validate(
+        HttpContext http,
+        RequestParameter parameter,
+        object? value,
+        List<ModelError> errors,
+        Dictionary<string, ErrorSource> sources,
+        ErrorSource source)
+    {
+        var before = errors.Count;
+
+        ModelValidation.ValidateParameter(parameter, value, parameter.ModelName, http.RequestServices, errors);
+
+        if (errors.Count > before)
+        {
+            sources[parameter.ModelName] = source;
+        }
+    }
+
+    /// <summary>
+    /// A value that is not blank converted as a controller's binder converts it: a string as it came, anything else by
+    /// its type's converter, in the invariant culture.
+    /// </summary>
+    private static object? Convert(Type type, string value) =>
+        type == typeof(string)
+            ? value
+            : System.ComponentModel.TypeDescriptor.GetConverter(type).ConvertFromString(null, System.Globalization.CultureInfo.InvariantCulture, value);
+
+    /// <summary>
+    /// A simple value's raw text, as a controller's binder reads it, and whether it came from the query.
+    /// </summary>
+    internal static (IReadOnlyList<string?> Values, bool FromQuery) Read(HttpContext http, RequestParameter parameter)
     {
         switch (parameter.Place)
         {
+            // An array's values are the header's, split at commas, as a controller's binder and the platform split them;
+            // a single value is every one the header was sent with, joined.
             case ValuePlace.Header:
-                return ([.. http.Request.Headers[parameter.ModelName]], false);
+                if (parameter.Info.ParameterType.IsArray)
+                {
+                    return (http.Request.Headers.GetCommaSeparatedValues(parameter.ModelName), false);
+                }
+
+                var header = http.Request.Headers[parameter.ModelName];
+                if (header.Count == 0)
+                {
+                    return ([], false);
+                }
+
+                return ([header.ToString()], false);
 
             case ValuePlace.Query:
                 return ([.. http.Request.Query[parameter.ModelName]], true);

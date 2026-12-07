@@ -59,8 +59,13 @@ public sealed class RangeQueryableTests
     [Fact]
     public void Within_NoSourceOrField_Throws()
     {
-        Assert.Throws<ArgumentNullException>(() => ((IQueryable<Row>)null!).Within(row => row.Count, null));
-        Assert.Throws<ArgumentNullException>(() => Rows.Within<Row, int>(null!, null));
+        var noSource = Assert.Throws<ArgumentNullException>(() => ((IQueryable<Row>)null!).Within(row => row.Count, null));
+
+        Assert.Equal("source", noSource.ParamName);
+
+        var noField = Assert.Throws<ArgumentNullException>(() => Rows.Within<Row, int>(null!, null));
+
+        Assert.Equal("field", noField.ParamName);
     }
 
     private sealed class Row

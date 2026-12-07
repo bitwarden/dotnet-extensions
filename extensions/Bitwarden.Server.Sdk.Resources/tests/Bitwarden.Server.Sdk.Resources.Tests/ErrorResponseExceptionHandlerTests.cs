@@ -20,6 +20,8 @@ public sealed class ErrorResponseExceptionHandlerTests
 
         Assert.Equal(StatusCodes.Status409Conflict, status);
         Assert.Equal("conflict", error.GetProperty("code").GetString());
+        Assert.Equal("The request conflicts with the current state.", error.GetProperty("title").GetString());
+        Assert.Equal("The resource has changed since it was last read. Read it again and retry.", error.GetProperty("detail").GetString());
     }
 
     [Fact]
@@ -72,6 +74,8 @@ public sealed class ErrorResponseExceptionHandlerTests
         Assert.Equal(StatusCodes.Status413PayloadTooLarge, status);
         Assert.Equal("413", error.GetProperty("status").GetString());
         Assert.Equal("invalid-request", error.GetProperty("code").GetString());
+        Assert.Equal("The request cannot be handled.", error.GetProperty("title").GetString());
+        Assert.Equal("The request cannot be handled as sent.", error.GetProperty("detail").GetString());
         Assert.Equal(JsonValueKind.Null, error.GetProperty("id").ValueKind);
     }
 
@@ -84,6 +88,8 @@ public sealed class ErrorResponseExceptionHandlerTests
         Assert.Equal(StatusCodes.Status400BadRequest, status);
         Assert.Equal("400", error.GetProperty("status").GetString());
         Assert.Equal("invalid-request", error.GetProperty("code").GetString());
+        Assert.Equal("The request cannot be handled.", error.GetProperty("title").GetString());
+        Assert.Equal("The request cannot be handled as sent.", error.GetProperty("detail").GetString());
     }
 
     // A caller's mistake is not a fault of ours, and logging it as one would bury the faults.

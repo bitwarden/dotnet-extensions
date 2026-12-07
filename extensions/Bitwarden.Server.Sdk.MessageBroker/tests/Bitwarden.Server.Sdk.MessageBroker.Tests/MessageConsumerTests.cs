@@ -44,7 +44,7 @@ public class MessageConsumerTests
             .ConfigureServices(services =>
             {
                 services.AddPublisher<MyItemPayload, MyItem>("test");
-                services.AddMessageConsumer<MyItemPayload, MyItem, SignalingConsumer>("test", "test");
+                services.AddMessageConsumer<MyItemPayload, MyItem, SignalingConsumer>("test", "test", retry => retry.MaxDeliveries = 2);
                 services.AddSingleton(state);
                 services.AddOptions<MessagingOptions>().BindConfiguration("");
             })
@@ -96,8 +96,8 @@ public class MessageConsumerTests
     [Fact(Timeout = 60 * 1000)]
     public async Task MessageExceedingMaxDeliveryCountIsDiscarded()
     {
-        // MaxDeliveryCount=1: the first (and only) delivery is also the last.
-        // A failed first delivery triggers RequeueAsync, which discards instead of re-queuing.
+        // MaxDeliveryCount=1: the first (and only) delivery is also the last. The consumer allows a
+        // second delivery, so its failed first one is returned, and the channel discards it.
         var state = new ConsumerState { FailFirstDelivery = true };
 
         var host = new HostBuilder()
@@ -106,7 +106,7 @@ public class MessageConsumerTests
             .ConfigureServices(services =>
             {
                 services.AddPublisher<MyItemPayload, MyItem>("test");
-                services.AddMessageConsumer<MyItemPayload, MyItem, SignalingConsumer>("test", "test");
+                services.AddMessageConsumer<MyItemPayload, MyItem, SignalingConsumer>("test", "test", retry => retry.MaxDeliveries = 2);
                 services.AddSingleton(state);
                 services.AddOptions<MessagingOptions>().BindConfiguration("");
             })
@@ -147,7 +147,7 @@ public class MessageConsumerTests
                 // inside AddSubscriber leaves our registration in place.
                 services.AddKeyedSingleton<ISubscriber<MyItemPayload, MyItem>>("test/test",
                     (_, _) => new ChannelBackedSubscriber(ch.Reader));
-                services.AddMessageConsumer<MyItemPayload, MyItem, SignalingConsumer>("test", "test");
+                services.AddMessageConsumer<MyItemPayload, MyItem, SignalingConsumer>("test", "test", retry => retry.MaxDeliveries = 2);
                 services.AddSingleton(state);
                 services.AddOptions<MessagingOptions>().BindConfiguration("");
             })
@@ -320,6 +320,34 @@ public class MessageConsumerTests
             {
                 services.AddKeyedSingleton<ISubscriber<MyItemPayload, MyItem>>("test/test",
                     (_, _) => new ChannelBackedSubscriber(ch.Reader));
+                services.AddMessageConsumer<MyItemPayload, MyItem, ActionConsumer>("test", "test", retry => retry.MaxDeliveries = 2);
+                services.AddSingleton<Func<Envelope<MyItemPayload, MyItem>, CancellationToken, Task>>(
+                    (_, _) => Task.FromException(new InvalidOperationException("simulated failure")));
+                services.AddOptions<MessagingOptions>().BindConfiguration("");
+            })
+            .Build();
+
+        await host.StartAsync(TestContext.Current.CancellationToken);
+        await ch.Writer.WriteAsync(envelope, TestContext.Current.CancellationToken);
+        await envelope.Settled.WaitAsync(TestContext.Current.CancellationToken);
+        await host.StopAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(0, envelope.CompleteCalls);
+        Assert.Equal(1, envelope.RequeueCalls);
+        Assert.Equal(0, envelope.DeadLetterCalls);
+    }
+
+    [Fact(Timeout = 60 * 1000)]
+    public async Task FrameworkDeadLettersEnvelopeWhenHandlerThrowsByDefault()
+    {
+        var ch = Channel.CreateUnbounded<Envelope<MyItemPayload, MyItem>>();
+        var envelope = new TrackingEnvelope(new MyItem(4));
+
+        var host = new HostBuilder()
+            .ConfigureServices(services =>
+            {
+                services.AddKeyedSingleton<ISubscriber<MyItemPayload, MyItem>>("test/test",
+                    (_, _) => new ChannelBackedSubscriber(ch.Reader));
                 services.AddMessageConsumer<MyItemPayload, MyItem, ActionConsumer>("test", "test");
                 services.AddSingleton<Func<Envelope<MyItemPayload, MyItem>, CancellationToken, Task>>(
                     (_, _) => Task.FromException(new InvalidOperationException("simulated failure")));
@@ -332,6 +360,109 @@ public class MessageConsumerTests
         await envelope.Settled.WaitAsync(TestContext.Current.CancellationToken);
         await host.StopAsync(TestContext.Current.CancellationToken);
 
+        Assert.Equal(0, envelope.CompleteCalls);
+        Assert.Equal(0, envelope.RequeueCalls);
+        Assert.Equal(1, envelope.DeadLetterCalls);
+    }
+
+    [Fact(Timeout = 60 * 1000)]
+    public async Task AHandlerCancelledByTheHostStoppingReturnsItsMessage()
+    {
+        var ch = Channel.CreateUnbounded<Envelope<MyItemPayload, MyItem>>();
+        var envelope = new TrackingEnvelope(new MyItem(9));
+        var handling = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var host = new HostBuilder()
+            .ConfigureServices(services =>
+            {
+                services.AddKeyedSingleton<ISubscriber<MyItemPayload, MyItem>>("test/test",
+                    (_, _) => new ChannelBackedSubscriber(ch.Reader));
+                services.AddMessageConsumer<MyItemPayload, MyItem, ActionConsumer>("test", "test");
+                services.AddSingleton<Func<Envelope<MyItemPayload, MyItem>, CancellationToken, Task>>(
+                    async (_, token) =>
+                    {
+                        handling.SetResult();
+                        await Task.Delay(Timeout.Infinite, token);
+                    });
+                services.AddOptions<MessagingOptions>().BindConfiguration("");
+            })
+            .Build();
+
+        await host.StartAsync(TestContext.Current.CancellationToken);
+        await ch.Writer.WriteAsync(envelope, TestContext.Current.CancellationToken);
+        await handling.Task.WaitAsync(TestContext.Current.CancellationToken);
+        await host.StopAsync(TestContext.Current.CancellationToken);
+        await envelope.Settled.WaitAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(0, envelope.CompleteCalls);
+        Assert.Equal(1, envelope.RequeueCalls);
+        Assert.Equal(0, envelope.DeadLetterCalls);
+    }
+
+    [Fact(Timeout = 60 * 1000)]
+    public async Task TheDeadLetterReasonNamesTheExceptionsTypeAndLeavesOutItsMessage()
+    {
+        var ch = Channel.CreateUnbounded<Envelope<MyItemPayload, MyItem>>();
+        var envelope = new TrackingEnvelope(new MyItem(4));
+
+        var host = new HostBuilder()
+            .ConfigureServices(services =>
+            {
+                services.AddKeyedSingleton<ISubscriber<MyItemPayload, MyItem>>("test/test",
+                    (_, _) => new ChannelBackedSubscriber(ch.Reader));
+                services.AddMessageConsumer<MyItemPayload, MyItem, ActionConsumer>("test", "test");
+                services.AddSingleton<Func<Envelope<MyItemPayload, MyItem>, CancellationToken, Task>>(
+                    (_, _) => Task.FromException(new InvalidOperationException("text taken from the payload")));
+                services.AddOptions<MessagingOptions>().BindConfiguration("");
+            })
+            .Build();
+
+        await host.StartAsync(TestContext.Current.CancellationToken);
+        await ch.Writer.WriteAsync(envelope, TestContext.Current.CancellationToken);
+        await envelope.Settled.WaitAsync(TestContext.Current.CancellationToken);
+        await host.StopAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal("The consumer threw InvalidOperationException on delivery 1.", envelope.DeadLetterReason);
+    }
+
+    [Fact(Timeout = 60 * 1000)]
+    public async Task AHostThatStopsDuringTheRetryWaitReturnsTheMessageAtOnce()
+    {
+        var ch = Channel.CreateUnbounded<Envelope<MyItemPayload, MyItem>>();
+        var envelope = new TrackingEnvelope(new MyItem(5));
+        var handled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var host = new HostBuilder()
+            .ConfigureServices(services =>
+            {
+                services.AddKeyedSingleton<ISubscriber<MyItemPayload, MyItem>>("test/test",
+                    (_, _) => new ChannelBackedSubscriber(ch.Reader));
+                services.AddMessageConsumer<MyItemPayload, MyItem, ActionConsumer>("test", "test", retry =>
+                {
+                    retry.MaxDeliveries = 2;
+                    retry.RetryDelay = TimeSpan.FromMinutes(2);
+                    retry.MaxRetryDelay = TimeSpan.FromMinutes(2);
+                });
+                services.AddSingleton<Func<Envelope<MyItemPayload, MyItem>, CancellationToken, Task>>(
+                    (_, _) =>
+                    {
+                        handled.SetResult();
+                        return Task.FromException(new InvalidOperationException("simulated failure"));
+                    });
+                services.AddOptions<MessagingOptions>().BindConfiguration("");
+            })
+            .Build();
+
+        await host.StartAsync(TestContext.Current.CancellationToken);
+        await ch.Writer.WriteAsync(envelope, TestContext.Current.CancellationToken);
+        await handled.Task.WaitAsync(TestContext.Current.CancellationToken);
+        // Let the consumer reach its two-minute wait before the host stops.
+        await Task.Delay(200, TestContext.Current.CancellationToken);
+
+        await host.StopAsync(TestContext.Current.CancellationToken)
+            .WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.True(await envelope.Settled.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
         Assert.Equal(0, envelope.CompleteCalls);
         Assert.Equal(1, envelope.RequeueCalls);
         Assert.Equal(0, envelope.DeadLetterCalls);
@@ -351,7 +482,9 @@ public class MessageConsumerTests
         {
             var attempt = Interlocked.Increment(ref state.AttemptCount);
             if (state.FailFirstDelivery && attempt == 1)
+            {
                 throw new InvalidOperationException("simulated first-delivery failure");
+            }
 
             state.Ids.Add(envelope.Payload.Id);
             state.Received.Release();
@@ -400,6 +533,7 @@ public class MessageConsumerTests
         public int CompleteCalls;
         public int RequeueCalls;
         public int DeadLetterCalls;
+        public string? DeadLetterReason;
         public SemaphoreSlim Settled { get; } = new(0);
 
         public TrackingEnvelope(MyItem message) : base([message]) { }
@@ -424,6 +558,7 @@ public class MessageConsumerTests
         protected override Task DeadLetterAsyncCore(string? reason, CancellationToken cancellationToken)
         {
             Interlocked.Increment(ref DeadLetterCalls);
+            DeadLetterReason = reason;
             Settled.Release();
             return Task.CompletedTask;
         }

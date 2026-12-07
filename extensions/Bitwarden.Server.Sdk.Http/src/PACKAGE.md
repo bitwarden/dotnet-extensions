@@ -30,7 +30,8 @@ The package reads no settings itself, and applies none. `InternalTls` binds from
   organization's webhook or identity provider, and must never reach the deployment's private network: guard those
   clients. The rest go to the deployment's own services over TLS, often with certificates from an internal authority
   the system doesn't know: `InternalTls` trusts that authority, and only it, for those calls. Keep the two apart: a
-  client is one kind or the other, never both.
+  client is one kind or the other, never both. Creating a guarded client fails when it has `InternalTls`'s chain
+  policy.
 - **The guard checks before connecting.** It resolves each request's host and throws `SsrfProtectionException` when
   the name can't be resolved or any address it resolves to is private, loopback, link-local or otherwise reserved, such
   as `Request to '169.254.169.254' was blocked because it resolves to an internal IP address.` Otherwise it sends the
@@ -99,8 +100,7 @@ Redirects:
 
 An organization's identity provider is an address someone outside Bitwarden chose, but on a self-hosted install it
 often runs on the same private network, where the operator chose it. `AddCloudSsrfProtection()` guards the client only
-when `IBitwardenEnvironment.SelfHosted` is false, read as each client's handlers are built. It needs
-`IBitwardenEnvironment`, which `AddBitwardenEnvironment()` registers; a service host usually registers it already.
+when `IBitwardenEnvironment.SelfHosted` is false, read as each client's handlers are built.
 `IdentityProviderClients.cs`:
 
 ```csharp
@@ -110,8 +110,6 @@ public static class IdentityProviderClients
 {
     public static IServiceCollection AddIdentityProviderClients(this IServiceCollection services)
     {
-        services.AddBitwardenEnvironment();
-
         // Guarded in the cloud; left as it was, following redirects itself, on a self-hosted install.
         services.AddHttpClient("identity-provider").AddCloudSsrfProtection();
 
@@ -166,26 +164,26 @@ Name the root of the authority that issued your services' certificates, the same
 
 ```csharp
 using Bitwarden.Server.Sdk.Http;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 public static class InternalCalls
 {
-    public static IServiceCollection AddInternalCalls(this IServiceCollection services, IConfiguration configuration)
+    public static IServiceCollection AddInternalCalls(this IServiceCollection services)
     {
-        var tls = configuration.GetSection(InternalTls.Section).Get<InternalTls>() ?? new InternalTls();
-        var authorities = tls.LoadAuthorities();
+        services.AddOptions<InternalTls>().BindConfiguration(InternalTls.Section);
 
         // Only the clients that call your own services, never a guarded one. With no authority named, as on a
         // developer's machine, the client keeps the system's roots.
-        var client = services.AddHttpClient("widget-service");
-        if (authorities.Count > 0)
-        {
-            client.ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+        services.AddHttpClient("widget-service")
+            .ConfigurePrimaryHttpMessageHandler((handler, provider) =>
             {
-                SslOptions = { CertificateChainPolicy = InternalTls.ChainPolicy(authorities) },
+                var authorities = provider.GetRequiredService<IOptions<InternalTls>>().Value.LoadAuthorities();
+                if (authorities.Count > 0)
+                {
+                    ((SocketsHttpHandler)handler).SslOptions.CertificateChainPolicy = InternalTls.ChainPolicy(authorities);
+                }
             });
-        }
 
         return services;
     }
@@ -212,6 +210,12 @@ public static class InternalCalls
   handler is one. A primary handler you configure must be a `SocketsHttpHandler`: creating the client fails, naming it,
   for an `HttpClientHandler`, a `DelegatingHandler` wrapping a `SocketsHttpHandler`, or any other handler. Set the same
   settings on a `SocketsHttpHandler` instead, and add other handlers with `AddHttpMessageHandler`.
+- **No certificate downloads.** A server's certificate can name an address to download its issuer from, and the
+  runtime would fetch it with its own client, outside the guard. The guard turns those downloads off, so on Linux a
+  server that leaves an intermediate certificate out of its handshake is refused. A chain policy you set is kept, with
+  downloads off, unless it trusts only its own roots, as `InternalTls.ChainPolicy`'s does: creating the client fails.
+- **Send asynchronously.** The guard checks a request only when it is sent asynchronously, so a guarded client's
+  `Send` throws `NotSupportedException`. Use `SendAsync`, or a method built on it such as `GetAsync`.
 - **No HTTP/3.** A server's `Alt-Svc` header can name another host, which the handler would reach over QUIC by
   resolving that name itself, unchecked. The guard refuses a request for HTTP/3 or one whose version policy allows a
   higher version.

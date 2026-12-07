@@ -21,8 +21,7 @@ namespace Bitwarden.Server.Sdk.Authorization;
 /// The scheme likewise: from a trusted proxy, the last <c>X-Forwarded-Proto</c>, when it is
 /// <c>http</c> or <c>https</c>. A service behind a proxy that terminates TLS then knows its request
 /// came over https, so a cookie whose policy is <c>SameAsRequest</c> (a session, antiforgery) is
-/// marked <c>Secure</c>. A request from anywhere else keeps
-/// its connection's scheme.
+/// marked <c>Secure</c>. A request from anywhere else keeps its connection's scheme.
 /// </para>
 /// <para>
 /// What a product service records as the client's address (<see cref="Bitwarden.Server.Sdk.Context.IContext.ClientIpAddress"/>),
@@ -33,14 +32,8 @@ namespace Bitwarden.Server.Sdk.Authorization;
 /// <param name="proxies">Whose word is taken.</param>
 internal sealed class ForwardedClientAddress(RequestDelegate next, TrustedProxies proxies)
 {
-    /// <summary>
-    /// The header a proxy names the address it was connected from in.
-    /// </summary>
     internal const string ForwardedFor = "X-Forwarded-For";
 
-    /// <summary>
-    /// The header a proxy names the scheme it was connected over in.
-    /// </summary>
     internal const string ForwardedProto = "X-Forwarded-Proto";
 
     public async Task InvokeAsync(HttpContext http)

@@ -43,19 +43,25 @@ public sealed class BulkCreatedDocumentTests
             request, [.. Enumerable.Range(0, made).Select(i => new Widget { Id = $"{i}" })]));
 
         Assert.Equal("created", actual.ParamName);
-        Assert.StartsWith($"2 resources were asked for and {made} were made.", actual.Message, StringComparison.Ordinal);
+        Assert.Equal(
+            $"2 resources were asked for and {made} were made. An all-or-nothing create answers with one for each, in request order. (Parameter 'created')",
+            actual.Message);
     }
 
     [Fact]
     public void For_NoRequest_Throws()
     {
-        Assert.Throws<ArgumentNullException>(() => BulkCreatedDocument<Widget>.For(null!, []));
+        var actual = Assert.Throws<ArgumentNullException>(() => BulkCreatedDocument<Widget>.For(null!, []));
+
+        Assert.Equal("request", actual.ParamName);
     }
 
     [Fact]
     public void For_NothingCreated_Throws()
     {
-        Assert.Throws<ArgumentNullException>(() => BulkCreatedDocument<Widget>.For(new BulkCreate<Widget> { Data = [] }, null!));
+        var actual = Assert.Throws<ArgumentNullException>(() => BulkCreatedDocument<Widget>.For(new BulkCreate<Widget> { Data = [] }, null!));
+
+        Assert.Equal("created", actual.ParamName);
     }
 
     public sealed record Widget : Resource;

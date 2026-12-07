@@ -30,18 +30,18 @@
   <ItemGroup>
     <!-- The parts a service is composed of. A service references this package alone and gets them all. -->
     <ProjectReference Include="..\..\Bitwarden.Server.Sdk.Authorization\src\Bitwarden.Server.Sdk.Authorization.csproj" />
-    <ProjectReference Include="..\..\Bitwarden.Server.Sdk.Context\src\Bitwarden.Server.Sdk.Context.csproj" />
+    <PackageReference Include="Bitwarden.Server.Sdk.Context" Version="0.1.0" />
     <ProjectReference Include="..\..\Bitwarden.Server.Sdk.Data.Abstractions\src\Bitwarden.Server.Sdk.Data.Abstractions.csproj" />
-    <ProjectReference Include="..\..\Bitwarden.Server.Sdk.Errors\src\Bitwarden.Server.Sdk.Errors.csproj" />
-    <ProjectReference Include="..\..\Bitwarden.Server.Sdk.Http\src\Bitwarden.Server.Sdk.Http.csproj" />
+    <PackageReference Include="Bitwarden.Server.Sdk.Errors" Version="0.2.0" />
+    <PackageReference Include="Bitwarden.Server.Sdk.Http" Version="0.1.0" />
     <ProjectReference Include="..\..\Bitwarden.Server.Sdk.Idempotency\src\Bitwarden.Server.Sdk.Idempotency.csproj" />
-    <ProjectReference Include="..\..\Bitwarden.Server.Sdk.Idempotency.Abstractions\src\Bitwarden.Server.Sdk.Idempotency.Abstractions.csproj" />
+    <PackageReference Include="Bitwarden.Server.Sdk.Idempotency.Abstractions" Version="0.1.0" />
     <ProjectReference Include="..\..\Bitwarden.Server.Sdk.RateLimiting\src\Bitwarden.Server.Sdk.RateLimiting.csproj" />
     <ProjectReference Include="..\..\Bitwarden.Server.Sdk.Resources\src\Bitwarden.Server.Sdk.Resources.csproj" />
-    <ProjectReference Include="..\..\Bitwarden.Server.Sdk.Resources.Caching.Abstractions\src\Bitwarden.Server.Sdk.Resources.Caching.Abstractions.csproj" />
+    <PackageReference Include="Bitwarden.Server.Sdk.Resources.Caching.Abstractions" Version="0.2.0" />
     <PackageReference Include="Bitwarden.Server.Sdk.Sagas" Version="0.1.0" />
     <PackageReference Include="Bitwarden.Server.Sdk.Service.Abstractions" Version="0.1.0" />
-    <ProjectReference Include="..\..\Bitwarden.Server.Sdk.HealthChecks\src\Bitwarden.Server.Sdk.HealthChecks.csproj" />
+    <PackageReference Include="Bitwarden.Server.Sdk.HealthChecks" Version="0.1.0" />
     <!-- The requirements InfrastructureExport writes. -->
     <ProjectReference Include="..\..\Bitwarden.Server.Sdk.Infrastructure\src\Bitwarden.Server.Sdk.Infrastructure.csproj" />
     <!-- Feature flags, so a product service can publish them in its config resource and every
@@ -61,7 +61,7 @@
     <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.23.0" />
     <!-- Every service documents its API. Referenced outright rather than switched on by an
          MSBuild property: a service that does not describe itself is not one we want to ship. -->
-    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.13" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.15" />
     <!-- Swagger UI only. The document itself comes from Microsoft.AspNetCore.OpenApi;
          Swashbuckle here is the embedded static UI, so docs are served by the service
          itself with no external asset fetch. -->

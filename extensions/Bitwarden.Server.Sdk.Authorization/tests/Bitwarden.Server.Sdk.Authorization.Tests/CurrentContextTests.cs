@@ -382,24 +382,75 @@ public sealed class CurrentContextTests
         Assert.Equal(Provider, context.RecordedProviderId);
     }
 
-    [Theory]
-    [InlineData("sub", CallerCredential.User)]
-    [InlineData("service_account", CallerCredential.Machine)]
-    public void Credential_ProductService_IsTheKindOfToken(string claim, CallerCredential expected)
+    [Fact]
+    public void Credential_ProductService_APersonsSession_User()
     {
-        Assert.Equal(expected, Product(Request([C(claim, Person.ToString()), C("organization", Organization.ToString())])).Credential);
+        Assert.Equal(
+            CallerCredential.User,
+            Product(Request([C("sub", Person.ToString()), C("organization", Organization.ToString())])).Credential);
+    }
+
+    [Theory]
+    [InlineData("ServiceAccount")]
+    [InlineData("AccessConnector")]
+    public void Credential_ProductService_AMachinesToken_Machine(string type)
+    {
+        Assert.Equal(
+            CallerCredential.Machine,
+            Product(Request([C(FlagSubject.TypeClaim, type), C("organization", Organization.ToString())])).Credential);
     }
 
     [Fact]
     public void Credential_ProductService_AnOrganizationsKey_Organization()
     {
-        Assert.Equal(CallerCredential.Organization, Product(Request([C("organization", Organization.ToString())])).Credential);
+        Assert.Equal(
+            CallerCredential.Organization,
+            Product(Request([C("client_id", $"organization.{Organization}"), C("client_sub", Organization.ToString()), C("client_type", "Organization")]))
+                .Credential);
     }
 
     [Fact]
     public void Credential_ProductService_ASendsToken_None()
     {
         Assert.Null(Product(Request([C(SendCredential.Claim, "a-send-id")])).Credential);
+    }
+
+    [Fact]
+    public void Credential_ProductService_ASendsTokenWithASub_None()
+    {
+        Assert.Null(Product(Request(
+        [
+            C(FlagSubject.TypeClaim, FlagSubject.SendType),
+            C("sub", "send:a-send-id"),
+            C(SendCredential.Claim, "a-send-id"),
+        ])).Credential);
+    }
+
+    [Fact]
+    public void OrganizationId_ProductService_AnAllZeroOrganization_None()
+    {
+        Assert.Null(Product(Request([C("sub", Person.ToString()), C("organization", Guid.Empty.ToString())])).OrganizationId);
+    }
+
+    [Fact]
+    public void ProviderId_ProductService_AnAllZeroProvider_None()
+    {
+        Assert.Null(Product(Request([C("sub", Person.ToString()), C("provider", Guid.Empty.ToString())])).ProviderId);
+    }
+
+    [Fact]
+    public void UserId_ProductService_AnAllZeroSub_None()
+    {
+        Assert.Null(Product(Request([C("sub", Guid.Empty.ToString())])).UserId);
+    }
+
+    [Fact]
+    public void UserId_ProductService_AnIdentityOfAnotherAuthenticationType_None()
+    {
+        var http = Request([C("sub", Person.ToString())]);
+        http.User = new ClaimsPrincipal(new ClaimsIdentity(http.User.Claims, "Cookies"));
+
+        Assert.Null(Product(http).UserId);
     }
 
     [Fact]

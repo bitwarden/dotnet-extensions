@@ -48,8 +48,15 @@ public sealed class IpRateLimitRulesTests
     }
 
     [Fact]
-    public void ARuleWithAPeriodNotInItsForm_FailsWhenRead() =>
-        Assert.Throws<InvalidOperationException>(() => new IpRateLimitRules([Rule("*", "a minute", 1)], enableEndpointRateLimiting: true));
+    public void ARuleWithAPeriodNotInItsForm_FailsWhenRead()
+    {
+        var exception = Assert.Throws<InvalidOperationException>(
+            () => new IpRateLimitRules([Rule("*", "a minute", 1)], enableEndpointRateLimiting: true));
+
+        Assert.Equal(
+            "'a minute' is not a rate limit period. Write a whole number without a leading zero or spaces, then s (seconds), m (minutes), h (hours) or d (days), for example 1m.",
+            exception.Message);
+    }
 
     [Fact]
     public void RulesDifferingInLimitOrGrants_HaveBucketsOfTheirOwn()
@@ -124,29 +131,29 @@ public sealed class IpRateLimitRulesTests
     }
 
     [Fact]
-    public async Task TryTake_StopsAtTheFirstRuleOver()
+    public async Task Count_StopsAtTheFirstRuleOver()
     {
         var counters = new Recording();
         var rules = new IpRateLimitRules([Rule("*", "1h", 10), Rule("*", "1s", 1)], enableEndpointRateLimiting: true);
 
-        Assert.Null(await rules.TryTakeAsync(counters, "203.0.113.9", "GET", "/a", cancellationToken: Token));
-        var over = await rules.TryTakeAsync(counters, "203.0.113.9", "GET", "/a", cancellationToken: Token);
+        Assert.Null(await rules.CountAsync(counters, "203.0.113.9", "GET", "/a", cancellationToken: Token));
+        var over = await rules.CountAsync(counters, "203.0.113.9", "GET", "/a", cancellationToken: Token);
 
         Assert.Equal(TimeSpan.FromSeconds(1), over?.Period);
         Assert.Equal([TimeSpan.FromSeconds(1), TimeSpan.FromHours(1), TimeSpan.FromSeconds(1)], counters.Periods);
     }
 
     [Fact]
-    public async Task TryTake_ALimitOfZero_RefusesWithoutCounting_AndTheAddressEndsTheBucket()
+    public async Task Count_ALimitOfZero_RefusesWithoutCounting_AndTheAddressEndsTheBucket()
     {
         var counters = new Recording();
         var blocked = new IpRateLimitRules([Rule("get:/z", "1m", 0)], enableEndpointRateLimiting: true);
         var open = new IpRateLimitRules([Rule("get:/z", "1m", 1)], enableEndpointRateLimiting: true);
 
-        Assert.NotNull(await blocked.TryTakeAsync(counters, "203.0.113.9", "GET", "/z", cancellationToken: Token));
+        Assert.NotNull(await blocked.CountAsync(counters, "203.0.113.9", "GET", "/z", cancellationToken: Token));
         Assert.Empty(counters.Buckets);
 
-        Assert.Null(await open.TryTakeAsync(counters, "203.0.113.9", "GET", "/z", cancellationToken: Token));
+        Assert.Null(await open.CountAsync(counters, "203.0.113.9", "GET", "/z", cancellationToken: Token));
         Assert.EndsWith("\n203.0.113.9", Assert.Single(counters.Buckets), StringComparison.Ordinal);
     }
 

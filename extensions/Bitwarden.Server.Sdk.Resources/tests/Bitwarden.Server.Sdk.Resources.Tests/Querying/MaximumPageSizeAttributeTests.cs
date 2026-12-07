@@ -12,7 +12,9 @@ public sealed class MaximumPageSizeAttributeTests
     [Fact]
     public void Constructor_LessThanOne_IsRefused()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => new MaximumPageSizeAttribute(0));
+        var actual = Assert.Throws<ArgumentOutOfRangeException>(() => new MaximumPageSizeAttribute(0));
+
+        Assert.Equal("size", actual.ParamName);
     }
 
     [Fact]

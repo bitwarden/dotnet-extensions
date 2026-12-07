@@ -2,6 +2,28 @@
   "version": 1,
   "dependencies": {
     "net10.0": {
+      "Bitwarden.Server.Sdk.Context": {
+        "type": "Direct",
+        "requested": "[0.1.0, )",
+        "resolved": "0.1.0",
+        "contentHash": "abVwb8LU0nZ+E+MvSLna5JHAYA5n3IczsdDcF4plQ41Y4hPih1TuGopaol3J308lwLdw+BtXIVlMOpmubS7M0g=="
+      },
+      "Bitwarden.Server.Sdk.Errors": {
+        "type": "Direct",
+        "requested": "[0.1.0, )",
+        "resolved": "0.1.0",
+        "contentHash": "AXddz0SIBU/9MOC121D0Dt9XTek/xk7auW0Vr6o/8H+gQ/NgkBG6MfYqBQ5NKVEuyN5TUPDEoLSmIZ+n9Ryosg=="
+      },
+      "Bitwarden.Server.Sdk.Idempotency.Abstractions": {
+        "type": "Direct",
+        "requested": "[0.1.0, )",
+        "resolved": "0.1.0",
+        "contentHash": "LbNWtfT11/hT+U/+0tq3/0eA9iSYWXctDITcAYyihkE0jThHuQX88mRzsRyVa7ijp/7cEIFTSXSXQI+WMMqfZw==",
+        "dependencies": {
+          "Bitwarden.Server.Sdk.CryptoPrimitives": "0.1.0",
+          "Bitwarden.Server.Sdk.Resources.Caching.Abstractions": "0.1.0"
+        }
+      },
       "StackExchange.Redis": {
         "type": "Direct",
         "requested": "[2.13.17, )",
@@ -24,6 +46,14 @@
         "type": "Transitive",
         "resolved": "0.1.0",
         "contentHash": "g67cxy1PRAWWqEbTFxTP+hnttXZWHUPgBKtTHc9g8rlylDhtyisbRnX6Omixvpmj8bUujCUjrRO3Oterq5O/Kw=="
+      },
+      "Bitwarden.Server.Sdk.Resources.Caching.Abstractions": {
+        "type": "Transitive",
+        "resolved": "0.1.0",
+        "contentHash": "NT8HCbEpIIashuIoLuSW4xngShuQu6O4aGIhR53nuXc7c9yQtI7PcKhHShSkCJRqGGMCWBmpYI5Jkbd4zN9UiQ==",
+        "dependencies": {
+          "Bitwarden.Server.Sdk.CryptoPrimitives": "0.1.0"
+        }
       },
       "Microsoft.AspNetCore.Authentication.JwtBearer": {
         "type": "Transitive",
@@ -112,18 +142,6 @@
           "Bitwarden.Server.Sdk.Errors": "[0.1.0, )",
           "Microsoft.IdentityModel.Protocols.OpenIdConnect": "[8.23.0, )",
           "System.IdentityModel.Tokens.Jwt": "[8.23.0, )"
-        }
-      },
-      "bitwarden.server.sdk.context": {
-        "type": "Project"
-      },
-      "bitwarden.server.sdk.errors": {
-        "type": "Project"
-      },
-      "bitwarden.server.sdk.idempotency.abstractions": {
-        "type": "Project",
-        "dependencies": {
-          "Bitwarden.Server.Sdk.CryptoPrimitives": "[0.1.0, )"
         }
       }
     }

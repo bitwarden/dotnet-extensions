@@ -133,16 +133,15 @@ public static class OwnedCacheEntry
     /// </summary>
     public const string ProviderPlaceholder = "{provider}";
 
-    // Segments kept for a service's other keys under the same prefix (idempotency records, and the index, generation
-    // and answer segments of cached list reads and answers): a resource type taking one would mix its entries with
-    // them in a scan of that segment.
+    // Segments kept for a service's other keys under the same prefix: a resource type taking one would mix its
+    // entries with them in a scan of that segment.
     private static readonly string[] ReservedResourceTypes = ["answer", "index", "gen", "idempotency"];
 
     /// <summary>
     /// The prefix every key a service owns starts with.
     /// </summary>
-    /// <param name="service">The owning service's name. It may not contain <c>:</c>, <c>{</c> or <c>}</c>.</param>
-    /// <exception cref="ArgumentException"><paramref name="service"/> is empty, or contains <c>:</c>, <c>{</c> or <c>}</c>.</exception>
+    /// <param name="service">The owning service's name. It may not contain <c>:</c>, <c>{</c>, <c>}</c> or <c>.</c>.</param>
+    /// <exception cref="ArgumentException"><paramref name="service"/> is empty, or contains <c>:</c>, <c>{</c>, <c>}</c> or <c>.</c>.</exception>
     public static string Prefix(string service)
     {
         ThrowIfNotAName(service);
@@ -152,9 +151,9 @@ public static class OwnedCacheEntry
     /// <summary>
     /// The key template a resource's entries are stored under.
     /// </summary>
-    /// <param name="service">The owning service's name. It may not contain <c>:</c>, <c>{</c> or <c>}</c>.</param>
-    /// <param name="resourceType">The resource's type. It may not contain <c>:</c>, <c>{</c> or <c>}</c>, nor be <c>answer</c>, <c>index</c>, <c>gen</c> or <c>idempotency</c>.</param>
-    /// <exception cref="ArgumentException">A name is empty or contains <c>:</c>, <c>{</c> or <c>}</c>, or <paramref name="resourceType"/> is reserved.</exception>
+    /// <param name="service">The owning service's name. It may not contain <c>:</c>, <c>{</c>, <c>}</c> or <c>.</c>.</param>
+    /// <param name="resourceType">The resource's type. It may not contain <c>:</c>, <c>{</c>, <c>}</c> or <c>.</c>, nor be <c>answer</c>, <c>index</c>, <c>gen</c> or <c>idempotency</c>.</param>
+    /// <exception cref="ArgumentException">A name is empty or contains <c>:</c>, <c>{</c>, <c>}</c> or <c>.</c>, or <paramref name="resourceType"/> is reserved.</exception>
     public static string Template(string service, string resourceType)
     {
         ThrowIfNotAName(resourceType);
@@ -176,7 +175,7 @@ public static class OwnedCacheEntry
     /// <param name="resourceType">The resource's type.</param>
     /// <param name="keyName">What a caller calls the key: <c>user</c>, <c>organization</c>.</param>
     /// <param name="ownerAxis">For a key within its owner, the owner's kind (<c>organization</c>, <c>user</c> or <c>provider</c>); otherwise null.</param>
-    /// <exception cref="ArgumentException">A name is empty, contains <c>:</c>, <c>{</c> or <c>}</c>, or is reserved; or the owner's kind is none of the three.</exception>
+    /// <exception cref="ArgumentException">A name is empty, contains <c>:</c>, <c>{</c>, <c>}</c> or <c>.</c>, or is reserved; or the owner's kind is none of the three.</exception>
     public static string KeyedTemplate(string service, string resourceType, string keyName, string? ownerAxis)
     {
         ThrowIfNotAName(keyName);
@@ -202,7 +201,7 @@ public static class OwnedCacheEntry
     /// <param name="resourceType">The resource's type.</param>
     /// <param name="partyAxis">The party the key is: <c>organization</c>, <c>user</c> or <c>provider</c>.</param>
     /// <exception cref="ArgumentException">
-    /// A name is empty, contains <c>:</c>, <c>{</c> or <c>}</c>, or is reserved; or the party is none of the three.
+    /// A name is empty, contains <c>:</c>, <c>{</c>, <c>}</c> or <c>.</c>, or is reserved; or the party is none of the three.
     /// </exception>
     public static string ReadManyTemplate(string service, string resourceType, string partyAxis)
     {
@@ -219,9 +218,27 @@ public static class OwnedCacheEntry
     /// <summary>
     /// The key of one entry.
     /// </summary>
-    /// <param name="template">The resource's key template.</param>
+    /// <param name="template">The resource's key template, naming no party.</param>
     /// <param name="key">The identifier or key.</param>
-    public static string Key(string template, Guid key) => template.Replace(KeyPlaceholder, key.ToString("D"), StringComparison.Ordinal);
+    /// <exception cref="ArgumentException">
+    /// <paramref name="template"/> names a party, which only
+    /// <see cref="Key(string, Guid?, Guid?, Guid?, Guid?)"/> fills.
+    /// </exception>
+    public static string Key(string template, Guid key)
+    {
+        ArgumentNullException.ThrowIfNull(template);
+
+        var filled = template.Replace(KeyPlaceholder, key.ToString("D"), StringComparison.Ordinal);
+
+        // Left in place, a party's placeholder would be one key that every party shares.
+        if (filled.Contains('{', StringComparison.Ordinal))
+        {
+            throw new ArgumentException(
+                "The template names a party. Use the Key overload that takes the parties a call carries.", nameof(template));
+        }
+
+        return filled;
+    }
 
     /// <summary>
     /// The key of one entry from a template whose placeholders name the key and the parties a call carries, or null
@@ -264,9 +281,9 @@ public static class OwnedCacheEntry
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name, paramName);
 
-        if (name.AsSpan().IndexOfAny(':', '{', '}') >= 0)
+        if (name.AsSpan().IndexOfAny(":{}.") >= 0)
         {
-            throw new ArgumentException("A name in a key may not contain ':', '{' or '}'.", paramName);
+            throw new ArgumentException("A name in a key may not contain ':', '{', '}' or '.'.", paramName);
         }
     }
 }

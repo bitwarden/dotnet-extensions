@@ -1,4 +1,5 @@
 using System.Net;
+using Bitwarden.Server.Sdk.Environment.Setup;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -46,7 +47,7 @@ public sealed class IpRateLimitingServiceCollectionExtensionsTests
 
         var exception = Assert.Throws<InvalidOperationException>(() => provider.GetRequiredService<IRateLimitCounters>());
 
-        Assert.Contains(RateLimitSecret.SecretKey, exception.Message);
+        Assert.Equal("RateLimiting:Secret must be set when counts are shared in Redis outside Development.", exception.Message);
     }
 
     [Fact]
@@ -75,7 +76,7 @@ public sealed class IpRateLimitingServiceCollectionExtensionsTests
 
         var exception = Assert.Throws<InvalidOperationException>(() => provider.GetRequiredService<IpRateLimiting>());
 
-        Assert.Contains(RateLimitSecret.SecretKey, exception.Message);
+        Assert.Equal("RateLimiting:Secret must be set when counts are shared in Redis outside Development.", exception.Message);
     }
 
     [Fact]
@@ -171,8 +172,30 @@ public sealed class IpRateLimitingServiceCollectionExtensionsTests
         http.Connection.RemoteIpAddress = IPAddress.Parse("203.0.113.9");
 
         Assert.True(limits.Enabled);
-        Assert.Null(await limits.TryTakeAsync(http));
-        Assert.NotNull(await limits.TryTakeAsync(http));
+        Assert.Null(await limits.CountAsync(http));
+        Assert.NotNull(await limits.CountAsync(http));
+    }
+
+    // Self-hosting is read from IBitwardenEnvironment, as the host configures it.
+    [Fact]
+    public async Task TheLimiter_IsOff_WhenTheEnvironmentIsSelfHosted()
+    {
+        using var provider = Provider(
+            new Dictionary<string, string?>
+            {
+                ["IpRateLimitOptions:GeneralRules:0:Endpoint"] = "*",
+                ["IpRateLimitOptions:GeneralRules:0:Period"] = "1m",
+                ["IpRateLimitOptions:GeneralRules:0:Limit"] = "0",
+            },
+            services => services.Configure<SelfHostDetails>(details => details.MakeSelfHost("lite")));
+        var limits = provider.GetRequiredService<IpRateLimiting>();
+        var http = new DefaultHttpContext();
+        http.Request.Method = "GET";
+        http.Request.Path = "/a";
+        http.Connection.RemoteIpAddress = IPAddress.Parse("203.0.113.9");
+
+        Assert.False(limits.Enabled);
+        Assert.Null(await limits.CountAsync(http));
     }
 
     private static ServiceProvider Provider(Dictionary<string, string?> settings, Action<IServiceCollection>? configure = null)

@@ -109,9 +109,10 @@ public sealed class IdempotencyServiceCollectionExtensionsTests
 
         var refusal = Assert.Throws<InvalidOperationException>(() => provider.GetRequiredService<IStartupValidator>().Validate());
 
-        Assert.Contains(IdempotencyOptions.RedisConfigurationKey, refusal.Message);
-        Assert.DoesNotContain("secret-value", refusal.Message);
-        Assert.DoesNotContain("127.0.0.1", refusal.Message);
+        Assert.Equal(
+            "Idempotency:Redis:Configuration must name a Redis user of this service's own (user=...) outside Development: without one "
+            + "the connection is Redis's default user, which access control can't confine to the service's prefix.",
+            refusal.Message);
     }
 
     [Theory]

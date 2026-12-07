@@ -26,9 +26,17 @@ public sealed class CallerRoleTests
             claims.Add(new Claim(CurrentContext.SubjectClaim, Person.ToString()));
         }
 
-        if (organization is not null)
+        if (organization is not null && person)
         {
             claims.Add(new Claim(CallerRole.OrganizationClaim, organization.Value.ToString()));
+        }
+        else if (organization is not null)
+        {
+            // With no person, the organization's own API key, as the server's Identity issues it: the organization is its
+            // client and its client's subject.
+            claims.Add(new Claim(InternalCaller.ClientClaim, $"organization.{organization.Value}"));
+            claims.Add(new Claim(TokenClients.ClientSubjectClaim, organization.Value.ToString()));
+            claims.Add(new Claim("client_type", "Organization"));
         }
 
         if (provider is not null)
@@ -122,8 +130,14 @@ public sealed class CallerRoleTests
     {
         var role = Role(Session(OrganizationA, extra: new Claim("organization_role", "Owner")), standing: null, organization: OrganizationA);
 
-        Assert.Throws<InvalidOperationException>(() => role.Role);
-        Assert.Throws<InvalidOperationException>(() => role.Holds(OrganizationPermission.ManageUsers));
+        const string Unresolved =
+            "The caller's current standing wasn't resolved for this request. A product service resolves it before "
+            + "authorization (UseCallerContext), on every operation that isn't open to anybody.";
+
+        Assert.Equal(Unresolved, Assert.Throws<InvalidOperationException>(() => role.Role).Message);
+        Assert.Equal(
+            Unresolved,
+            Assert.Throws<InvalidOperationException>(() => role.Holds(OrganizationPermission.ManageUsers)).Message);
     }
 
     [Fact]
@@ -137,6 +151,22 @@ public sealed class CallerRoleTests
 
         Assert.Equal(OrganizationRole.Owner, role.Role);
         Assert.True(role.Holds(OrganizationPermission.ManageUsers));
+    }
+
+    // The S2 finding: a machine's token names an organization and no person, and is never its owner.
+    [Theory]
+    [InlineData("ServiceAccount")]
+    [InlineData("AccessConnector")]
+    public void Role_AMachinesCredentialWhereAccepted_None(string type)
+    {
+        var role = Role(
+            [new Claim(FlagSubject.TypeClaim, type), new Claim(CallerRole.OrganizationClaim, OrganizationA.ToString())],
+            standing: null,
+            organization: OrganizationA,
+            metadata: new AcceptsOrganizationCredentialAttribute("widgets.read"));
+
+        Assert.Equal(OrganizationRole.None, role.Role);
+        Assert.False(role.Holds(OrganizationPermission.ManageUsers));
     }
 
     [Fact]
