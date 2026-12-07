@@ -405,7 +405,7 @@ public sealed class CurrentContextTests
     {
         Assert.Equal(
             CallerCredential.Organization,
-            Product(Request([C("client_id", $"organization.{Organization}"), C("organization", Organization.ToString())]))
+            Product(Request([C("client_id", $"organization.{Organization}"), C("client_sub", Organization.ToString()), C("client_type", "Organization")]))
                 .Credential);
     }
 

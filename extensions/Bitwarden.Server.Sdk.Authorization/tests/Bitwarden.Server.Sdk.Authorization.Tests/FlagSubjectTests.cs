@@ -39,11 +39,12 @@ public sealed class FlagSubjectTests
         Assert.Equal(FlagSubject.Anonymous, FlagSubject.Of(Token()));
     }
 
-    // An organization's client that lists no organizations is in the one it is.
+    // An organization's API key, as the server's Identity issues it, lists no organizations and is in the one it is.
     [Fact]
     public void Of_AnOrganizationsClientListingNone_IsInThatOrganization()
     {
-        var subject = FlagSubject.Of(Token(("client_id", $"organization.{OrganizationA}"), ("organization", OrganizationA.ToString())));
+        var subject = FlagSubject.Of(Token(
+            ("client_id", $"organization.{OrganizationA}"), ("client_sub", OrganizationA.ToString()), ("client_type", "Organization")));
 
         Assert.Equal(new FlagSubject(FlagSubjectKind.User, null, [OrganizationA]), subject);
     }

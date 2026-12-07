@@ -42,10 +42,15 @@ public sealed class PersonSessionTokensTests
     private static readonly Guid Organization = new("0c000000-0000-4000-8000-00000000000c");
 
     /// <summary>
-    /// An organization's API key: its client, its organization, no person.
+    /// An organization's API key, as the server's Identity issues it: its client, its organization as the client's
+    /// subject (<c>client_sub</c>) and type (<c>client_type</c>), no person.
     /// </summary>
     private static Claim[] OrganizationKey() =>
-        [new Claim("client_id", $"organization.{Organization}"), new Claim("organization", Organization.ToString())];
+        [
+            new Claim("client_id", $"organization.{Organization}"),
+            new Claim("client_sub", Organization.ToString()),
+            new Claim("client_type", "Organization"),
+        ];
 
     /// <summary>
     /// A Send's token, as Identity mints it: typed Send, its sub naming the Send.
@@ -56,6 +61,30 @@ public sealed class PersonSessionTokensTests
             Subject("send:5e4d0000-0000-4000-8000-000000000001"),
             new Claim(SendCredential.Claim, "5e4d0000-0000-4000-8000-000000000001"),
         ];
+
+    // A scheme taking its events from EventsType ignores Events, where the check is, so it is refused rather than skipped.
+    [Fact]
+    public void EventsType_AtAProductService_Refused()
+    {
+        var options = new JwtBearerOptions { EventsType = typeof(JwtBearerEvents) };
+
+        var refusal = Assert.Throws<InvalidOperationException>(() =>
+            new PersonSessionTokens(new TestServiceIdentity(isProductService: true))
+                .PostConfigure(JwtBearerDefaults.AuthenticationScheme, options));
+
+        Assert.Equal(PersonSessionTokens.EventsTypeRefused, refusal.Message);
+    }
+
+    [Fact]
+    public void EventsType_AtADomainService_Allowed()
+    {
+        var options = new JwtBearerOptions { EventsType = typeof(JwtBearerEvents) };
+
+        new PersonSessionTokens(new TestServiceIdentity(isProductService: false))
+            .PostConfigure(JwtBearerDefaults.AuthenticationScheme, options);
+
+        Assert.Equal(typeof(JwtBearerEvents), options.EventsType);
+    }
 
     [Fact]
     public async Task ATokenNamingAPerson_Accepted()

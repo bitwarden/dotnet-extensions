@@ -4,7 +4,9 @@ using System.Text.Json;
 using Bitwarden.Server.Sdk.Context;
 using Bitwarden.Server.Sdk.Errors;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.JsonWebTokens;
@@ -25,12 +27,22 @@ public sealed class ComposedHostTests : IAsyncLifetime
     private WebApplication? _app;
     private HttpClient? _client;
 
-    public async ValueTask InitializeAsync()
+    public async ValueTask InitializeAsync() => (_app, _client) = await StartAsync(_standing);
+
+    /// <summary>
+    /// Starts a product service composed as PACKAGE.md composes one, or, where a test says, without its current
+    /// standing, without the package's fallback policy, or with its own Bearer scheme settings.
+    /// </summary>
+    private static async Task<(WebApplication App, HttpClient Client)> StartAsync(
+        Standing standing,
+        bool resolvesStanding = true,
+        bool keepsFallbackPolicy = true,
+        Action<JwtBearerOptions>? configure = null)
     {
         var builder = WebApplication.CreateSlimBuilder();
         builder.WebHost.UseTestServer();
         builder.Services.AddSingleton<IServiceIdentity>(new TestServiceIdentity(isProductService: true));
-        builder.Services.AddSingleton<ICurrentStanding>(_standing);
+        builder.Services.AddSingleton<ICurrentStanding>(standing);
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options =>
         {
@@ -48,21 +60,32 @@ public sealed class ComposedHostTests : IAsyncLifetime
                     return Task.CompletedTask;
                 },
             };
+            configure?.Invoke(options);
         });
         builder.Services.AddAuthorization();
         builder.Services.AddCallerAuthorization();
 
-        _app = builder.Build();
-        _app.UseAuthentication();
-        _app.UseCurrentStanding();
-        _app.UseAuthorization();
+        if (!keepsFallbackPolicy)
+        {
+            builder.Services.Configure<AuthorizationOptions>(options => options.FallbackPolicy = null);
+        }
 
-        Settled(_app.MapGet("/admins", () => "admitted"), new AuthorizationAttribute
+        var app = builder.Build();
+        app.UseAuthentication();
+
+        if (resolvesStanding)
+        {
+            app.UseCallerContext();
+        }
+
+        app.UseAuthorization();
+
+        Settled(app.MapGet("/admins", () => "admitted"), new AuthorizationAttribute
         {
             Scope = "widgets.read",
             OrganizationRole = OrganizationRole.Admin,
         });
-        var either = Settled(_app.MapGet("/either", () => "admitted"), new AuthorizationAttribute
+        var either = Settled(app.MapGet("/either", () => "admitted"), new AuthorizationAttribute
         {
             Scope = "widgets.read",
             Organization = ContextRequirement.Optional,
@@ -71,8 +94,17 @@ public sealed class ComposedHostTests : IAsyncLifetime
         either.Add(endpoint => OperationAuthorization.ApplyAnyScope(
             "Either", new AnyScopeAttribute("widgets.read", "widgets.invitations"), endpoint.Metadata));
 
-        await _app.StartAsync(TestContext.Current.CancellationToken);
-        _client = _app.GetTestClient();
+        try
+        {
+            await app.StartAsync(TestContext.Current.CancellationToken);
+        }
+        catch
+        {
+            await app.DisposeAsync();
+            throw;
+        }
+
+        return (app, app.GetTestClient());
     }
 
     public async ValueTask DisposeAsync()
@@ -151,6 +183,83 @@ public sealed class ComposedHostTests : IAsyncLifetime
         Assert.Equal("One of the 'widgets.read', 'widgets.invitations' scopes is required.", await Detail(response));
     }
 
+    // A host that leaves out the current standing refuses a person's session naming an organization at every
+    // requirement, [AnyScope]'s included, rather than trust the session's claims. The framework combines an [AnyScope]
+    // operation's requirement with the fallback policy, which refuses it too, so it is shown here without it as well.
+    [Theory]
+    [InlineData("/admins", true)]
+    [InlineData("/either", true)]
+    [InlineData("/admins", false)]
+    [InlineData("/either", false)]
+    public async Task NoCurrentStanding_403StandingUnresolved(string path, bool keepsFallbackPolicy)
+    {
+        _standing.Member = MemberStanding.Of(OrganizationRole.Owner);
+        var (app, client) = await StartAsync(_standing, resolvesStanding: false, keepsFallbackPolicy);
+
+        await using (app)
+        using (client)
+        {
+            using var response = await Get(client, path, Token("widgets.read"));
+
+            Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+            Assert.Equal(ContextRequirementsHandler.StandingUnresolved, await Detail(response));
+        }
+    }
+
+    // A scheme's own challenge that writes a body of its own keeps it: the error document is never written over it.
+    [Fact]
+    public async Task NoToken_OnChallengeWritesItsOwnBody_ItsBodyKept()
+    {
+        var (app, client) = await StartAsync(_standing, configure: options => options.Events.OnChallenge = async challenge =>
+        {
+            challenge.HandleResponse();
+            challenge.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            challenge.Response.ContentType = "text/plain";
+            await challenge.Response.WriteAsync("the scheme's own answer", TestContext.Current.CancellationToken);
+        });
+
+        await using (app)
+        using (client)
+        {
+            using var response = await client.GetAsync("/admins", TestContext.Current.CancellationToken);
+
+            Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+            Assert.Equal("the scheme's own answer", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        }
+    }
+
+    // A scheme that answers a challenge with another status, as a redirecting scheme does, keeps it.
+    [Fact]
+    public async Task NoToken_OnChallengeRedirects_302Kept()
+    {
+        var (app, client) = await StartAsync(_standing, configure: options => options.Events.OnChallenge = challenge =>
+        {
+            challenge.HandleResponse();
+            challenge.Response.Redirect("/sign-in");
+            return Task.CompletedTask;
+        });
+
+        await using (app)
+        using (client)
+        {
+            using var response = await client.GetAsync("/admins", TestContext.Current.CancellationToken);
+
+            Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+            Assert.Equal("/sign-in", response.Headers.Location?.OriginalString);
+            Assert.Empty(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        }
+    }
+
+    // A Bearer scheme taking its events from EventsType would never run the person check, so the service doesn't start.
+    [Fact]
+    public async Task EventsType_ServiceStops()
+    {
+        var failure = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            StartAsync(_standing, configure: options => options.EventsType = typeof(JwtBearerEvents)));
+
+        Assert.Equal(PersonSessionTokens.EventsTypeRefused, failure.Message);
+    }
+
     private static RouteHandlerBuilder Settled(RouteHandlerBuilder endpoint, AuthorizationAttribute declared)
     {
         endpoint.Add(builder => OperationAuthorization.Apply(
@@ -158,11 +267,13 @@ public sealed class ComposedHostTests : IAsyncLifetime
         return endpoint;
     }
 
-    private async Task<HttpResponseMessage> Get(string path, string token)
+    private Task<HttpResponseMessage> Get(string path, string token) => Get(_client!, path, token);
+
+    private static async Task<HttpResponseMessage> Get(HttpClient client, string path, string token)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, path);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        return await _client!.SendAsync(request, TestContext.Current.CancellationToken);
+        return await client.SendAsync(request, TestContext.Current.CancellationToken);
     }
 
     /// <summary>

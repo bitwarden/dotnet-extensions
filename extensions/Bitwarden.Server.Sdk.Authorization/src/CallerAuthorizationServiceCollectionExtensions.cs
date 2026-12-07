@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Authorization.Policy;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
 namespace Microsoft.Extensions.DependencyInjection;
@@ -71,11 +72,14 @@ public static class CallerAuthorizationServiceCollectionExtensions
         // checks nothing at a domain service.
         services.TryAddEnumerable(
             ServiceDescriptor.Singleton<IPostConfigureOptions<JwtBearerOptions>, PersonSessionTokens>());
+        // Built once the host has started, so a Bearer scheme the check can't hook stops the service then, not at its
+        // first request.
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, PersonSessionTokensCheck>());
 
         // A named owner is carried on outgoing calls, never into this service's own context. Holds nothing, as IContext.
         services.TryAddSingleton<IRequestNamedOwner, RequestNamedOwner>();
 
-        // It reads the session and the standing resolved for the request (UseCurrentStanding) off
+        // It reads the session and the standing resolved for the request (UseCallerContext) off
         // IHttpContextAccessor, and holds nothing. Registered for every service even though only a
         // product service has a user session: below the product layer it answers None, which is
         // correct, and no domain service asks. A product service registers the ICurrentStanding it

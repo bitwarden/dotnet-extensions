@@ -24,10 +24,10 @@ error document is Bitwarden.Server.Sdk.Errors'. Which rows a caller reaches is t
 - **Believed identities and kinds of token.** Every reader of identity, scope or context in this package goes through
   `CallerSession`, which keeps only identities of a trusted authentication type: `Bearer`, which `BearerSessionIdentity`
   sets on the Bearer scheme's identity, and those in `CallerAuthorizationOptions`. `TokenClients` reads which kind of
-  client a token was issued to, in the server's own order (`type`, then the `organization.` client, then `sub`), and refuses an
-  all-zero identifier. `FlagSubject` reads the same claims for feature flag targeting, with its own fallback to a
-  person, and shares `TokenClients.Identifier`. The public `CallerScopes` and `InternalCaller` read the principal they
-  are given.
+  client a token was issued to, in the server's own order (`type`, then the `organization.` client and its
+  `client_sub`, then `sub`), and refuses an all-zero identifier. `FlagSubject` reads the same claims for feature flag
+  targeting, with its own fallback to a person, and shares `TokenClients.Identifier`. The public `CallerScopes` and
+  `InternalCaller` read the principal they are given.
 - **Stateless singletons.** `IContext` and the other replaceable services are singletons, because a scoped instance
   captured by something longer-lived, such as an Entity Framework model, would answer for whichever request built it.
   The authorization handlers are scoped, and so is `IOrganizationCreation`, the one replaceable service that isn't a
@@ -39,30 +39,39 @@ error document is Bitwarden.Server.Sdk.Errors'. Which rows a caller reaches is t
   challenges an unauthenticated caller before any requirement runs.
 - **Audiences.** `ServiceAudience` post-configures the bearer options to add `IServiceIdentity.Audience` to the valid
   audiences and turn audience validation on, after any service's own configuration.
-- **Middleware order.** `ContextRefusal` runs before authentication, so its answer doesn't depend on the token.
-  `ContextHeaders` (domain services) and `CurrentStandingCheck` (product services) run after authentication and before
-  authorization. `CallChainCheck` runs after authorization, so an operation naming its own scheme has authenticated its
-  caller before the chain is believed.
+- **Middleware order.** `UseCallerContext` reads `IServiceIdentity.IsProductService` once, as the pipeline is built,
+  and adds `ContextRefusal` then `CurrentStandingCheck` (product services) or `ContextHeaders` (domain services), after
+  authentication and before authorization. Authentication never answers a request, so `ContextRefusal`'s answer doesn't
+  depend on the token. `CallChainCheck` runs after authorization, so an operation naming its own scheme has
+  authenticated its caller before the chain is believed.
 
     ```mermaid
     flowchart LR
-        R[Request] --> F[ForwardedClientAddress]
-        F -->|product service| X[ContextRefusal] --> A1[Authentication] --> S[CurrentStandingCheck] --> Z[Authorization]
-        F -->|domain service| A2[Authentication] --> H[ContextHeaders] --> Z
-        Z --> C[CallChainCheck] --> E[Endpoint]
+        request["Caller's request"] --> proxy["Trusted-proxy address<br/>(ForwardedClientAddress)"]
+        proxy --> authentication["Token validation<br/>(authentication)"]
+        authentication -->|product service| refusal["Service-only header refusal<br/>(ContextRefusal)"]
+        refusal --> standing["Current standing<br/>(CurrentStandingCheck)"]
+        authentication -->|domain service| context["Context token<br/>(ContextHeaders)"]
+        standing --> authorization["Operation's requirements<br/>(authorization)"]
+        context --> authorization
+        authorization --> chain["Re-entry check<br/>(CallChainCheck)"]
+        chain --> operation["Operation<br/>(endpoint)"]
     ```
 
 - **Current standing.** `CurrentStandingCheck` asks `ICurrentStanding` once per request and puts the answer on the
   request as a `CallerStanding` feature, which `CallerRole` reads; `ICallerRole` stays synchronous for its many callers.
   The middleware is constructed when the pipeline is built, so a product service without an `ICurrentStanding` fails
-  at startup. `ContextRequirementsHandler` refuses a person's session naming an organization or provider whose standing
-  wasn't resolved, such as one authenticated by a scheme the middleware didn't see.
+  at startup. `ContextRequirementsHandler` and `AnyScopeHandler` refuse a person's session naming an organization or
+  provider whose standing wasn't resolved, such as one authenticated by a scheme the middleware didn't see.
+  `PersonSessionTokens` hooks the Bearer scheme's `Events`, so a product service whose scheme sets `EventsType` stops
+  once the host has started (`PersonSessionTokensCheck`): after the hosted services, which a scheme's settings may
+  depend on.
 - **Refusal reasons.** `AuthorizationResultHandler` returns a reason only from this package's own handlers; another
   handler's could name a resource.
-- **Refusals.** `ErrorDocument` writes the standard error document for `AuthorizationResultHandler` and
-  `ContextHeaders.RefuseAsync`, with the host's JSON options, by reflection, which is why the package is not
-  AOT-compatible. `AddCallerAuthorization` replaces the framework's result handler, which `AddAuthorization`
-  registers and which refuses with a bare status, but keeps one the service registered itself.
+- **Refusals.** `ErrorDocument` writes the standard error document for `AuthorizationResultHandler`,
+  `ContextHeaders.RefuseAsync` and `CurrentStandingCheck`, with the host's JSON options, by reflection, which is why
+  the package is not AOT-compatible. `AddCallerAuthorization` replaces the framework's result handler, which
+  `AddAuthorization` registers and which refuses with a bare status, but keeps one the service registered itself.
 
 ## Testing
 

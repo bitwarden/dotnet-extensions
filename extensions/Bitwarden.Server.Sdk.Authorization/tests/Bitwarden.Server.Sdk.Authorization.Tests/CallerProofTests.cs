@@ -20,7 +20,7 @@ public sealed class CallerProofTests
     private static Claim[] Token(string kind) => kind switch
     {
         "person" => [new("sub", Guid.NewGuid().ToString())],
-        "organization" => [new("client_id", $"organization.{Organization}"), new("organization", Organization.ToString())],
+        "organization" => [new("client_id", $"organization.{Organization}"), new("client_sub", Organization.ToString()), new("client_type", "Organization")],
         "machine" => [new("type", "ServiceAccount"), new("organization", Organization.ToString())],
         "connector" => [new("type", "AccessConnector"), new("organization", Organization.ToString())],
         "send" => [new("type", "Send"), new("sub", "send:a-send"), new("send_id", "a-send")],

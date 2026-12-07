@@ -378,14 +378,16 @@ public sealed class ContextRequirementsHandlerTests
     }
 
     /// <summary>
-    /// An organization's API key token (an organization, no person) calling an operation that accepts one.
+    /// An organization's API key token, as the server's Identity issues it (an organization, no person), calling an
+    /// operation that accepts one.
     /// </summary>
     private static (ClaimsPrincipal Caller, HttpContext Http) OrganizationCredential(string declared, string held)
     {
         var caller = new ClaimsPrincipal(new ClaimsIdentity(
             [
                 new Claim("client_id", $"organization.{Organization}"),
-                new Claim("organization", Organization.ToString()),
+                new Claim("client_sub", Organization.ToString()),
+                new Claim("client_type", "Organization"),
                 new Claim("scope", held),
             ],
             "Bearer"));

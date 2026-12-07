@@ -158,13 +158,8 @@ internal static class CallerDelegation
             return true;
         }
 
-        if (Guid.TryParse(value, out var parsed) && parsed != Guid.Empty)
-        {
-            owner = parsed;
-            return true;
-        }
-
-        return false;
+        owner = TokenClients.Identifier(value);
+        return owner is not null;
     }
 
     /// <summary>

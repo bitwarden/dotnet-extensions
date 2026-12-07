@@ -13,8 +13,9 @@ namespace Bitwarden.Server.Sdk.Authorization;
 /// </para>
 /// <para>
 /// A person's token carries no <c>type</c>, or <c>User</c>, and a <c>sub</c> that is an identifier. An organization's
-/// API key carries a <c>client_id</c> of <c>organization.{id}</c>, the same organization in its <c>organization</c>
-/// claim, and no <c>sub</c>. Every identifier must be one: an all-zero identifier names nobody.
+/// API key carries a <c>client_id</c> of <c>organization.{id}</c>, the same organization in its <c>client_sub</c>, and
+/// no <c>sub</c>: its issuer writes the client's own <c>sub</c> and <c>type</c> claims as <c>client_sub</c> and
+/// <c>client_type</c>. Every identifier must be one: an all-zero identifier names nobody.
 /// </para>
 /// </remarks>
 internal static class TokenClients
@@ -23,6 +24,12 @@ internal static class TokenClients
     /// <see cref="FlagSubject.TypeClaim"/>'s value on a person's token, where the token carries one.
     /// </summary>
     internal const string UserType = "User";
+
+    /// <summary>
+    /// The claim an organization's API key names its organization in: the client's own <c>sub</c>, which the issuer
+    /// prefixes with <c>client_</c>.
+    /// </summary>
+    internal const string ClientSubjectClaim = "client_sub";
 
     /// <summary>
     /// The kind of client a validated token was issued to.
@@ -66,8 +73,8 @@ internal static class TokenClients
 
     /// <summary>
     /// The organization an organization's API key was issued for, or null for any other token: its
-    /// <c>client_id</c> is <c>organization.{id}</c>, its <c>organization</c> claim names the same organization, and
-    /// it has no <c>sub</c>.
+    /// <c>client_id</c> is <c>organization.{id}</c>, its <c>client_sub</c> names the same organization, and it has no
+    /// <c>sub</c>.
     /// </summary>
     /// <param name="token">The token's claims.</param>
     internal static Guid? OrganizationOf(ClaimsPrincipal token)
@@ -79,13 +86,22 @@ internal static class TokenClients
             return null;
         }
 
-        var named = Identifier(token.FindFirst(CallerRole.OrganizationClaim)?.Value);
+        var named = Identifier(token.FindFirst(ClientSubjectClaim)?.Value);
 
         return named is { } organization
             && Identifier(clientId[FlagSubject.OrganizationClientPrefix.Length..]) == organization
                 ? organization
                 : null;
     }
+
+    /// <summary>
+    /// The organization a validated token was issued for: an organization's API key's own organization, otherwise its
+    /// <c>organization</c> claim (a person's session for an organization, a machine account's or an access connector's
+    /// token); null when it names none.
+    /// </summary>
+    /// <param name="token">The token's claims.</param>
+    internal static Guid? IssuedFor(ClaimsPrincipal token) =>
+        OrganizationOf(token) ?? Identifier(token.FindFirst(CallerRole.OrganizationClaim)?.Value);
 
     /// <summary>
     /// The organization a machine account's or access connector's token acts in, or null for any other token: its
@@ -102,5 +118,11 @@ internal static class TokenClients
     /// </summary>
     /// <param name="value">The claim's value.</param>
     internal static Guid? Identifier(string? value) =>
-        Guid.TryParse(value, out var identifier) && identifier != Guid.Empty ? identifier : null;
+        Guid.TryParse(value, out var identifier) ? Identifier(identifier) : null;
+
+    /// <summary>
+    /// An identifier, or null when it is all zeros.
+    /// </summary>
+    /// <param name="value">The identifier.</param>
+    internal static Guid? Identifier(Guid value) => value != Guid.Empty ? value : null;
 }

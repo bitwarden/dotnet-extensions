@@ -4,8 +4,9 @@ using Microsoft.AspNetCore.Http;
 namespace Bitwarden.Server.Sdk.Authorization.Tests;
 
 /// <summary>
-/// An organization credential is an organization's API key (client <c>organization.{id}</c>, the same organization, no
-/// person), recognised only where the operation being called accepts one.
+/// An organization credential is an organization's API key (client <c>organization.{id}</c>, the same organization as
+/// its <c>client_sub</c>, no person, as the server's Identity issues it) or a machine's token naming an organization,
+/// recognised only where the operation being called accepts one.
 /// </summary>
 public sealed class OrganizationCredentialTests
 {
@@ -22,9 +23,16 @@ public sealed class OrganizationCredentialTests
     {
         var claims = new List<Claim>();
 
-        if (organization is not null)
+        // A machine's token names its organization in its organization claim; an organization's API key, as the server's
+        // Identity issues it, as its client's subject, with its client's type.
+        if (organization is not null && type is "ServiceAccount" or "AccessConnector")
         {
             claims.Add(new Claim(CallerRole.OrganizationClaim, organization));
+        }
+        else if (organization is not null)
+        {
+            claims.Add(new Claim(TokenClients.ClientSubjectClaim, organization));
+            claims.Add(new Claim("client_type", "Organization"));
         }
 
         // An organization's API key names it as its client unless a case says otherwise.

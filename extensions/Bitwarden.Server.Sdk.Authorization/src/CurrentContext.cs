@@ -17,11 +17,11 @@ namespace Bitwarden.Server.Sdk.Authorization;
 /// <para>
 /// <b>A product service</b> holds people's sessions, and reads its context from the session it
 /// validated and nowhere else: the person is the token's <c>sub</c>, the organization
-/// its <c>organization</c> claim, the provider a provider session's <c>provider</c> claim, the
-/// credential the kind of token it is; the client's address is the connection's, through the
-/// proxies it trusts; the device is the session's signed <c>device</c> claim, then the client's
+/// its <c>organization</c> claim (an organization's API key's <c>client_sub</c>), the provider a provider
+/// session's <c>provider</c> claim, the credential the kind of token it is; the client's address is the
+/// connection's, through the proxies it trusts; the device is the session's signed <c>device</c> claim, then the client's
 /// <c>Device-Identifier</c> header. It refuses every header only services send before
-/// authentication (<see cref="ContextRefusal"/>), so there is nothing here to ignore.
+/// authorization (<see cref="ContextRefusal"/>), so there is nothing here to ignore.
 /// </para>
 /// <para>
 /// <b>A domain service</b> is called by other services, and reads its context from the call's
@@ -274,10 +274,9 @@ internal sealed class CurrentContext(IHttpContextAccessor accessor, bool isProdu
     };
 
     /// <summary>
-    /// The organization a validated token was issued for: its <c>organization</c> claim.
+    /// The organization a validated token was issued for (<see cref="TokenClients.IssuedFor"/>).
     /// </summary>
-    private static Guid? IssuedFor(ClaimsPrincipal session) =>
-        TokenClients.Identifier(session.FindFirst(CallerRole.OrganizationClaim)?.Value);
+    private static Guid? IssuedFor(ClaimsPrincipal session) => TokenClients.IssuedFor(session);
 
     /// <summary>
     /// The validated session, or null before authentication has run or without one.

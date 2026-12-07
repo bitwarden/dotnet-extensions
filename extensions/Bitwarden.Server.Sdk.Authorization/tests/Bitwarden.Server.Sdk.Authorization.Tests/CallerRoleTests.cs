@@ -26,15 +26,17 @@ public sealed class CallerRoleTests
             claims.Add(new Claim(CurrentContext.SubjectClaim, Person.ToString()));
         }
 
-        if (organization is not null)
+        if (organization is not null && person)
         {
             claims.Add(new Claim(CallerRole.OrganizationClaim, organization.Value.ToString()));
-
-            // With no person, the organization's own API key: it names the organization as its client.
-            if (!person)
-            {
-                claims.Add(new Claim(InternalCaller.ClientClaim, $"organization.{organization.Value}"));
-            }
+        }
+        else if (organization is not null)
+        {
+            // With no person, the organization's own API key, as the server's Identity issues it: the organization is its
+            // client and its client's subject.
+            claims.Add(new Claim(InternalCaller.ClientClaim, $"organization.{organization.Value}"));
+            claims.Add(new Claim(TokenClients.ClientSubjectClaim, organization.Value.ToString()));
+            claims.Add(new Claim("client_type", "Organization"));
         }
 
         if (provider is not null)
@@ -130,7 +132,7 @@ public sealed class CallerRoleTests
 
         const string Unresolved =
             "The caller's current standing wasn't resolved for this request. A product service resolves it before "
-            + "authorization (UseCurrentStanding), on every operation that isn't open to anybody.";
+            + "authorization (UseCallerContext), on every operation that isn't open to anybody.";
 
         Assert.Equal(Unresolved, Assert.Throws<InvalidOperationException>(() => role.Role).Message);
         Assert.Equal(

@@ -75,10 +75,11 @@ internal sealed class CallerRole(IHttpContextAccessor accessor, IContext context
     }
 
     /// <summary>
-    /// The organization the current session was issued for, or null when it names none.
+    /// The organization the current session was issued for, or null when it names none
+    /// (<see cref="TokenClients.IssuedFor"/>).
     /// </summary>
     internal static Guid? IssuedFor(HttpContext http) =>
-        TokenClients.Identifier(CallerSession.Of(http)?.FindFirst(OrganizationClaim)?.Value);
+        CallerSession.Of(http) is { } session ? TokenClients.IssuedFor(session) : null;
 
     private bool IssuedForOrganizationInContext() =>
         context.OrganizationId is { } organization
@@ -114,6 +115,6 @@ internal sealed class CallerRole(IHttpContextAccessor accessor, IContext context
         return CallerStanding.Of(http)
             ?? throw new InvalidOperationException(
                 "The caller's current standing wasn't resolved for this request. A product service resolves it before "
-                + "authorization (UseCurrentStanding), on every operation that isn't open to anybody.");
+                + "authorization (UseCallerContext), on every operation that isn't open to anybody.");
     }
 }

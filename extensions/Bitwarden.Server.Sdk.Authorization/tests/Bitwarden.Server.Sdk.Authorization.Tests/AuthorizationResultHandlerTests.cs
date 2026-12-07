@@ -79,9 +79,10 @@ public sealed class AuthorizationResultHandlerTests
         Assert.Equal("The 'vault.read' scope is required.", error.GetProperty("detail").GetString());
     }
 
-    // Another handler's reason may say anything, so it is never the detail: the caller is told only "forbidden".
+    // Another handler's reason may say anything, so it is never the detail, even when it comes first: the detail is this
+    // package's own reason, given later.
     [Fact]
-    public async Task Handle_ForbiddenWithAnotherHandlersReason_Forbidden403WithTheStandardDetail()
+    public async Task Handle_ForbiddenWithAnotherHandlersReasonFirst_Forbidden403SayingThisPackagesReason()
     {
         var http = Request();
         var failure = AuthorizationFailure.Failed(

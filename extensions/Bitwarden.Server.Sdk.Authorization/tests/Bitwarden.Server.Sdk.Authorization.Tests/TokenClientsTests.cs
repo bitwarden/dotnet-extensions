@@ -58,11 +58,9 @@ public sealed class TokenClientsTests
     }
 
     [Fact]
-    public void KindOf_AnOrganizationsKey_Organization()
+    public void KindOf_AnOrganizationsKeyAsTheServerIssuesIt_Organization()
     {
-        Assert.Equal(
-            TokenClientKind.Organization,
-            TokenClients.KindOf(Token(("client_id", $"organization.{Organization}"), ("organization", Organization.ToString()))));
+        Assert.Equal(TokenClientKind.Organization, TokenClients.KindOf(ServerIssuedKey()));
     }
 
     [Fact]
@@ -83,45 +81,79 @@ public sealed class TokenClientsTests
         Assert.Null(TokenClients.PersonOf(Token(("type", "ServiceAccount"), ("sub", Person.ToString()))));
     }
 
+    /// <summary>
+    /// An organization's API key as the server's Identity issues it: the client's own <c>sub</c> and <c>type</c> claims
+    /// written as <c>client_sub</c> and <c>client_type</c>, no <c>sub</c> and no <c>organization</c>.
+    /// </summary>
+    private static ClaimsPrincipal ServerIssuedKey(string? clientId = null, string? clientSubject = null) =>
+        Token(
+            ("client_id", clientId ?? $"organization.{Organization}"),
+            ("client_sub", clientSubject ?? Organization.ToString()),
+            ("client_type", "Organization"),
+            ("scope", "api.organization"));
+
     [Fact]
-    public void OrganizationOf_ClientAndOrganizationAgree_TheOrganization()
+    public void OrganizationOf_AKeyAsTheServerIssuesIt_TheOrganization()
     {
-        Assert.Equal(
-            Organization,
-            TokenClients.OrganizationOf(Token(("client_id", $"organization.{Organization}"), ("organization", Organization.ToString()))));
+        Assert.Equal(Organization, TokenClients.OrganizationOf(ServerIssuedKey()));
     }
 
     [Fact]
     public void OrganizationOf_ASubBesideIt_Null()
     {
         Assert.Null(TokenClients.OrganizationOf(Token(
-            ("client_id", $"organization.{Organization}"), ("organization", Organization.ToString()), ("sub", Person.ToString()))));
+            ("client_id", $"organization.{Organization}"), ("client_sub", Organization.ToString()), ("sub", Person.ToString()))));
     }
 
     [Fact]
     public void OrganizationOf_AnotherClient_Null()
     {
-        Assert.Null(TokenClients.OrganizationOf(Token(("client_id", "web"), ("organization", Organization.ToString()))));
+        Assert.Null(TokenClients.OrganizationOf(ServerIssuedKey(clientId: "web")));
     }
 
     [Fact]
     public void OrganizationOf_ClientNamingAnotherOrganization_Null()
     {
-        Assert.Null(TokenClients.OrganizationOf(Token(
-            ("client_id", $"organization.{Guid.NewGuid()}"), ("organization", Organization.ToString()))));
+        Assert.Null(TokenClients.OrganizationOf(ServerIssuedKey(clientId: $"organization.{Guid.NewGuid()}")));
     }
 
     [Fact]
     public void OrganizationOf_AllZeroOrganization_Null()
     {
-        Assert.Null(TokenClients.OrganizationOf(Token(
-            ("client_id", $"organization.{Guid.Empty}"), ("organization", Guid.Empty.ToString()))));
+        Assert.Null(TokenClients.OrganizationOf(
+            ServerIssuedKey(clientId: $"organization.{Guid.Empty}", clientSubject: Guid.Empty.ToString())));
     }
 
     [Fact]
-    public void OrganizationOf_NoOrganizationClaim_Null()
+    public void OrganizationOf_NoClientSubject_Null()
     {
         Assert.Null(TokenClients.OrganizationOf(Token(("client_id", $"organization.{Organization}"))));
+    }
+
+    // The organization is the client's subject; an organization claim beside the client names nothing here.
+    [Fact]
+    public void OrganizationOf_AnOrganizationClaimInsteadOfAClientSubject_Null()
+    {
+        Assert.Null(TokenClients.OrganizationOf(Token(
+            ("client_id", $"organization.{Organization}"), ("organization", Organization.ToString()))));
+    }
+
+    [Fact]
+    public void IssuedFor_AKeyAsTheServerIssuesIt_ItsOrganization()
+    {
+        Assert.Equal(Organization, TokenClients.IssuedFor(ServerIssuedKey()));
+    }
+
+    [Fact]
+    public void IssuedFor_APersonsSessionForAnOrganization_ItsOrganizationClaim()
+    {
+        Assert.Equal(Organization, TokenClients.IssuedFor(Token(("sub", Person.ToString()), ("organization", Organization.ToString()))));
+    }
+
+    [Fact]
+    public void IssuedFor_APersonsSessionNamingNone_Null()
+    {
+        Assert.Null(TokenClients.IssuedFor(Token(("sub", Person.ToString()))));
     }
 
     [Theory]

@@ -238,7 +238,8 @@ public static class OperationAuthorization
 
     /// <summary>
     /// Refuses an operation that accepts a Send credential without demanding a scope and
-    /// forbidding a user and an organization, or that also accepts an organization credential.
+    /// forbidding a user and an organization, or that also accepts an organization credential or
+    /// names an organization or provider in its request.
     /// </summary>
     /// <param name="name">The operation, for the message that refuses it.</param>
     /// <param name="metadata">Its endpoint metadata, already settled.</param>
@@ -261,7 +262,8 @@ public static class OperationAuthorization
             || metadata.OfType<NamesProviderAttribute>().Any())
         {
             throw new InvalidOperationException(
-                $"'{name}' accepts a Send credential; it can't also accept an organization's.");
+                $"'{name}' accepts a Send credential; it can't also accept an organization's credential "
+                + "or name an organization or provider in its request.");
         }
     }
 

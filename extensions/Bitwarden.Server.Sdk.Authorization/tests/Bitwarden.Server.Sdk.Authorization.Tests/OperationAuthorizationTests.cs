@@ -499,7 +499,7 @@ public sealed class OperationAuthorizationTests
             refusal.Message);
     }
 
-    public static TheoryData<Attribute> AlsoOrganizations() => new()
+    public static TheoryData<Attribute> AlsoAnOwner() => new()
     {
         new AcceptsOrganizationCredentialAttribute("widgets.organization"),
         new NamesOrganizationAttribute(),
@@ -507,13 +507,16 @@ public sealed class OperationAuthorizationTests
     };
 
     [Theory]
-    [MemberData(nameof(AlsoOrganizations))]
-    public void CheckAcceptsSendCredential_AlsoAnOrganizations_Refused(Attribute declaration)
+    [MemberData(nameof(AlsoAnOwner))]
+    public void CheckAcceptsSendCredential_AlsoAnOrganizationsCredentialOrANamedOwner_RefusedNamingAllThree(Attribute declaration)
     {
         var refusal = Assert.Throws<InvalidOperationException>(() =>
             OperationAuthorization.CheckAcceptsSendCredential(Operation, new List<object> { SendOnly(), declaration }));
 
-        Assert.Equal("'GetWidget' accepts a Send credential; it can't also accept an organization's.", refusal.Message);
+        Assert.Equal(
+            "'GetWidget' accepts a Send credential; it can't also accept an organization's credential or name an "
+            + "organization or provider in its request.",
+            refusal.Message);
     }
 
     [Fact]

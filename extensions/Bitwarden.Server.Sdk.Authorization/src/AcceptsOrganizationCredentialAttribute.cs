@@ -10,7 +10,7 @@ namespace Bitwarden.Server.Sdk.Authorization;
 /// <c>sub</c>, and a token naming no person is refused <c>401</c> (<see cref="PersonSessionTokens"/>).
 /// An organization's API key is the exception the Public API serves: a customer's script or
 /// directory sync acting as the organization, with nobody behind it. Identity issues it a token
-/// carrying <c>organization</c> and no <c>sub</c> (<c>client_credentials</c> for
+/// naming the organization in <c>client_sub</c>, with no <c>sub</c> (<c>client_credentials</c> for
 /// <c>organization.{id}</c>). A machine account's or access connector's token, which acts in one
 /// organization, is accepted the same way. An operation carrying this attribute accepts these tokens
 /// too; every other operation keeps refusing them.
@@ -18,7 +18,8 @@ namespace Bitwarden.Server.Sdk.Authorization;
 /// <para>
 /// What such a request is:
 /// <list type="bullet">
-/// <item>Its organization is the token's <c>organization</c>. A request carrying
+/// <item>Its organization is the one the token was issued for: an API key's <c>client_sub</c>, a machine
+/// account's or access connector's <c>organization</c>. A request carrying
 /// <c>Bitwarden-Organization</c>, naming that organization or another, is refused <c>400</c>, as
 /// any request to a product service carrying a context header is
 /// (<see cref="ContextRefusal"/>).</item>

@@ -19,8 +19,9 @@ namespace Bitwarden.Server.Sdk.Authorization;
 /// <para>
 /// Refused rather than ignored. A caller sending one has misunderstood which kind of service this
 /// is, and silently answering for the session instead of what they named would hide the mistake
-/// until it mattered. Refused before authentication, as one list, so the answer does not depend on
-/// whether the token was any good: the headers are wrong here whoever sends them.
+/// until it mattered. Refused before authorization, as one list, so the answer does not depend on
+/// whether the token was any good: the headers are wrong here whoever sends them. Authentication, which runs first,
+/// never answers a request itself.
 /// </para>
 /// </remarks>
 /// <param name="next">The rest of the pipeline.</param>

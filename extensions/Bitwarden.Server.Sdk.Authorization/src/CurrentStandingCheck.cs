@@ -89,8 +89,8 @@ internal sealed class CurrentStandingCheck
             }
             catch (NotFoundException)
             {
-                // Written here, as every other refusal in this package is, so a host needs no exception handler of its
-                // own to answer it.
+                // Written here, as the package's authorization and context refusals are, so a host needs no exception
+                // handler of its own to answer it.
                 await ErrorDocument.WriteAsync(http, StatusCodes.Status404NotFound, ErrorDetails.NotFound);
                 return;
             }

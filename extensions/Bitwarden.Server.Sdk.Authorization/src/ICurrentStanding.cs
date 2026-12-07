@@ -11,8 +11,8 @@ namespace Bitwarden.Server.Sdk.Authorization;
 /// exchanged; a person removed or demoted since still holds the session for the rest of its life. So a product service
 /// asks this, once per request, before authorization runs, and authorizes from the answer
 /// (<see cref="ICallerRole"/>), never from the role the session was issued with. A product service that adds
-/// <see cref="Microsoft.AspNetCore.Builder.CallerAuthorizationApplicationBuilderExtensions.UseCurrentStanding"/> without one registered fails at
-/// startup.
+/// <see cref="Microsoft.AspNetCore.Builder.CallerAuthorizationApplicationBuilderExtensions.UseCallerContext"/> without one registered fails
+/// at startup.
 /// </para>
 /// <para>
 /// The service that owns the standing implements it in its client package, from its cache first.

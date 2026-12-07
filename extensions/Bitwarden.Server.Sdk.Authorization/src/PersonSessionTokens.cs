@@ -29,7 +29,10 @@ namespace Bitwarden.Server.Sdk.Authorization;
 /// <para>
 /// Applied after every other configuration of the scheme, including a test host's, and wrapping
 /// whatever <see cref="JwtBearerEvents.OnTokenValidated"/> was already there rather than
-/// replacing it. A refusal that callback gave stands. A token it accepted is still checked here.
+/// replacing it. A refusal that callback gave stands. A token it accepted is still checked here. A scheme whose
+/// events come from <see cref="Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions.EventsType"/> ignores
+/// <see cref="JwtBearerOptions.Events"/>, so the check could never run: such a product service is stopped as the host
+/// starts (<see cref="PersonSessionTokensCheck"/>).
 /// </para>
 /// </remarks>
 /// <param name="identity">Which service this is: only a product service is called with a person's session.</param>
@@ -40,11 +43,25 @@ internal sealed class PersonSessionTokens(IServiceIdentity identity) : IPostConf
     /// </summary>
     internal const string Failure = "The token names no person, and this is a product service, called by people.";
 
+    /// <summary>
+    /// Why a product service's Bearer scheme was refused.
+    /// </summary>
+    internal const string EventsTypeRefused =
+        "A product service's Bearer scheme can't take its events from JwtBearerOptions.EventsType: the scheme then "
+        + "ignores JwtBearerOptions.Events, where a token naming no person is refused. Set Events instead.";
+
+    /// <inheritdoc />
+    /// <exception cref="InvalidOperationException">A product service's Bearer scheme sets <c>EventsType</c>.</exception>
     public void PostConfigure(string? name, JwtBearerOptions options)
     {
         if (name != JwtBearerDefaults.AuthenticationScheme || !identity.IsProductService)
         {
             return;
+        }
+
+        if (options.EventsType is not null)
+        {
+            throw new InvalidOperationException(EventsTypeRefused);
         }
 
         options.Events ??= new JwtBearerEvents();

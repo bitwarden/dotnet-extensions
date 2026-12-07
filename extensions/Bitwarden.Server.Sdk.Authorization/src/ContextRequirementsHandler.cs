@@ -51,17 +51,7 @@ internal sealed class ContextRequirementsHandler(IContext context, ICallerRole c
             return Task.CompletedTask;
         }
 
-        // A person's session naming an organization or provider is answered from what they hold there now, never from
-        // the session alone. Where the standing check should have resolved it, on an operation that isn't open to
-        // anybody, and nothing did (an operation authenticated by a scheme the check didn't see, or a pipeline that
-        // resolves it too late), the request is refused rather than trusted. A request that reached no operation has
-        // nothing to authorize: routing answers it.
-        if (identity.IsProductService
-            && http?.GetEndpoint() is { } endpoint
-            && endpoint.Metadata.GetMetadata<IAllowAnonymous>() is null
-            && CurrentContext.Subject(http) is not null
-            && (CallerRole.IssuedFor(http) is not null || CallerRole.ProviderIssuedFor(http) is not null)
-            && CallerStanding.Of(http) is null)
+        if (StandingIsUnresolved(identity.IsProductService, http))
         {
             authorization.Fail(new AuthorizationFailureReason(this, StandingUnresolved));
             return Task.CompletedTask;
@@ -122,6 +112,27 @@ internal sealed class ContextRequirementsHandler(IContext context, ICallerRole c
     /// Why a person's request was refused when their current standing wasn't resolved.
     /// </summary>
     internal const string StandingUnresolved = "The caller's current standing in what their session names wasn't resolved.";
+
+    /// <summary>
+    /// Whether a person's session names an organization or provider whose current standing should have been resolved
+    /// and wasn't.
+    /// </summary>
+    /// <remarks>
+    /// Such a session is answered from what the person holds there now, never from the session alone. Where the
+    /// standing check should have resolved it, on an operation that isn't open to anybody, and nothing did (a host
+    /// without the check, an operation authenticated by a scheme the check didn't see, or a pipeline that resolves it
+    /// too late), every requirement refuses the request rather than trust it. A request that reached no operation has
+    /// nothing to authorize: routing answers it.
+    /// </remarks>
+    /// <param name="isProductService">Whether this is a product service, the only kind holding people's sessions.</param>
+    /// <param name="http">The request.</param>
+    internal static bool StandingIsUnresolved(bool isProductService, HttpContext? http) =>
+        isProductService
+        && http?.GetEndpoint() is { } endpoint
+        && endpoint.Metadata.GetMetadata<IAllowAnonymous>() is null
+        && CurrentContext.Subject(http) is not null
+        && (CallerRole.IssuedFor(http) is not null || CallerRole.ProviderIssuedFor(http) is not null)
+        && CallerStanding.Of(http) is null;
 
     private static bool Satisfies(ContextRequirement requirement, bool present) => requirement switch
     {
