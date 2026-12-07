@@ -13,11 +13,6 @@ namespace Bitwarden.Server.Sdk.RateLimiting;
 /// </summary>
 internal sealed class IpRateLimiting
 {
-    /// <summary>
-    /// The error code of a refusal.
-    /// </summary>
-    public const string TooManyRequests = "too-many-requests";
-
     private const string PeriodForm = "a whole number without a leading zero or spaces, then s (seconds), m (minutes), h (hours) or d (days), for example 1m";
 
     private readonly IpRateLimitOptions _options;

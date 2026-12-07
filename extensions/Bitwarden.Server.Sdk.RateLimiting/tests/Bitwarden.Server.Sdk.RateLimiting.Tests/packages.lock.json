@@ -67,8 +67,8 @@
       },
       "Bitwarden.Server.Sdk.Errors": {
         "type": "Transitive",
-        "resolved": "0.1.0",
-        "contentHash": "AXddz0SIBU/9MOC121D0Dt9XTek/xk7auW0Vr6o/8H+gQ/NgkBG6MfYqBQ5NKVEuyN5TUPDEoLSmIZ+n9Ryosg=="
+        "resolved": "0.2.0",
+        "contentHash": "h3/AuuvWdwE4GL/1eMI0R+qPxLs4KzN6ogaQI4H6s+CFCQYk6UqxRXXOl6JtsKjNX25sEW1UmVK6b++2DXXEsg=="
       },
       "Bitwarden.Server.Sdk.Resources.Caching.Abstractions": {
         "type": "Transitive",
@@ -366,7 +366,7 @@
           "Bitwarden.Server.Sdk.Context": "[0.1.0, )",
           "Bitwarden.Server.Sdk.CryptoPrimitives": "[0.2.0, )",
           "Bitwarden.Server.Sdk.Environment": "[0.1.0, )",
-          "Bitwarden.Server.Sdk.Errors": "[0.1.0, )",
+          "Bitwarden.Server.Sdk.Errors": "[0.2.0, )",
           "Bitwarden.Server.Sdk.Resources.Caching.Abstractions": "[0.2.0, )",
           "StackExchange.Redis": "[2.13.17, )"
         }
