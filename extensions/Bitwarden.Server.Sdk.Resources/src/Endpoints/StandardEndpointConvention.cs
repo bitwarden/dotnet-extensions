@@ -107,7 +107,8 @@ internal static class StandardEndpointConvention
                 name,
                 organization,
                 provider,
-                method.GetParameters().Select(parameter => (parameter.Name ?? string.Empty, parameter.ParameterType)),
+                (endpoint as RouteEndpointBuilder)?.RoutePattern.Parameters.Select(parameter => parameter.Name) ?? [],
+                method.GetParameters().Select(parameter => parameter.ParameterType),
                 endpoint.Metadata);
         }
 
