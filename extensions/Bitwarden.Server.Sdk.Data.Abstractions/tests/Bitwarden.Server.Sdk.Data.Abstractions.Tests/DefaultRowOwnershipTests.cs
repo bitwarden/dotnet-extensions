@@ -21,7 +21,9 @@ public sealed class DefaultRowOwnershipTests
 
         var actual = Assert.Throws<ForbiddenException>(() => ownership.RequireOrganization());
 
-        Assert.Contains("no organization is in scope", actual.Message);
+        Assert.Equal(
+            "This data belongs to an organization, and no organization is in scope for this request.",
+            actual.Message);
     }
 
     [Fact]
@@ -34,11 +36,13 @@ public sealed class DefaultRowOwnershipTests
     }
 
     [Fact]
-    public void RequireUser_WithNoneInScope_ThrowsForbidden()
+    public void RequireUser_WithNoneInScope_ThrowsForbiddenNamingTheMissingOwner()
     {
         var ownership = new DefaultRowOwnership(new FixedContext());
 
-        Assert.Throws<ForbiddenException>(() => ownership.RequireUser());
+        var actual = Assert.Throws<ForbiddenException>(() => ownership.RequireUser());
+
+        Assert.Equal("This data belongs to a user, and no user is in scope for this request.", actual.Message);
     }
 
     [Fact]
@@ -51,11 +55,13 @@ public sealed class DefaultRowOwnershipTests
     }
 
     [Fact]
-    public void RequireProvider_WithNoneInScope_ThrowsForbidden()
+    public void RequireProvider_WithNoneInScope_ThrowsForbiddenNamingTheMissingOwner()
     {
         var ownership = new DefaultRowOwnership(new FixedContext());
 
-        Assert.Throws<ForbiddenException>(() => ownership.RequireProvider());
+        var actual = Assert.Throws<ForbiddenException>(() => ownership.RequireProvider());
+
+        Assert.Equal("This data belongs to a provider, and no provider is in scope for this request.", actual.Message);
     }
 
     [Fact]

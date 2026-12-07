@@ -11,7 +11,7 @@ public static class CallerScopes
     /// Whether the token carries a scope.
     /// </summary>
     /// <param name="caller">The authenticated caller.</param>
-    /// <param name="scope">The scope.</param>
+    /// <param name="scope">The scope to look for, such as <c>widgets.read</c>.</param>
     /// <returns>True when one of its <c>scope</c> claims is exactly it.</returns>
     public static bool Holds(ClaimsPrincipal caller, string scope) =>
         caller.FindAll("scope").Any(claim => string.Equals(claim.Value, scope, StringComparison.Ordinal));

@@ -26,7 +26,7 @@ public sealed class DiscoveredIssuerTokensTests : IDisposable
     {
         _discovery = new Discovery(Issuer) { Key = new RsaSecurityKey(_first) { KeyId = "first" } };
         _http = new HttpClient(_discovery);
-        _tokens = new DiscoveredIssuerTokens(new Uri("http://issuer.invalid:33656/"), _http);
+        _tokens = new DiscoveredIssuerTokens(new Uri("http://issuer.invalid:33656/"), _http, requireHttps: false);
     }
 
     public void Dispose()
@@ -38,6 +38,56 @@ public sealed class DiscoveredIssuerTokensTests : IDisposable
     }
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public void Constructor_NoAuthority_Throws()
+    {
+        Assert.Equal("authority", Assert.Throws<ArgumentNullException>(() => new DiscoveredIssuerTokens(null!, _http)).ParamName);
+    }
+
+    [Fact]
+    public void Constructor_NoHttpClient_Throws()
+    {
+        Assert.Equal(
+            "http",
+            Assert.Throws<ArgumentNullException>(() => new DiscoveredIssuerTokens(new Uri("http://issuer.invalid/"), null!)).ParamName);
+    }
+
+    [Fact]
+    public void Constructor_AnHttpAuthorityWhereHttpsIsRequired_Throws()
+    {
+        var refusal = Assert.Throws<ArgumentException>(() => new DiscoveredIssuerTokens(new Uri("http://issuer.invalid/"), _http));
+
+        Assert.Equal("authority", refusal.ParamName);
+        Assert.Equal(
+            "The issuer's authority 'http://issuer.invalid/' isn't HTTPS. Use its HTTPS address, or pass requireHttps: false "
+            + "in development. (Parameter 'authority')",
+            refusal.Message);
+    }
+
+    [Fact]
+    public void Constructor_AnHttpsAuthority_IsAccepted()
+    {
+        _ = new DiscoveredIssuerTokens(new Uri("https://issuer.invalid/"), _http);
+    }
+
+    [Fact]
+    public async Task Validate_NoToken_Throws()
+    {
+        var refusal = await Assert.ThrowsAsync<ArgumentNullException>(() => _tokens.ValidateAsync(null!, Token));
+
+        Assert.Equal("token", refusal.ParamName);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task Validate_ABlankToken_Throws(string token)
+    {
+        var refusal = await Assert.ThrowsAsync<ArgumentException>(() => _tokens.ValidateAsync(token, Token));
+
+        Assert.Equal("token", refusal.ParamName);
+    }
 
     [Fact]
     public async Task ATokenTheIssuerSigned_Valid_WithItsClaims()

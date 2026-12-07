@@ -19,8 +19,8 @@ namespace Bitwarden.Server.Sdk.Authorization;
 /// <list type="bullet">
 ///   <item><description>
 ///     <c>User</c>: keyed by the person (<c>sub</c>), or anonymous. Its organizations are those the token
-///     lists (<c>organizations</c>), or, for a client that is an organization (<c>client_id</c>
-///     <c>organization.{id}</c>) and lists none, that organization (<c>organization</c>).
+///     lists (<c>organizations</c>), or, for an organization's API key (<c>client_id</c>
+///     <c>organization.{id}</c>) that lists none, that organization (<c>client_sub</c>).
 ///   </description></item>
 ///   <item><description>
 ///     <c>Organization</c>: keyed by the organization (<c>organization</c>).
@@ -115,10 +115,7 @@ public sealed record FlagSubject(FlagSubjectKind Kind, Guid? Key, IReadOnlyList<
             _ => new FlagSubject(
                 FlagSubjectKind.User,
                 Identifier(token, CurrentContext.SubjectClaim),
-                Listed(token) ?? (organization is { } named
-                    && token.FindFirst("client_id")?.Value?.StartsWith(OrganizationClientPrefix, StringComparison.Ordinal) == true
-                        ? [named]
-                        : null)),
+                Listed(token) ?? (TokenClients.OrganizationOf(token) is { } key ? [key] : null)),
         };
     }
 
@@ -144,8 +141,8 @@ public sealed record FlagSubject(FlagSubjectKind Kind, Guid? Key, IReadOnlyList<
         Guid[] organizations =
         [
             .. token.FindAll(CurrentContext.OrganizationsClaim)
-                .Select(claim => Guid.TryParse(claim.Value, out var organization) ? organization : Guid.Empty)
-                .Where(organization => organization != Guid.Empty)
+                .Select(claim => TokenClients.Identifier(claim.Value))
+                .OfType<Guid>()
                 .Distinct(),
         ];
 
@@ -153,5 +150,5 @@ public sealed record FlagSubject(FlagSubjectKind Kind, Guid? Key, IReadOnlyList<
     }
 
     private static Guid? Identifier(ClaimsPrincipal token, string claim) =>
-        Guid.TryParse(token.FindFirst(claim)?.Value, out var value) && value != Guid.Empty ? value : null;
+        TokenClients.Identifier(token.FindFirst(claim)?.Value);
 }
