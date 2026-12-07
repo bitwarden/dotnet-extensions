@@ -115,7 +115,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddSingleton<IServiceIdentity>(new WidgetServiceIdentity());
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddBitwardenAuthentication();
-builder.Services.AddCallerAuthorization(isProductService: false);
+builder.Services.AddCallerAuthorization();
 builder.Services.AddIdempotencyKeys(builder.Configuration);
 
 var app = builder.Build();
