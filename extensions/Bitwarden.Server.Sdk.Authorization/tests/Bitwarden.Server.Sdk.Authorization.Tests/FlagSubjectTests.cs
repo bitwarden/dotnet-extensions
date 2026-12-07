@@ -1,0 +1,128 @@
+using System.Security.Claims;
+using Bitwarden.Server.Sdk.Context;
+
+namespace Bitwarden.Server.Sdk.Authorization.Tests;
+
+/// <summary>
+/// The party a token's feature flags are evaluated for, by the kind of client it was issued to, and when two such
+/// parties are the same one.
+/// </summary>
+public sealed class FlagSubjectTests
+{
+    private static readonly Guid Person = new("a1000000-0000-4000-8000-00000000000a");
+    private static readonly Guid OrganizationA = new("a0000000-0000-4000-8000-0000000000aa");
+    private static readonly Guid OrganizationB = new("b0000000-0000-4000-8000-0000000000bb");
+    private static readonly Guid Machine = new("c0000000-0000-4000-8000-0000000000cc");
+    private static readonly Guid Connector = new("d0000000-0000-4000-8000-0000000000dd");
+
+    private static ClaimsPrincipal Token(params (string Type, string Value)[] claims) =>
+        new(new ClaimsIdentity(claims.Select(c => new Claim(c.Type, c.Value)), "Bearer"));
+
+    [Fact]
+    public void Of_APersonsToken_IsThePersonWithTheOrganizationsItLists()
+    {
+        var subject = FlagSubject.Of(Token(
+            ("sub", Person.ToString()),
+            ("organizations", OrganizationA.ToString()),
+            ("organizations", OrganizationB.ToString()),
+            ("organizations", OrganizationA.ToString()),
+            ("organizations", "not-an-identifier")));
+
+        Assert.Equal(FlagSubjectKind.User, subject.Kind);
+        Assert.Equal(Person, subject.Key);
+        Assert.Equal([OrganizationA, OrganizationB], subject.Organizations);
+    }
+
+    [Fact]
+    public void Of_ATokenNamingNobody_IsAnonymous()
+    {
+        Assert.Equal(FlagSubject.Anonymous, FlagSubject.Of(Token()));
+    }
+
+    // An organization's API key, as the server's Identity issues it, lists no organizations and is in the one it is.
+    [Fact]
+    public void Of_AnOrganizationsClientListingNone_IsInThatOrganization()
+    {
+        var subject = FlagSubject.Of(Token(
+            ("client_id", $"organization.{OrganizationA}"), ("client_sub", OrganizationA.ToString()), ("client_type", "Organization")));
+
+        Assert.Equal(new FlagSubject(FlagSubjectKind.User, null, [OrganizationA]), subject);
+    }
+
+    // Only an organization's client: another client's organization claim lists nothing.
+    [Fact]
+    public void Of_AnotherClientsOrganizationClaim_ListsNothing()
+    {
+        var subject = FlagSubject.Of(Token(("client_id", "web"), ("organization", OrganizationA.ToString())));
+
+        Assert.Equal(FlagSubject.Anonymous, subject);
+    }
+
+    [Fact]
+    public void Of_AnOrganizationsToken_IsTheOrganization()
+    {
+        var subject = FlagSubject.Of(Token(("type", "Organization"), ("organization", OrganizationA.ToString())));
+
+        Assert.Equal(new FlagSubject(FlagSubjectKind.Organization, OrganizationA, null), subject);
+    }
+
+    [Fact]
+    public void Of_AMachineAccountsToken_IsTheMachineAccount()
+    {
+        var subject = FlagSubject.Of(Token(
+            ("type", "ServiceAccount"), ("service_account", Machine.ToString()), ("organization", OrganizationA.ToString())));
+
+        Assert.Equal(new FlagSubject(FlagSubjectKind.ServiceAccount, Machine, null), subject);
+    }
+
+    [Fact]
+    public void Of_AMachineAccountsTokenNamingNoAccount_IsItsOrganization()
+    {
+        var subject = FlagSubject.Of(Token(("type", "ServiceAccount"), ("organization", OrganizationA.ToString())));
+
+        Assert.Equal(new FlagSubject(FlagSubjectKind.ServiceAccount, OrganizationA, null), subject);
+    }
+
+    [Fact]
+    public void Of_AnAccessConnectorsToken_IsTheConnectorWithItsOrganization()
+    {
+        var subject = FlagSubject.Of(Token(
+            ("type", "AccessConnector"), ("access_connector", Connector.ToString()), ("organization", OrganizationA.ToString())));
+
+        Assert.Equal(new FlagSubject(FlagSubjectKind.AccessConnector, Connector, [OrganizationA]), subject);
+    }
+
+    [Fact]
+    public void Of_ASendsToken_IsAnonymous()
+    {
+        var subject = FlagSubject.Of(Token(("type", "Send"), ("sub", Person.ToString())));
+
+        Assert.Equal(FlagSubject.Anonymous, subject);
+    }
+
+    [Fact]
+    public void Equals_TheSameOrganizationsInAnotherOrder_IsTheSameSubject()
+    {
+        var first = new FlagSubject(FlagSubjectKind.User, Person, [OrganizationA, OrganizationB]);
+        var second = new FlagSubject(FlagSubjectKind.User, Person, [OrganizationB, OrganizationA]);
+
+        Assert.Equal(first, second);
+        Assert.Equal(first.GetHashCode(), second.GetHashCode());
+    }
+
+    [Fact]
+    public void Equals_NoOrganizationsAndAnEmptyList_IsTheSameSubject()
+    {
+        Assert.Equal(new FlagSubject(FlagSubjectKind.User, Person, null), new FlagSubject(FlagSubjectKind.User, Person, []));
+    }
+
+    [Fact]
+    public void Equals_AnotherKindKeyOrOrganization_IsAnotherSubject()
+    {
+        var subject = new FlagSubject(FlagSubjectKind.User, Person, [OrganizationA]);
+
+        Assert.NotEqual(subject, new FlagSubject(FlagSubjectKind.Organization, Person, [OrganizationA]));
+        Assert.NotEqual(subject, new FlagSubject(FlagSubjectKind.User, Machine, [OrganizationA]));
+        Assert.NotEqual(subject, new FlagSubject(FlagSubjectKind.User, Person, [OrganizationB]));
+    }
+}

@@ -1,6 +1,4 @@
-using System.Net.Mime;
 using Bitwarden.Server.Sdk.Context;
-using Bitwarden.Server.Sdk.Errors;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -14,13 +12,13 @@ namespace Bitwarden.Server.Sdk.Authorization;
 /// <para>
 /// After authentication, because only an internal service token's caller is believed
 /// (<see cref="InternalCaller"/>); from anybody else the headers are ignored and the context is empty.
-/// From a service, a call carrying context must carry one <see cref="BitwardenHeaders.Delegation"/>:
-/// a context token Identity signed for this service and that caller (<see cref="CallerDelegation"/>).
-/// Missing beside a plain header, forged, expired, addressed elsewhere or issued to another caller, and
-/// the call is refused <c>401</c> before the operation runs; a call carrying no context at all
-/// has an empty context. Its context is then the token's: a malformed
-/// <see cref="BitwardenHeaders.Context"/> object in it, or a plain header that disagrees with it, is
-/// refused <c>400</c>, so nothing reading the plain headers can be told something else.
+/// From a service, the context is what its context token says, and <see cref="CallerDelegation"/>
+/// refuses a call whose token or headers can't be believed, before the operation runs.
+/// </para>
+/// <para>
+/// An asserted context naming a person is refused <c>403</c> on its first hop unless the operation accepts
+/// it from this caller (<see cref="AcceptsAssertedContextAttribute"/>). A later hop is not asked again: the
+/// context was admitted where it was first asserted.
 /// </para>
 /// </remarks>
 /// <param name="next">The rest of the pipeline.</param>
@@ -30,7 +28,7 @@ internal sealed class ContextHeaders(RequestDelegate next)
 
     public async Task InvokeAsync(HttpContext http)
     {
-        if (InternalCaller.Is(http.User))
+        if (InternalCaller.Is(CallerSession.Of(http)))
         {
             var verified = await CallerDelegation.VerifyAsync(http);
 
@@ -47,7 +45,7 @@ internal sealed class ContextHeaders(RequestDelegate next)
                     http.RequestServices.GetRequiredService<ILogger<ContextHeaders>>().LogWarning(
                         "Refused an asserted context naming a person: {Operation} accepts only a delegated one. Called by {Client}.",
                         http.GetEndpoint()?.DisplayName,
-                        http.User.FindFirst(InternalCaller.ClientClaim)?.Value);
+                        CallerSession.Of(http)?.FindFirst(InternalCaller.ClientClaim)?.Value);
 
                     await RefuseAsync(
                         http,
@@ -79,7 +77,7 @@ internal sealed class ContextHeaders(RequestDelegate next)
         }
 
         var accepted = http.GetEndpoint()?.Metadata.GetMetadata<AcceptsAssertedContextAttribute>();
-        return accepted is null || !accepted.Admits(http.User.FindFirst(InternalCaller.ClientClaim)?.Value);
+        return accepted is null || !accepted.Admits(CallerSession.Of(http)?.FindFirst(InternalCaller.ClientClaim)?.Value);
     }
 
     /// <summary>
@@ -93,42 +91,10 @@ internal sealed class ContextHeaders(RequestDelegate next)
     internal static VerifiedContext? Verified(HttpContext http) =>
         http.Items.TryGetValue(Key, out var verified) ? verified as VerifiedContext : null;
 
-    /// <summary>
-    /// What <see cref="BitwardenHeaders.Context"/> carried, as the context token signed it.
-    /// </summary>
-    internal static ContextValue? Read(HttpContext http) => Verified(http)?.Context;
 
     /// <summary>
     /// Answers <c>400</c> (or the status given) in the standard error shape, pointing at the header.
     /// </summary>
-    internal static async Task RefuseAsync(HttpContext http, string header, string detail, int status = StatusCodes.Status400BadRequest)
-    {
-        http.Response.StatusCode = status;
-        http.Response.ContentType = MediaTypeNames.Application.Json;
-
-        await http.Response.WriteAsJsonAsync(new ErrorResponse
-        {
-            Errors =
-            [
-                new Error
-                {
-                    Status = status.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                    Code = status switch
-                    {
-                        StatusCodes.Status401Unauthorized => ErrorCodes.Unauthenticated,
-                        StatusCodes.Status403Forbidden => ErrorCodes.Forbidden,
-                        _ => ErrorCodes.InvalidRequest,
-                    },
-                    Title = status switch
-                    {
-                        StatusCodes.Status401Unauthorized => ErrorTitles.Unauthenticated,
-                        StatusCodes.Status403Forbidden => ErrorTitles.Forbidden,
-                        _ => ErrorTitles.InvalidRequest,
-                    },
-                    Detail = detail,
-                    Source = new ErrorSource { Header = header },
-                },
-            ],
-        });
-    }
+    internal static Task RefuseAsync(HttpContext http, string header, string detail, int status = StatusCodes.Status400BadRequest) =>
+        ErrorDocument.WriteAsync(http, status, detail, header);
 }
