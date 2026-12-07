@@ -36,6 +36,16 @@ Bitwarden.Server.Sdk.Authentication.
 - **Product or domain service.** A product service is called by people and fills `IContext` from their session. A
   domain service is called with the calling service's own token, never a person's, and believes a context only from
   the context token Identity signed for that one call. "Know what each kind of service believes" below has the detail.
+- **Current standing.** A product service authorizes a person from what they hold now, never from the role their
+  session was issued with: `ICurrentStanding` answers, once per request, before authorization. A session naming an
+  organization or provider the person no longer holds is refused before any handler, and one whose standing wasn't
+  read is refused at authorization rather than trusted from its claims.
+- **Believed identities.** The package's own checks and `IContext` read identity, scopes and context only from the
+  Bearer scheme's identity, which the package types `Bearer`, and identities whose authentication type the service
+  names in `CallerAuthorizationOptions.TrustedAuthenticationTypes`. Another scheme's identity proves nothing to them.
+- **Kinds of token.** A token is read as the server reads it: its `type` first (`ServiceAccount`, `AccessConnector`,
+  `Send`), then an organization API key's client (`organization.{id}`, naming the same organization in `client_sub`,
+  no `sub`), and only then a person's `sub`. An identifier that is all zeros names nobody.
 - **Delegated or asserted context.** A context token is either delegated, proven by a person's, organization's or
   machine account's own token, or asserted, the calling service's own word.
 - **The most specific declaration wins.** `AuthorizationDefaults` says what a service's operations demand, and
@@ -55,38 +65,26 @@ A host that doesn't build on Bitwarden.Server.Sdk.Service registers the package 
 in `Program.cs`:
 
 ```csharp
-using Bitwarden.Server.Sdk.Authorization;
 using Bitwarden.Server.Sdk.Context;
-
-// A domain service, which other services call. A product service, which people call with their own session, is true;
-// its IServiceIdentity.IsProductService must be true as well.
-var isProductService = false;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // The authorization reads both of these; Bitwarden.Server.Sdk.Service registers them for every service.
-builder.Services.AddSingleton<IServiceIdentity>(new WidgetServiceIdentity(isProductService));
+// IServiceIdentity is the one place a service says whether it is a product service.
+builder.Services.AddSingleton<IServiceIdentity>(new WidgetServiceIdentity());
 builder.Services.AddSingleton(TimeProvider.System);
 
 builder.Services.AddBitwardenAuthentication();
-builder.Services.AddCallerAuthorization(isProductService);
+builder.Services.AddCallerAuthorization();
+
+// A product service also registers where a person's current standing is read (ICurrentStanding): the service that
+// owns the standing provides it in its client package.
 
 var app = builder.Build();
 
 app.UseForwardedClientAddress();
-
-if (isProductService)
-{
-    app.UseContextRefusal();
-}
-
 app.UseBitwardenAuthentication();
-
-if (!isProductService)
-{
-    app.UseContextHeaders();
-}
-
+app.UseCallerContext();
 app.UseAuthorization();
 app.UseCallChainCheck();
 
@@ -96,22 +94,22 @@ app.Run();
 
 internal sealed record CallerAnswer(Guid? OrganizationId, Guid? UserId);
 
-internal sealed class WidgetServiceIdentity(bool isProductService) : IServiceIdentity
+// A domain service, which other services call. A product service, which people call with their own session, says true.
+internal sealed class WidgetServiceIdentity : IServiceIdentity
 {
     public string Name => "widget-service";
 
     public string Title => "Widget Service";
 
-    public bool IsProductService => isProductService;
+    public bool IsProductService => false;
 }
 ```
 
-| Middleware                    | Where                                   | What it does                                                                                                                                                                                                                     |
-| ----------------------------- | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `UseForwardedClientAddress()` | Before anything reads the connection    | Takes the address and scheme from `X-Forwarded-For` and `X-Forwarded-Proto` only when a trusted proxy sent them.                                                                                                                 |
-| `UseContextRefusal()`         | Product services, before authentication | Refuses `400` a request carrying any context header, whoever sends it.                                                                                                                                                           |
-| `UseContextHeaders()`         | Domain services, after authentication   | Believes another service's context only as its signed token says: `401` for a missing or forged token, `400` for a malformed or disagreeing context, `403` for an asserted person at an operation that doesn't admit the caller. |
-| `UseCallChainCheck()`         | After authorization                     | Keeps the chain of services a call passed through, and notices a call back into this service.                                                                                                                                    |
+| Middleware                    | Where                                | What it does                                                                                                                                                                                                                                                                                                                         |
+| ----------------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `UseForwardedClientAddress()` | Before anything reads the connection | Takes the address and scheme from `X-Forwarded-For` and `X-Forwarded-Proto` only when a trusted proxy sent them.                                                                                                                                                                                                                     |
+| `UseCallerContext()`          | After authentication                 | At a product service, refuses `400` any header only services send, then refuses a person who no longer holds what their session names: `404`, or `403` for a provider's staff member. At a domain service, believes another service's context only as its signed token says: `401` without one, `400` when malformed or disagreeing. |
+| `UseCallChainCheck()`         | After authorization                  | Keeps the chain of services a call passed through, and notices a call back into this service.                                                                                                                                                                                                                                        |
 
 Bitwarden.Server.Sdk.Service adds its exception handler, status pages, CORS and per-address rate limits between
 `UseForwardedClientAddress()` and the rest, and its feature flag checks and `UseIdempotencyKeys()` after
@@ -122,7 +120,7 @@ Every registration but the authorization handlers and the fallback policy is `Tr
 current request through `IHttpContextAccessor` and holds nothing.
 
 Without a token, `GET /api/v1/context` answers `401` with the error code `unauthenticated`. At a product service, a
-token without a GUID `sub` is refused `401`, except a credential an operation accepts.
+token that isn't a person's (see "Kinds of token") is refused `401`, except a credential an operation accepts.
 
 ### Declare what an operation demands
 
@@ -193,36 +191,58 @@ authorization and before anything is bound or validated; refuse by throwing `For
 
 ### Require a role or permission (product services)
 
-Roles and permissions come from a person's session, read through `ICallerRole`, so they work on a product service
-only. Set `OrganizationRole`, `Permission` or `ProviderRole` on `[Authorization]`:
+Roles and permissions are the person's standing now in what their session names, read through `ICallerRole`, so they
+work on a product service only. Set `OrganizationRole`, `Permission` or `ProviderRole` on `[Authorization]`:
 
 - A role is satisfied by it or any role above it (`User`, `Custom`, `Admin`, `Owner`).
 - An owner or administrator holds every permission; a custom member must have been granted it.
 - A role counts only in the organization the session names.
+
+The standing comes from `ICurrentStanding`, which the service registers and `UseCallerContext()` asks before
+authorization, once per request:
+
+| The session names                                  | Asked                                                          | Refused when                                                                                 |
+| -------------------------------------------------- | -------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| An organization                                    | `MembershipAsync`: the confirmed member's role and permissions | No longer a confirmed member: `404`                                                          |
+| A client organization and its provider             | `ProviderOfAsync`, then `ProviderRoleAsync` for that provider  | The provider no longer administers it, or the person is no longer its confirmed staff: `403` |
+| A provider                                         | `ProviderRoleAsync`: the confirmed staff member's role         | No longer confirmed staff: `404`                                                             |
+| Neither, or no person (an organization credential) | Nothing                                                        | Never                                                                                        |
+
+The `404` is the platform's answer for an organization the person isn't a member of; the `403` is its answer when the
+person is no longer the administering provider's staff. An answer whose role is `None` or not a defined value counts as
+no standing and is refused the same way. Operations open to anybody ask nothing.
 
 ### Accept other callers and owners
 
 Each of these goes on one handler:
 
 - `[AnyScope("widgets.read", "widgets.invitations")]` admits a caller holding any one of several scopes. The operation
-  then decides what each scope may ask, with `CallerScopes.Holds(principal, scope)`.
-- `[AcceptsOrganizationCredential(scope)]` and `[AcceptsSendCredential]` (product services) accept a token issued to
-  an organization, or minted for one Send's link.
+  then decides what each scope may ask, with `CallerScopes.Holds(principal, scope)`, passing the Bearer
+  scheme's principal.
+- `[AcceptsOrganizationCredential(scope)]` (product services) accepts a credential acting for an organization with
+  nobody behind it: the organization's API key, which acts as its `Owner`, or a machine account's or access
+  connector's token, which holds no role and reaches only what it is granted. `[AcceptsSendCredential]` accepts a
+  token typed `Send` minted for one Send's link.
 - `[NamesOrganization]`, `[NamesProvider]` and `[CreatesOrganization]` (product services) mark an operation about an
   organization or provider the session doesn't name. It is carried on the operation's outgoing calls, never into its
   own `IContext`.
 - `[AcceptsAssertedContext(reason, callers)]` (domain services): see the next section.
 
+Bitwarden.Server.Sdk.Resources applies `[AnyScope]` and makes the startup refusals these attributes describe. A host
+that settles its own endpoints calls `OperationAuthorization` for each operation carrying one, after `Apply`:
+`ApplyAnyScope`, `CheckAcceptsSendCredential`, `CheckNamesOwner` or `CheckCreatesOrganization`. Without the call
+`[AnyScope]` does nothing, and the service starts with a declaration the check would have refused.
+
 ### Know what each kind of service believes
 
-|                                | Domain service                                                                         | Product service                                                    |
-| ------------------------------ | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| `IContext.UserId`              | The context token's user, from another service                                         | The validated token's `sub`                                        |
-| `IContext.OrganizationId`      | The context token's organization                                                       | The token's signed `organization` claim                            |
-| `IContext.ProviderId`          | The context token's provider                                                           | A provider session's `provider` claim                              |
-| Address, device and credential | `Bitwarden-Context`, as the token signed it                                            | The connection's address, the `device` claim, the client's headers |
-| A context header               | Believed from an internal service with a valid context token; ignored from anyone else | Refused `400`, whoever sends it                                    |
-| `ICallerRole`                  | Always `None`                                                                          | From the session, for the organization it names                    |
+|                                | Domain service                                                                         | Product service                                                       |
+| ------------------------------ | -------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `IContext.UserId`              | The context token's user, from another service                                         | A person's token's `sub`                                              |
+| `IContext.OrganizationId`      | The context token's organization                                                       | The token's signed `organization` claim, or an API key's `client_sub` |
+| `IContext.ProviderId`          | The context token's provider                                                           | A provider session's `provider` claim                                 |
+| Address, device and credential | `Bitwarden-Context`, as the token signed it                                            | The connection's address, the `device` claim, the client's headers    |
+| A context header               | Believed from an internal service with a valid context token; ignored from anyone else | Refused `400`, whoever sends it                                       |
+| `ICallerRole`                  | Always `None`                                                                          | The person's standing now, in the organization the session names      |
 
 The context headers are `BitwardenHeaders.All`: `Bitwarden-Organization`, `Bitwarden-User`, `Bitwarden-Provider`,
 `Bitwarden-Context` and `Bitwarden-Delegation`, the context token. A domain service believes them only from another
@@ -233,18 +253,39 @@ is:
 - unexpired, and addressed (`aud`) to this service by its own name;
 - issued to the caller presenting the service token (its `client_id` matches).
 
-The calling service exchanges a context token from Identity for each callee. The context is then the token's, and a plain header that is present must say the same. From a person's token, a Send's
-token or no token the headers are not read and the context is empty. Each refusal names the header at fault in the
+The calling service exchanges a context token from Identity for each callee. The context is then the token's, and a
+plain header that is present must say the same. From a person's token, a Send's token or no token the headers are not
+read and the context is empty. Each refusal names the header at fault in the
 error's `source.header`:
 
-| The call                                                                      | Status | Header named           |
-| ----------------------------------------------------------------------------- | ------ | ---------------------- |
-| Context but no context token                                                  | `401`  | `Bitwarden-Delegation` |
-| A context token that is forged, expired, for another service or caller        | `401`  | `Bitwarden-Delegation` |
-| A plain header that disagrees with the context token                          | `400`  | That header            |
-| A context header sent more than once                                          | `400`  | That header            |
-| A malformed `Bitwarden-Context` object in the token                           | `400`  | `Bitwarden-Context`    |
-| An asserted context naming a person, at an operation not admitting the caller | `403`  | `Bitwarden-Delegation` |
+| The call                                                                                        | Status | Header named           |
+| ----------------------------------------------------------------------------------------------- | ------ | ---------------------- |
+| Context but no context token                                                                    | `401`  | `Bitwarden-Delegation` |
+| A context token that is forged, expired, for another service or caller                          | `401`  | `Bitwarden-Delegation` |
+| A plain header that disagrees with the context token                                            | `400`  | That header            |
+| A context header sent more than once                                                            | `400`  | That header            |
+| A malformed `Bitwarden-Context` object in the token                                             | `400`  | `Bitwarden-Context`    |
+| An asserted context naming a person, on its first hop, at an operation not admitting the caller | `403`  | `Bitwarden-Delegation` |
+
+The whole exchange, from a person's request at a product service to the domain service it calls:
+
+```mermaid
+sequenceDiagram
+    participant C as Person's client
+    participant P as Product service
+    participant I as Identity
+    participant D as Domain service
+
+    C->>P: Request with the person's session token
+    Note over P: Authorization checks scope, organization, user, provider, role and permission
+    P->>I: Exchange for a context token addressed to the domain service
+    I-->>P: Context token, delegated from the person's token
+    P->>D: Service token, Bitwarden-Delegation, plain context headers
+    Note over D: Verifies the context token's signature, issuer, audience and client_id (401)
+    Note over D: Plain headers must agree with the token (400)
+    Note over D: Authorization checks scope and context only
+    D-->>P: Response, or the standard error document
+```
 
 An asserted context naming nobody, and a delegated one, are accepted everywhere. An operation that accepts an asserted
 context naming a person names the services that may send one, and why, as in `WidgetExpiryEndpoints.cs`:
@@ -308,7 +349,8 @@ public static class WidgetTransferEndpoints
 ### Validate a token from another issuer
 
 `DiscoveredIssuerTokens` verifies an access token another OpenID Connect issuer signed: a key its discovery document
-publishes, the issuer it names, the lifetime with five minutes' skew, and the type `at+jwt`. In `PartnerTokens.cs`:
+publishes, the issuer it names, the lifetime with five minutes' skew, and the type `at+jwt`. It doesn't check the
+audience, so compare `aud` with your own. In `PartnerTokens.cs`:
 
 ```csharp
 using Bitwarden.Server.Sdk.Authorization;
@@ -322,15 +364,20 @@ public sealed class PartnerTokens(IHttpClientFactory clients)
     public async Task<string?> SubjectAsync(string token, CancellationToken cancellationToken)
     {
         var result = await _issuer.ValidateAsync(token, cancellationToken);
-        return result.IsValid ? result.ClaimsIdentity.FindFirst("sub")?.Value : null;
+
+        // The issuer's tokens for other services are valid too: accept only those addressed to this one.
+        return result.IsValid && result.ClaimsIdentity.FindAll("aud").Any(aud => aud.Value == "partner-api")
+            ? result.ClaimsIdentity.FindFirst("sub")?.Value
+            : null;
     }
 }
 ```
 
 ## Gotchas and constraints
 
-- **Strip the context headers at the proxy.** Every proxy must remove `BitwardenHeaders.All` from what clients send. A
-  product service refuses them anyway; a domain service reached through a public entry point relies on the proxy.
+- **Strip the headers only services send at the proxy.** Every proxy must remove `BitwardenHeaders.ServiceOnly` (the
+  context headers and `Bitwarden-Call-Chain`) from what clients send. A product service refuses them anyway; a domain
+  service reached through a public entry point relies on the proxy.
 - **Name only the proxies in front of the service**, and keep `KnownNetworks` as narrow as their network. Each must add
   the address it took the request from last in `X-Forwarded-For`. Behind a proxy that isn't trusted, every request
   carries the proxy's address.
@@ -344,9 +391,19 @@ public sealed class PartnerTokens(IHttpClientFactory clients)
   `ClientVersionIsPrerelease` for feature flag targeting only: never let any of them drive authorization, a row filter
   or a cache. The same goes for the `FlagSubject` and `ClientHeaders` this package reads them with.
 - **Nothing that touches a caller's data should set `Anonymous`.**
-- **Set both `ReadScope` and `WriteScope`.** Without them, an operation that declares no scope demands none.
-- **A role, a permission and `Anonymous` count on the handler only,** never inherited from its class.
-- **An `[Authorization]` that is never settled** demands nothing beyond the fallback policy's authenticated caller.
+- **Set both `ReadScope` and `WriteScope`.** An operation that isn't open to anybody must demand a scope: one that
+  declares none, in a service without them, refuses to start.
+- **A role, a permission and `Anonymous` count on the handler only,** never inherited from its class. A role or a
+  permission declared on a class is refused when the operation is settled; an `Anonymous` there is ignored.
+- **An `[Authorization]` that is never settled refuses every request with `500`.** It yields no requirement, and
+  ASP.NET Core can't build a policy from none. Settle each operation with `WithStandards()` or `OperationAuthorization`.
+- **The caller's proof is read from the `Authorization` header.** At a product service `ICallerProof` answers with the
+  bearer token in that header. If your `OnMessageReceived` takes the token from anywhere else, such as the query
+  string, register your own `ICallerProof` first: the default one then offers nothing, or a header value nobody
+  validated.
+- **Read a role only where the standing was read.** On a product service, `ICallerRole` throws for a person's session
+  whose standing wasn't resolved: an operation open to anybody, or code outside the request pipeline. It never falls
+  back to the session's role claims.
 - **A role on a domain service refuses every call.** There `ICallerRole` answers `None`, so an operation demanding a
   role refuses every call `403`. The package doesn't refuse such a declaration at startup: authorize a domain service
   by scope and context instead.
@@ -354,7 +411,15 @@ public sealed class PartnerTokens(IHttpClientFactory clients)
   only one surface should accept an extra audience, check `aud` yourself on the other operations (an
   `IAuthorizesOperation`), or host that surface in its own service.
 - **`DiscoveredIssuerTokens` doesn't check the audience.** If the issuer sets one, compare `aud` with the value you
-  expect before trusting the token.
+  expect before trusting the token. It requires HTTPS unless you pass `requireHttps: false`; pass the bearer options'
+  `RequireHttpsMetadata`, which only development turns off.
+- **`CallerScopes.Holds` and `InternalCaller.Is` read the principal you pass.** They don't filter identities: in a
+  host with another scheme, pass the Bearer scheme's principal, not every identity on `HttpContext.User`.
+- **Name every identity you put on a request yourself.** A principal your own code or another scheme sets proves nothing
+  until its authentication type is in `CallerAuthorizationOptions.TrustedAuthenticationTypes`. Add only one your
+  service checked itself.
+- **A token callback can't waive the person check.** On a product service, a token your own `OnTokenValidated`
+  accepts with `Success()` is still refused when it names no person; only your refusal ends the check.
 - **A proxy setting that fails trusts nobody.** A host name in `KnownProxies` that can't be looked up trusts nobody,
   and a network that doesn't parse is ignored.
 - **Not AOT-compatible.**
@@ -365,7 +430,8 @@ public sealed class PartnerTokens(IHttpClientFactory clients)
 | ---------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
 | `AuthorizationAttribute`, `AuthorizationDefaults`, `ContextRequirement`                                                                              | What an operation demands: a scope, and an organization, user and provider |
 | `OperationAuthorization`                                                                                                                             | Settles an operation's declarations into the one requirement checked       |
-| `OrganizationRole`, `OrganizationPermission`, `ProviderRole`, `ICallerRole`                                                                          | Roles and permissions from a person's session (product services)           |
+| `OrganizationRole`, `OrganizationPermission`, `ProviderRole`, `ICallerRole`                                                                          | Roles and permissions, from a person's current standing (product services) |
+| `ICurrentStanding`, `MemberStanding`                                                                                                                 | Where a product service reads a person's current standing                  |
 | `AnyScopeAttribute`, `CallerScopes`                                                                                                                  | An operation reachable with any one of several scopes                      |
 | `AcceptsOrganizationCredentialAttribute`, `AcceptsSendCredentialAttribute`, `SendCredential`                                                         | Credentials other than a person's session (product services)               |
 | `NamesOrganizationAttribute`, `NamesProviderAttribute`, `CreatesOrganizationAttribute`, `INamesOrganization`, `INamesProvider`, `RequestNamedOwners` | Owners an operation names that the session doesn't (product services)      |
