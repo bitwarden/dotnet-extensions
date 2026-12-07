@@ -36,7 +36,7 @@ public sealed class MemoryRateLimitCountersTests
     {
         using var counters = new MemoryRateLimitCounters(new FakeTimeProvider());
 
-        for (var i = 0; i < 3; i++)
+        for (var attempt = 0; attempt < 3; attempt++)
         {
             Assert.True(await counters.TryTakeAsync("bucket", 3, TimeSpan.FromMinutes(1), Token));
         }

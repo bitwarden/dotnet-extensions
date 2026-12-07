@@ -164,6 +164,13 @@ service named in `Authentication:Schemes:Bearer:Authority`.
 - **A check tagged `HealthCheckTags.Monitoring` never fails readiness.** `Service` leaves it out of
   the readiness probe and publishes its status as the `bitwarden.health.status` metric (0 healthy,
   1 degraded, 2 unhealthy), with a log line on each change: alert on that.
+- **Feature flags switch the service cache off.** `Service` registers the service cache's switches
+  (`IServiceCacheSwitches`) from the flags `ServiceCacheFlags` names, for the cache a service owns and those its
+  clients read: `disable-service-cache` (and `.{service}`, `.{service}.{type}`) stops reading and filling, and
+  `disable-service-cache-write-guard` at the same levels lets a change commit when Redis can't be told of it, an
+  emergency switch. Each is `false` unless set.
+  [Resources.Caching](https://github.com/bitwarden/dotnet-extensions/blob/main/extensions/Bitwarden.Server.Sdk.Resources.Caching/src/PACKAGE.md#switch-caching-off-in-an-incident)
+  says what each does.
 - **Roles don't work in a domain service,** and startup doesn't refuse a role requirement there; see
   [Authentication and authorization](https://contributing.bitwarden.com/contributing/server-sdk/running-a-service/authentication-and-authorization#things-to-know).
 - **The documentation UI's token URL** is `{url}/connect/token` from `Service:PublicIdentityUrl`, or

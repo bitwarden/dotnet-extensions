@@ -290,6 +290,7 @@ public sealed class ClientAssertionTests
         var failure = await Assert.ThrowsAsync<Errors.ServiceUnavailableException>(() => provider.GetAsync(Token));
 
         Assert.Equal(ServiceTokenProvider.Issuer, failure.Service);
+        Assert.Equal("The identity service published no issuer in its discovery document.", failure.Detail);
         Assert.Empty(identity.Forms);
     }
 
@@ -319,8 +320,9 @@ public sealed class ClientAssertionTests
         var (_, result) = Configured(new() { ["Services:callee-service:CallerKey"] = "bm90IGEga2V5" });
 
         Assert.True(result.Failed);
-        Assert.Contains("CallerKey", result.FailureMessage, StringComparison.Ordinal);
-        Assert.DoesNotContain("bm90IGEga2V5", result.FailureMessage, StringComparison.Ordinal);
+        Assert.Equal(
+            "The callee-service client's CallerKey is not a PKCS#8 P-256 or RSA (2048 bits or more) private key, base64.",
+            result.FailureMessage);
     }
 
     [Fact]
@@ -329,7 +331,11 @@ public sealed class ClientAssertionTests
         var (_, result) = Configured(new());
 
         Assert.True(result.Failed);
-        Assert.Contains("CallerSecret", result.FailureMessage, StringComparison.Ordinal);
+        Assert.Equal(
+            "The callee-service client is not configured. "
+            + "CallerSecret is missing; set Services:callee-service:CallerSecret, or globalSettings:internalIdentityKey. "
+            + "Or give it a private key instead: Services:callee-service:CallerKey or Bitwarden:ClientKey.",
+            result.FailureMessage);
     }
 
     private static (BitwardenClientOptions Options, ValidateOptionsResult Result) Configured(Dictionary<string, string?> settings)

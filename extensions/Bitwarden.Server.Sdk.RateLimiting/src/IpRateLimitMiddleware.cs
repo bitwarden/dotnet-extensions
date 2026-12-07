@@ -9,9 +9,9 @@ internal sealed class IpRateLimitMiddleware(RequestDelegate next, IpRateLimiting
 {
     public async Task InvokeAsync(HttpContext http)
     {
-        if (limits.Enabled && await limits.TryTakeAsync(http) is { } exceeded)
+        if (limits.Enabled && await limits.CountAsync(http) is { } exceeded)
         {
-            await limits.RefuseAsync(http, exceeded.Rule, exceeded.Period);
+            await limits.RefuseAsync(http, exceeded);
             return;
         }
 

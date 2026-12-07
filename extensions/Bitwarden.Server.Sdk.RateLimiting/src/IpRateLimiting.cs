@@ -1,7 +1,8 @@
 using System.Globalization;
 using System.Net;
+using System.Net.Sockets;
+using Bitwarden.Server.Sdk.Environment;
 using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -12,10 +13,7 @@ namespace Bitwarden.Server.Sdk.RateLimiting;
 /// </summary>
 internal sealed class IpRateLimiting
 {
-    /// <summary>
-    /// The setting that marks a self-hosted install, where per-address limits are left to the operator.
-    /// </summary>
-    private const string SelfHostedKey = "globalSettings:selfHosted";
+    private const string PeriodForm = "a whole number without a leading zero or spaces, then s (seconds), m (minutes), h (hours) or d (days), for example 1m";
 
     private readonly IpRateLimitOptions _options;
     private readonly bool _enabled;
@@ -28,7 +26,7 @@ internal sealed class IpRateLimiting
 
     public IpRateLimiting(
         IOptions<IpRateLimitOptions> options,
-        IConfiguration configuration,
+        IBitwardenEnvironment environment,
         IIpRateLimitRefusal refusal,
         IRateLimitCounters counters,
         ILogger<IpRateLimiting> logger)
@@ -38,7 +36,7 @@ internal sealed class IpRateLimiting
         _refusal = refusal;
         _logger = logger;
         _rules = new IpRateLimitRules(_options.GeneralRules, _options.EnableEndpointRateLimiting);
-        _enabled = _options.Enabled && !configuration.GetValue(SelfHostedKey, false) && _rules.Any;
+        _enabled = _options.Enabled && !environment.SelfHosted && _rules.Any;
         _whitelist = [.. _options.IpWhitelist.Select(Network)];
         _endpointWhitelist = [.. _options.EndpointWhitelist.Select(endpoint => endpoint.Trim().ToLowerInvariant())];
     }
@@ -46,9 +44,9 @@ internal sealed class IpRateLimiting
     public bool Enabled => _enabled;
 
     /// <summary>
-    /// Counts the request against the rules that apply to it; the rule it is over, or null.
+    /// Counts the request against every rule that applies to it, and returns the limit it is over, or null.
     /// </summary>
-    public async Task<(IpRateLimitRule Rule, TimeSpan Period)?> TryTakeAsync(HttpContext http)
+    public async Task<IpRateLimitCount?> CountAsync(HttpContext http)
     {
         if (!_enabled || http.Connection.RemoteIpAddress is not { } address)
         {
@@ -74,60 +72,22 @@ internal sealed class IpRateLimiting
         // reads as its first) counts against a rule naming grants, as a rule without grants would count it.
         var grant = _rules.NamesGrants(http.Request.Method, http.Request.Path.Value) ? await GrantAsync(http) : null;
 
-        return await _rules.TryTakeAsync(_counters, address.ToString(), http.Request.Method, http.Request.Path.Value, grant, http.RequestAborted)
-            is { } exceeded ? (exceeded.Rule, exceeded.Period) : null;
+        return await _rules.CountAsync(_counters, address.ToString(), http.Request.Method, http.Request.Path.Value, grant, http.RequestAborted);
     }
 
     /// <summary>
     /// Refuses the request: the configured status, <c>Retry-After</c>, and the sentence, in the body the service's
     /// <see cref="IIpRateLimitRefusal"/> writes (the platform's error document unless it registers another).
     /// </summary>
-    public Task RefuseAsync(HttpContext http, IpRateLimitRule rule, TimeSpan period)
+    public Task RefuseAsync(HttpContext http, IpRateLimitCount exceeded)
     {
-        _logger.LogInformation("Refused a request to {Path}: over the limit of {Limit} per {Period}.", http.Request.Path, rule.Limit, rule.Period);
+        _logger.LogInformation(
+            "Refused a request to {Path}: over the limit of {Limit} per {Period}.", http.Request.Path, exceeded.Rule.Limit, exceeded.Rule.Period);
 
         http.Response.StatusCode = _options.HttpStatusCode;
-        http.Response.Headers.RetryAfter = ((int)Math.Ceiling(period.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
+        http.Response.Headers.RetryAfter = ((int)Math.Ceiling(exceeded.Period.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
 
-        return _refusal.WriteAsync(http, $"Slow down! Too many requests. Try again in {rule.Period}.");
-    }
-
-    /// <summary>
-    /// The error code of a refusal.
-    /// </summary>
-    public const string TooManyRequests = "too-many-requests";
-
-    /// <summary>
-    /// The single grant the request's form names, or null when it names none or more than one.
-    /// </summary>
-    private static async Task<string?> GrantAsync(HttpContext http)
-    {
-        if (!http.Request.HasFormContentType)
-        {
-            return null;
-        }
-
-        // Buffered, so the endpoint reads the same form after this.
-        http.Request.EnableBuffering();
-        IFormCollection form;
-        try
-        {
-            form = await http.Request.ReadFormAsync(http.RequestAborted);
-        }
-        catch (Exception exception) when (exception is InvalidDataException or IOException)
-        {
-            // A form the server will not read (over its form limits, or cut short) names no grant, and counts; the
-            // endpoint answers it. A refused body (BadHttpRequestException) is an IOException.
-            return null;
-        }
-        finally
-        {
-            http.Request.Body.Position = 0;
-        }
-
-        // Exactly one value, or none the limiter can trust: StringValues.ToString() would join a
-        // repeated key's values ("password,password"), which names no grant any rule lists.
-        return form["grant_type"] is { Count: 1 } values ? values[0] : null;
+        return _refusal.WriteAsync(http, $"Slow down! Too many requests. Try again in {exceeded.Rule.Period}.");
     }
 
     /// <summary>
@@ -168,25 +128,29 @@ internal sealed class IpRateLimiting
     /// </summary>
     internal static bool Matches(string pattern, string value)
     {
-        int p = 0, v = 0, star = -1, resume = 0;
+        var patternIndex = 0;
+        var valueIndex = 0;
+        var lastStar = -1;
+        var resumeAt = 0;
 
-        while (v < value.Length)
+        while (valueIndex < value.Length)
         {
-            if (p < pattern.Length && (pattern[p] == '?' || pattern[p] == value[v]))
+            // The wildcard first: a '*' in the value must not be taken for the pattern's own '*'.
+            if (patternIndex < pattern.Length && pattern[patternIndex] == '*')
             {
-                p++;
-                v++;
+                lastStar = patternIndex++;
+                resumeAt = valueIndex;
             }
-            else if (p < pattern.Length && pattern[p] == '*')
+            else if (patternIndex < pattern.Length && (pattern[patternIndex] == '?' || pattern[patternIndex] == value[valueIndex]))
             {
-                star = p++;
-                resume = v;
+                patternIndex++;
+                valueIndex++;
             }
-            else if (star >= 0)
+            else if (lastStar >= 0)
             {
                 // The last star takes one more character, and matching resumes after it.
-                p = star + 1;
-                v = ++resume;
+                patternIndex = lastStar + 1;
+                valueIndex = ++resumeAt;
             }
             else
             {
@@ -194,24 +158,28 @@ internal sealed class IpRateLimiting
             }
         }
 
-        while (p < pattern.Length && pattern[p] == '*')
+        while (patternIndex < pattern.Length && pattern[patternIndex] == '*')
         {
-            p++;
+            patternIndex++;
         }
 
-        return p == pattern.Length;
+        return patternIndex == pattern.Length;
     }
 
     /// <summary>
-    /// A rule's period text: <c>1s</c>, <c>1m</c>, <c>60m</c>, <c>1h</c>, <c>1d</c>.
+    /// A rule's period text: <c>1s</c>, <c>1m</c>, <c>60m</c>, <c>1h</c>, <c>1d</c>. Strict: no spaces, sign or
+    /// leading zero.
     /// </summary>
     internal static TimeSpan Period(string text)
     {
-        var value = text.Trim().ToLowerInvariant();
+        var value = text.ToLowerInvariant();
 
-        if (value.Length < 2 || !int.TryParse(value[..^1], NumberStyles.None, CultureInfo.InvariantCulture, out var count) || count <= 0)
+        if (value.Length < 2
+            || value[0] == '0'
+            || !int.TryParse(value[..^1], NumberStyles.None, CultureInfo.InvariantCulture, out var count)
+            || count <= 0)
         {
-            throw new InvalidOperationException($"'{text}' is not a rate limit period: a number and s, m, h or d.");
+            throw new InvalidOperationException($"'{text}' is not a rate limit period. Write {PeriodForm}.");
         }
 
         return value[^1] switch
@@ -220,22 +188,76 @@ internal sealed class IpRateLimiting
             'm' => TimeSpan.FromMinutes(count),
             'h' => TimeSpan.FromHours(count),
             'd' => TimeSpan.FromDays(count),
-            _ => throw new InvalidOperationException($"'{text}' is not a rate limit period: a number and s, m, h or d."),
+            _ => throw new InvalidOperationException($"'{text}' is not a rate limit period. Write {PeriodForm}."),
         };
     }
 
+    /// <summary>
+    /// The single grant the request's form names, or null when it names none or more than one.
+    /// </summary>
+    private static async Task<string?> GrantAsync(HttpContext http)
+    {
+        if (!http.Request.HasFormContentType)
+        {
+            return null;
+        }
+
+        // Buffered, so the endpoint reads the same form after this.
+        http.Request.EnableBuffering();
+        IFormCollection form;
+        try
+        {
+            form = await http.Request.ReadFormAsync(http.RequestAborted);
+        }
+        catch (Exception exception) when (exception is InvalidDataException or IOException)
+        {
+            // A form the server will not read (over its form limits, or cut short) names no grant, and counts; the
+            // endpoint answers it. A refused body (BadHttpRequestException) is an IOException.
+            return null;
+        }
+        finally
+        {
+            http.Request.Body.Position = 0;
+        }
+
+        // Exactly one value, or none the limiter can trust: StringValues.ToString() would join a
+        // repeated key's values ("password,password"), which names no grant any rule lists.
+        return form["grant_type"] is { Count: 1 } values ? values[0] : null;
+    }
+
+    /// <summary>
+    /// An <see cref="IpRateLimitOptions.IpWhitelist"/> entry: an address, or a network in CIDR (Classless Inter-Domain
+    /// Routing) notation. Strict: an IPv4 address is the four decimal octets it parses to, and a prefix length has no
+    /// sign, spaces or leading zero.
+    /// </summary>
     private static IPNetwork Network(string text)
     {
-        if (IPNetwork.TryParse(text, out var network))
+        var slash = text.IndexOf('/');
+        var addressText = slash < 0 ? text : text[..slash];
+
+        // IPAddress.TryParse also reads legacy IPv4 forms ("10" as 0.0.0.10, "010.0.0.0" as 8.0.0.0), which would
+        // whitelist an address the operator didn't write: an IPv4 entry must be the four decimal octets it parses to.
+        if (IPAddress.TryParse(addressText, out var address)
+            && (address.AddressFamily != AddressFamily.InterNetwork || address.ToString() == addressText))
         {
-            return network;
+            if (slash < 0)
+            {
+                return new IPNetwork(address, address.AddressFamily == AddressFamily.InterNetwork ? 32 : 128);
+            }
+
+            var prefixText = text[(slash + 1)..];
+
+            if (int.TryParse(prefixText, NumberStyles.None, CultureInfo.InvariantCulture, out var prefixLength)
+                && prefixLength.ToString(CultureInfo.InvariantCulture) == prefixText
+                && IPNetwork.TryParse(text, out var network))
+            {
+                return network;
+            }
         }
 
-        if (IPAddress.TryParse(text, out var address))
-        {
-            return new IPNetwork(address, address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork ? 32 : 128);
-        }
-
-        throw new InvalidOperationException($"'{text}' in IpRateLimitOptions:IpWhitelist is neither an address nor a network.");
+        throw new InvalidOperationException(
+            $"'{text}' in IpRateLimitOptions:IpWhitelist is neither an IP address nor a network in CIDR (Classless Inter-Domain Routing) notation. "
+            + "Write an IPv4 address as four decimal numbers (10.0.0.1), an IPv6 address (2001:db8::1), or a network as an address, a slash "
+            + "and a prefix length (10.0.0.0/8).");
     }
 }

@@ -31,7 +31,9 @@ public sealed class ServiceWriteHandlerTests
 
         Assert.Equal([Callee], operation.Steps);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => probe.SendAsync(HttpMethod.Delete, Token));
+        var refusal = await Assert.ThrowsAsync<InvalidOperationException>(() => probe.SendAsync(HttpMethod.Delete, Token));
+
+        Assert.Equal("Refused.", refusal.Message);
 
         Assert.Equal(2, callee.Attempts.Count);
         Assert.Equal([Callee, Callee], Assert.Single(guard.Told));

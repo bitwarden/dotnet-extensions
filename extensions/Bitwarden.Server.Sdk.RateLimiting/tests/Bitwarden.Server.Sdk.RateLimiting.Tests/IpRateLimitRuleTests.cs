@@ -1,3 +1,5 @@
+using static Bitwarden.Server.Sdk.RateLimiting.Tests.IpRateLimitingTests;
+
 namespace Bitwarden.Server.Sdk.RateLimiting.Tests;
 
 /// <summary>
@@ -16,12 +18,10 @@ public sealed class IpRateLimitRuleTests
     }
 
     [Fact]
-    public void WithoutALimit_EveryRequestIsRefused()
+    public async Task WithoutALimit_EveryRequestIsRefused()
     {
-        var rule = new IpRateLimitRule();
-        var rules = new IpRateLimitRules([rule], enableEndpointRateLimiting: true);
+        var limits = Limits(new IpRateLimitOptions { GeneralRules = [new IpRateLimitRule()] });
 
-        Assert.Equal(0, rule.Limit);
-        Assert.Same(rule, Assert.Single(rules.Counting("GET", "/a")).Rule);
+        Assert.Equal(429, await Send(limits, "GET", "/a"));
     }
 }

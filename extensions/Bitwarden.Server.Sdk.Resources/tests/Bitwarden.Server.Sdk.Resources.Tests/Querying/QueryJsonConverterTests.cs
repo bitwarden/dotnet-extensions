@@ -34,6 +34,7 @@ public sealed class QueryJsonConverterTests
     {
         var actual = Assert.Throws<InvalidRequestException>(() => JsonSerializer.Deserialize<Query>("5"));
 
+        Assert.Equal("A filter here must be a condition: a comparison such as '==' or 'in' between a field and a value, or 'and', 'or' or '!' over conditions.", actual.Message);
         Assert.Equal("/filter", actual.Pointer);
     }
 
@@ -42,6 +43,9 @@ public sealed class QueryJsonConverterTests
     {
         var query = JsonSerializer.Deserialize<Query>("""{ "==": [{ "var": "name" }, "a"] }""")!;
 
-        Assert.Throws<NotSupportedException>(() => JsonSerializer.Serialize(query));
+        var actual = Assert.Throws<NotSupportedException>(() => JsonSerializer.Serialize(query));
+
+        // The serializer adds where it was writing and keeps the converter's own refusal inside.
+        Assert.Equal("A query is something a caller sends, never something a service returns.", actual.InnerException?.Message);
     }
 }

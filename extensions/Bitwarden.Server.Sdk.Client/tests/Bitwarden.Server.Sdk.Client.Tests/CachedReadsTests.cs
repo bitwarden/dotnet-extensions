@@ -371,7 +371,11 @@ public sealed class CachedReadsTests(RedisFixture redis) : IClassFixture<RedisFi
         {
             Assert.Equal(CachedAnswerKind.Hit, (await Reads().ReadAsync("getBook", _book, ["title"], Token)).Kind);
 
-            Assert.Throws<InvalidOperationException>(() => OutgoingCall.Take());
+            var refusal = Assert.Throws<InvalidOperationException>(() => OutgoingCall.Take());
+            Assert.Equal(
+                "OutgoingCall states the context of one outgoing call, and a second call was made inside the same statement. "
+                + "Wrap only the call it is about, and begin a statement for each call.",
+                refusal.Message);
         }
     }
 
@@ -515,10 +519,15 @@ public sealed class CachedReadsTests(RedisFixture redis) : IClassFixture<RedisFi
     }
 
     [Theory]
-    [InlineData(0, 10)]
-    [InlineData(1, 0)]
-    public async Task ReadManyAsync_APageBeforeTheFirstOrOfNone_Refused(int number, int size) =>
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => Reads().ReadManyAsync("listOpenLoans", number, size, [], Token));
+    [InlineData(0, 10, "pageNumber")]
+    [InlineData(1, 0, "pageSize")]
+    public async Task ReadManyAsync_APageBeforeTheFirstOrOfNone_Refused(int number, int size, string parameter)
+    {
+        var refusal = await Assert.ThrowsAsync<ArgumentOutOfRangeException>(
+            () => Reads().ReadManyAsync("listOpenLoans", number, size, [], Token));
+
+        Assert.Equal(parameter, refusal.ParamName);
+    }
 
     [Fact]
     public void FromContract_AReadMany_SaysSoWithTheMostAnEntryHolds()

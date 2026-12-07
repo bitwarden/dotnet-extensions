@@ -33,6 +33,11 @@
           "Microsoft.AspNetCore.Authentication.JwtBearer": "8.0.20"
         }
       },
+      "Bitwarden.Server.Sdk.Context": {
+        "type": "Transitive",
+        "resolved": "0.1.0",
+        "contentHash": "abVwb8LU0nZ+E+MvSLna5JHAYA5n3IczsdDcF4plQ41Y4hPih1TuGopaol3J308lwLdw+BtXIVlMOpmubS7M0g=="
+      },
       "Bitwarden.Server.Sdk.Environment": {
         "type": "Transitive",
         "resolved": "0.1.0",
@@ -43,6 +48,11 @@
           "Microsoft.Extensions.Logging.Abstractions": "10.0.9",
           "Microsoft.Extensions.Options": "10.0.9"
         }
+      },
+      "Bitwarden.Server.Sdk.Errors": {
+        "type": "Transitive",
+        "resolved": "0.2.0",
+        "contentHash": "h3/AuuvWdwE4GL/1eMI0R+qPxLs4KzN6ogaQI4H6s+CFCQYk6UqxRXXOl6JtsKjNX25sEW1UmVK6b++2DXXEsg=="
       },
       "Microsoft.ApplicationInsights": {
         "type": "Transitive",
@@ -59,10 +69,10 @@
       },
       "Microsoft.AspNetCore.OpenApi": {
         "type": "Transitive",
-        "resolved": "10.0.13",
-        "contentHash": "XVuqUBGjVUVyb4DXR5BrSkrW0Br7sYKq39f723ILhQLlFHCyhAgWe1PkJBc42R/5mKBIgHiKVSY+PN5/4XtcQw==",
+        "resolved": "10.0.15",
+        "contentHash": "pptFDPMWyPDDtt68s/HsvLYeHJ0WQtntjyve6ztp/5MrLOEzdZvafYIyWSeErtexIGaB8XGYCnnUK8T/Vn4MwQ==",
         "dependencies": {
-          "Microsoft.OpenApi": "[2.12.2, 3.0.0)"
+          "Microsoft.OpenApi": "[2.13.0, 3.0.0)"
         }
       },
       "Microsoft.Bcl.AsyncInterfaces": {
@@ -199,8 +209,8 @@
       },
       "Microsoft.OpenApi": {
         "type": "Transitive",
-        "resolved": "2.12.2",
-        "contentHash": "ZkT7qiJe0Kj0+DTZOZo+xrDy1kNmdsWFQVPIQLNx9ZJ0T9cB2LG7r+Bi60so8/+yg1nkS7QCPadrzsTG4VPKrA=="
+        "resolved": "2.13.0",
+        "contentHash": "wavlgBYnn7uU/ZGhFHNl0UlDOlwz+6KRduKkqdCCbfxxANaQ1rmBpETVGdwXanAM6twQOxsvI3CBEGF4OScbeQ=="
       },
       "Microsoft.Testing.Extensions.Telemetry": {
         "type": "Transitive",
@@ -318,9 +328,6 @@
           "System.IdentityModel.Tokens.Jwt": "[8.23.0, )"
         }
       },
-      "bitwarden.server.sdk.context": {
-        "type": "Project"
-      },
       "bitwarden.server.sdk.data.abstractions": {
         "type": "Project",
         "dependencies": {
@@ -329,9 +336,6 @@
           "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.14, )"
         }
       },
-      "bitwarden.server.sdk.errors": {
-        "type": "Project"
-      },
       "bitwarden.server.sdk.resources": {
         "type": "Project",
         "dependencies": {
@@ -339,8 +343,8 @@
           "Bitwarden.Server.Sdk.Context": "[0.1.0, )",
           "Bitwarden.Server.Sdk.Data.Abstractions": "[0.1.0, )",
           "Bitwarden.Server.Sdk.Environment": "[0.1.0, )",
-          "Bitwarden.Server.Sdk.Errors": "[0.1.0, )",
-          "Microsoft.AspNetCore.OpenApi": "[10.0.13, )"
+          "Bitwarden.Server.Sdk.Errors": "[0.2.0, )",
+          "Microsoft.AspNetCore.OpenApi": "[10.0.15, )"
         }
       }
     }

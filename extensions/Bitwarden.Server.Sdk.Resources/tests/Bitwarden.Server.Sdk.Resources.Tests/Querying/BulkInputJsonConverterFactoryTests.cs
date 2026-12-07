@@ -31,6 +31,8 @@ public sealed class BulkInputJsonConverterFactoryTests
     [Fact]
     public void CreateConverter_NoType_Throws()
     {
-        Assert.Throws<ArgumentNullException>(() => _factory.CreateConverter(null!, JsonSerializerOptions.Web));
+        var actual = Assert.Throws<ArgumentNullException>(() => _factory.CreateConverter(null!, JsonSerializerOptions.Web));
+
+        Assert.Equal("typeToConvert", actual.ParamName);
     }
 }

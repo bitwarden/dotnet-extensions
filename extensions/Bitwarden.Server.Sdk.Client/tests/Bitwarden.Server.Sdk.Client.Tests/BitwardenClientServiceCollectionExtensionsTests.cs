@@ -65,7 +65,15 @@ public sealed class BitwardenClientServiceCollectionExtensionsTests
         var failure = Assert.Throws<OptionsValidationException>(
             () => services.GetRequiredService<IOptionsMonitor<BitwardenClientOptions>>().Get(Callee));
 
-        Assert.Single(failure.Failures);
+        Assert.Equal(
+            $"The {Callee} client is not configured. "
+            + $"BaseAddress is missing; set Services:{Callee}:BaseAddress, or services:{Callee}:https:0, services:{Callee}:http:0, "
+            + $"{Callee}:baseUrl. "
+            + $"IdentityUri is missing; set Services:{Callee}:IdentityUri, or globalSettings:baseServiceUri:internalIdentity, "
+            + "globalSettings:baseServiceUri:identity, Authentication:Schemes:Bearer:Authority. "
+            + $"CallerSecret is missing; set Services:{Callee}:CallerSecret, or globalSettings:internalIdentityKey. "
+            + $"Or give it a private key instead: Services:{Callee}:CallerKey or Bitwarden:ClientKey.",
+            Assert.Single(failure.Failures));
     }
 
     private static ServiceProvider Services(Dictionary<string, string?> configuration, Action<IServiceCollection> register)

@@ -11,6 +11,52 @@
           "Microsoft.AspNetCore.Authentication.JwtBearer": "8.0.20"
         }
       },
+      "Bitwarden.Server.Sdk.Context": {
+        "type": "Direct",
+        "requested": "[0.1.0, )",
+        "resolved": "0.1.0",
+        "contentHash": "abVwb8LU0nZ+E+MvSLna5JHAYA5n3IczsdDcF4plQ41Y4hPih1TuGopaol3J308lwLdw+BtXIVlMOpmubS7M0g=="
+      },
+      "Bitwarden.Server.Sdk.Errors": {
+        "type": "Direct",
+        "requested": "[0.2.0, )",
+        "resolved": "0.2.0",
+        "contentHash": "h3/AuuvWdwE4GL/1eMI0R+qPxLs4KzN6ogaQI4H6s+CFCQYk6UqxRXXOl6JtsKjNX25sEW1UmVK6b++2DXXEsg=="
+      },
+      "Bitwarden.Server.Sdk.HealthChecks": {
+        "type": "Direct",
+        "requested": "[0.1.0, )",
+        "resolved": "0.1.0",
+        "contentHash": "mnodTMgcuEaYzAM22fO7gwukHSopkI2PUMFBT/AKvAQRyj9tU8hxqcPZfvu7T/nj7zZrPqZBmnDMvLvOagQ4Og=="
+      },
+      "Bitwarden.Server.Sdk.Http": {
+        "type": "Direct",
+        "requested": "[0.1.0, )",
+        "resolved": "0.1.0",
+        "contentHash": "D8FIDLD6ZmpQIGKkq+8boOr0Pu5teuUxdji6ORwP94kxp91jK4TCpKrfZBPXLT1iaHSolwbzD/M+hou7U0HYzg==",
+        "dependencies": {
+          "Bitwarden.Server.Sdk.Environment": "0.1.0"
+        }
+      },
+      "Bitwarden.Server.Sdk.Idempotency.Abstractions": {
+        "type": "Direct",
+        "requested": "[0.1.0, )",
+        "resolved": "0.1.0",
+        "contentHash": "LbNWtfT11/hT+U/+0tq3/0eA9iSYWXctDITcAYyihkE0jThHuQX88mRzsRyVa7ijp/7cEIFTSXSXQI+WMMqfZw==",
+        "dependencies": {
+          "Bitwarden.Server.Sdk.CryptoPrimitives": "0.1.0",
+          "Bitwarden.Server.Sdk.Resources.Caching.Abstractions": "0.1.0"
+        }
+      },
+      "Bitwarden.Server.Sdk.Resources.Caching.Abstractions": {
+        "type": "Direct",
+        "requested": "[0.2.0, )",
+        "resolved": "0.2.0",
+        "contentHash": "Xg8eeew5d5gOkpuXXTPSWYcD1T9cZ7sxR1kfFJCBd77MiIZa82vP4EOFkvvJlqJqJX7QqveTojyIjJc2dGwZLQ==",
+        "dependencies": {
+          "Bitwarden.Server.Sdk.CryptoPrimitives": "0.1.0"
+        }
+      },
       "Bitwarden.Server.Sdk.Sagas": {
         "type": "Direct",
         "requested": "[0.1.0, )",
@@ -25,11 +71,11 @@
       },
       "Microsoft.AspNetCore.OpenApi": {
         "type": "Direct",
-        "requested": "[10.0.13, )",
-        "resolved": "10.0.13",
-        "contentHash": "XVuqUBGjVUVyb4DXR5BrSkrW0Br7sYKq39f723ILhQLlFHCyhAgWe1PkJBc42R/5mKBIgHiKVSY+PN5/4XtcQw==",
+        "requested": "[10.0.15, )",
+        "resolved": "10.0.15",
+        "contentHash": "pptFDPMWyPDDtt68s/HsvLYeHJ0WQtntjyve6ztp/5MrLOEzdZvafYIyWSeErtexIGaB8XGYCnnUK8T/Vn4MwQ==",
         "dependencies": {
-          "Microsoft.OpenApi": "[2.12.2, 3.0.0)"
+          "Microsoft.OpenApi": "[2.13.0, 3.0.0)"
         }
       },
       "Microsoft.IdentityModel.Protocols.OpenIdConnect": {
@@ -114,8 +160,8 @@
       },
       "Bitwarden.Server.Sdk.CryptoPrimitives": {
         "type": "Transitive",
-        "resolved": "0.1.0",
-        "contentHash": "g67cxy1PRAWWqEbTFxTP+hnttXZWHUPgBKtTHc9g8rlylDhtyisbRnX6Omixvpmj8bUujCUjrRO3Oterq5O/Kw=="
+        "resolved": "0.2.0",
+        "contentHash": "PgRDAwRuRAX0BG536VJQEjC4SGgL8+CnpzK13Wta1gunJM7SCh+p9A5GdVAMG/oji95xVa+iPg7RctdmB6y3xg=="
       },
       "Bitwarden.Server.Sdk.Environment": {
         "type": "Transitive",
@@ -222,8 +268,8 @@
       },
       "Microsoft.OpenApi": {
         "type": "Transitive",
-        "resolved": "2.12.2",
-        "contentHash": "ZkT7qiJe0Kj0+DTZOZo+xrDy1kNmdsWFQVPIQLNx9ZJ0T9cB2LG7r+Bi60so8/+yg1nkS7QCPadrzsTG4VPKrA=="
+        "resolved": "2.13.0",
+        "contentHash": "wavlgBYnn7uU/ZGhFHNl0UlDOlwz+6KRduKkqdCCbfxxANaQ1rmBpETVGdwXanAM6twQOxsvI3CBEGF4OScbeQ=="
       },
       "OpenTelemetry": {
         "type": "Transitive",
@@ -275,9 +321,6 @@
           "System.IdentityModel.Tokens.Jwt": "[8.23.0, )"
         }
       },
-      "bitwarden.server.sdk.context": {
-        "type": "Project"
-      },
       "bitwarden.server.sdk.data.abstractions": {
         "type": "Project",
         "dependencies": {
@@ -285,23 +328,11 @@
           "Bitwarden.Server.Sdk.Errors": "[0.1.0, )"
         }
       },
-      "bitwarden.server.sdk.errors": {
-        "type": "Project"
-      },
       "bitwarden.server.sdk.features": {
         "type": "Project",
         "dependencies": {
           "Bitwarden.Server.Sdk.Environment": "[0.1.0, )",
           "LaunchDarkly.ServerSdk": "[8.17.2, )"
-        }
-      },
-      "bitwarden.server.sdk.healthchecks": {
-        "type": "Project"
-      },
-      "bitwarden.server.sdk.http": {
-        "type": "Project",
-        "dependencies": {
-          "Bitwarden.Server.Sdk.Environment": "[0.1.0, )"
         }
       },
       "bitwarden.server.sdk.idempotency": {
@@ -314,12 +345,6 @@
           "StackExchange.Redis": "[2.13.17, )"
         }
       },
-      "bitwarden.server.sdk.idempotency.abstractions": {
-        "type": "Project",
-        "dependencies": {
-          "Bitwarden.Server.Sdk.CryptoPrimitives": "[0.1.0, )"
-        }
-      },
       "bitwarden.server.sdk.infrastructure": {
         "type": "Project"
       },
@@ -327,9 +352,10 @@
         "type": "Project",
         "dependencies": {
           "Bitwarden.Server.Sdk.Context": "[0.1.0, )",
-          "Bitwarden.Server.Sdk.CryptoPrimitives": "[0.1.0, )",
-          "Bitwarden.Server.Sdk.Errors": "[0.1.0, )",
-          "Bitwarden.Server.Sdk.Resources.Caching.Abstractions": "[0.1.0, )",
+          "Bitwarden.Server.Sdk.CryptoPrimitives": "[0.2.0, )",
+          "Bitwarden.Server.Sdk.Environment": "[0.1.0, )",
+          "Bitwarden.Server.Sdk.Errors": "[0.2.0, )",
+          "Bitwarden.Server.Sdk.Resources.Caching.Abstractions": "[0.2.0, )",
           "StackExchange.Redis": "[2.13.17, )"
         }
       },
@@ -340,14 +366,8 @@
           "Bitwarden.Server.Sdk.Context": "[0.1.0, )",
           "Bitwarden.Server.Sdk.Data.Abstractions": "[0.1.0, )",
           "Bitwarden.Server.Sdk.Environment": "[0.1.0, )",
-          "Bitwarden.Server.Sdk.Errors": "[0.1.0, )",
-          "Microsoft.AspNetCore.OpenApi": "[10.0.13, )"
-        }
-      },
-      "bitwarden.server.sdk.resources.caching.abstractions": {
-        "type": "Project",
-        "dependencies": {
-          "Bitwarden.Server.Sdk.CryptoPrimitives": "[0.1.0, )"
+          "Bitwarden.Server.Sdk.Errors": "[0.2.0, )",
+          "Microsoft.AspNetCore.OpenApi": "[10.0.15, )"
         }
       }
     }

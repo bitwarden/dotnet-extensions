@@ -44,13 +44,15 @@ public sealed class SortedQueryableTests
 
         var actual = Assert.Throws<InvalidOperationException>(() => Rows.SortedBy(sort));
 
-        Assert.Contains("'count' is not a sortable field", actual.Message, StringComparison.Ordinal);
+        Assert.Equal("'count' is not a sortable field of the resource this sort was made for.", actual.Message);
     }
 
     [Fact]
     public void SortedBy_SortWithNoFields_Throws()
     {
-        Assert.Throws<InvalidOperationException>(() => Rows.SortedBy(Sort.For(typeof(Item), [])));
+        var actual = Assert.Throws<InvalidOperationException>(() => Rows.SortedBy(Sort.For(typeof(Item), [])));
+
+        Assert.Equal("A sort must order by at least one field.", actual.Message);
     }
 
     [Fact]
@@ -58,7 +60,7 @@ public sealed class SortedQueryableTests
     {
         var actual = Assert.Throws<InvalidOperationException>(() => Rows.SortedBy(Sort.By(SortBy.Ascending("nope"))));
 
-        Assert.Contains("'Row' has no property 'nope'", actual.Message, StringComparison.Ordinal);
+        Assert.Equal("'Row' has no property 'nope' to sort by. A sort built by hand names the entity's own properties.", actual.Message);
     }
 
     [Fact]
@@ -66,9 +68,17 @@ public sealed class SortedQueryableTests
     {
         var sort = Sort.By(SortBy.Ascending("name"));
 
-        Assert.Throws<ArgumentNullException>(() => ((IQueryable<Row>)null!).SortedBy(sort));
-        Assert.Throws<ArgumentNullException>(() => Rows.SortedBy(null!));
-        Assert.Throws<ArgumentNullException>(() => Rows.SortedBy<Row, int>(sort, null!));
+        var noSource = Assert.Throws<ArgumentNullException>(() => ((IQueryable<Row>)null!).SortedBy(sort));
+
+        Assert.Equal("source", noSource.ParamName);
+
+        var noSort = Assert.Throws<ArgumentNullException>(() => Rows.SortedBy(null!));
+
+        Assert.Equal("sort", noSort.ParamName);
+
+        var noTieBreak = Assert.Throws<ArgumentNullException>(() => Rows.SortedBy<Row, int>(sort, null!));
+
+        Assert.Equal("tieBreak", noTieBreak.ParamName);
     }
 
     private static SortBy Parse(string field) =>

@@ -21,6 +21,7 @@ public sealed class AcceptsOrganizationCredentialAttributeTests
         var refusal = Assert.Throws<ArgumentException>(() => new AcceptsOrganizationCredentialAttribute(scope!));
 
         Assert.Equal("scope", refusal.ParamName);
+        Assert.Equal("An organization credential is accepted under a scope. (Parameter 'scope')", refusal.Message);
     }
 
     [Fact]

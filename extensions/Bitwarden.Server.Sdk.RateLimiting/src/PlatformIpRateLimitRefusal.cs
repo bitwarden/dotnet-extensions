@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Http;
 namespace Bitwarden.Server.Sdk.RateLimiting;
 
 /// <summary>
-/// The platform's refusal body: its error document, code <see cref="IpRateLimiting.TooManyRequests"/>.
+/// The platform's refusal body: its error document, code <see cref="ErrorCodes.TooManyRequests"/>.
 /// </summary>
 internal sealed class PlatformIpRateLimitRefusal : IIpRateLimitRefusal
 {
@@ -22,8 +22,8 @@ internal sealed class PlatformIpRateLimitRefusal : IIpRateLimitRefusal
                     new Error
                     {
                         Status = http.Response.StatusCode.ToString(CultureInfo.InvariantCulture),
-                        Code = IpRateLimiting.TooManyRequests,
-                        Title = "Too many requests.",
+                        Code = ErrorCodes.TooManyRequests,
+                        Title = ErrorTitles.TooManyRequests,
                         Detail = message,
                     },
                 ],

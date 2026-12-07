@@ -1,7 +1,9 @@
+using Bitwarden.Server.Sdk.Authorization;
 using Bitwarden.Server.Sdk.Authorization.CallChains;
-using Microsoft.AspNetCore.Builder;
+using Bitwarden.Server.Sdk.Context;
+using Microsoft.Extensions.DependencyInjection;
 
-namespace Bitwarden.Server.Sdk.Authorization;
+namespace Microsoft.AspNetCore.Builder;
 
 /// <summary>
 /// Adds context authorization's middleware to the pipeline, each at the point a service's pipeline needs it.
@@ -21,12 +23,29 @@ public static class CallerAuthorizationApplicationBuilderExtensions
         app.UseMiddleware<ForwardedClientAddress>();
 
     /// <summary>
+    /// Adds what the service's kind needs to believe whom a request concerns, as its <see cref="IServiceIdentity"/>
+    /// says, the one place it is said: at a product service, the refusal of every header only services send and the
+    /// person's current standing (<see cref="UseContextRefusal"/>, then <see cref="UseCurrentStanding"/>); at a domain
+    /// service, the call's verified context token (<see cref="UseContextHeaders"/>).
+    /// </summary>
+    /// <remarks>
+    /// Add it after authentication and before authorization. A product service must register an
+    /// <see cref="ICurrentStanding"/>; without one the pipeline fails to build, so the service fails at startup.
+    /// </remarks>
+    /// <param name="app">The pipeline.</param>
+    /// <returns>The pipeline.</returns>
+    public static IApplicationBuilder UseCallerContext(this IApplicationBuilder app) =>
+        app.ApplicationServices.GetRequiredService<IServiceIdentity>().IsProductService
+            ? app.UseContextRefusal().UseCurrentStanding()
+            : app.UseContextHeaders();
+
+    /// <summary>
     /// Refuses a request to a product service that carries any header only another service sends
     /// (<see cref="Bitwarden.Server.Sdk.Context.BitwardenHeaders.ServiceOnly"/>).
     /// </summary>
     /// <remarks>
-    /// Add it before anything reads the context and before authentication, so the answer is the same whatever the
-    /// token.
+    /// Added by <see cref="UseCallerContext"/> at a product service. Add it before authorization and anything that reads
+    /// the context, so the answer is the same whatever the token.
     /// </remarks>
     /// <param name="app">The pipeline.</param>
     /// <returns>The pipeline.</returns>
@@ -38,7 +57,8 @@ public static class CallerAuthorizationApplicationBuilderExtensions
     /// token is refused <c>401</c>, and a malformed or disagreeing context <c>400</c>.
     /// </summary>
     /// <remarks>
-    /// Add it after authentication and before authorization.
+    /// Added by <see cref="UseCallerContext"/> at a domain service. Add it after authentication and before
+    /// authorization.
     /// </remarks>
     /// <param name="app">The pipeline.</param>
     /// <returns>The pipeline.</returns>
@@ -52,8 +72,9 @@ public static class CallerAuthorizationApplicationBuilderExtensions
     /// provider's staff. <see cref="ICallerRole"/> answers from what it read.
     /// </summary>
     /// <remarks>
-    /// Add it after authentication and before authorization. The service must register an
-    /// <see cref="ICurrentStanding"/>; without one the pipeline fails to build, so the service fails at startup.
+    /// Added by <see cref="UseCallerContext"/> at a product service. Add it after authentication and before
+    /// authorization. The service must register an <see cref="ICurrentStanding"/>; without one the pipeline fails to
+    /// build, so the service fails at startup.
     /// </remarks>
     /// <param name="app">The pipeline.</param>
     /// <returns>The pipeline.</returns>

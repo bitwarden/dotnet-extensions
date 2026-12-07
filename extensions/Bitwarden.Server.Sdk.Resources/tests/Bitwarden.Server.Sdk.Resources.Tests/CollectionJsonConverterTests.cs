@@ -48,6 +48,7 @@ public sealed class CollectionJsonConverterTests
             """{"data":[{"type":"widget","attributes":{}},{"type":"widget","attributes":{}},{"type":"gadget","attributes":{}}]}""",
             new Probe()));
 
+        Assert.Equal("A resource of type \"widget\" was expected, but \"gadget\" was declared.", actual.Message);
         Assert.Equal("/data/2/type", actual.Pointer);
         Assert.Equal("$.data[2].type", actual.Path);
     }
