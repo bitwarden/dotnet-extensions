@@ -14,6 +14,12 @@
         "resolved": "0.2.0",
         "contentHash": "PgRDAwRuRAX0BG536VJQEjC4SGgL8+CnpzK13Wta1gunJM7SCh+p9A5GdVAMG/oji95xVa+iPg7RctdmB6y3xg=="
       },
+      "Bitwarden.Server.Sdk.Environment": {
+        "type": "Direct",
+        "requested": "[0.1.0, )",
+        "resolved": "0.1.0",
+        "contentHash": "yLK3ik/+zQ4w41iDObvv4vq2QwWPaVMuyKFpzlgsukClOOuZUxJAivwnnZZDMXbp2wipWgaW4yeEY+yLdLVaVQ=="
+      },
       "Bitwarden.Server.Sdk.Errors": {
         "type": "Direct",
         "requested": "[0.1.0, )",

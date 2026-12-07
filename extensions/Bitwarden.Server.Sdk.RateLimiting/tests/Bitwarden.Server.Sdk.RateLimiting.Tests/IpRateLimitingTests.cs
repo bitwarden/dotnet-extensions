@@ -1,8 +1,8 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using Bitwarden.Server.Sdk.Environment;
 using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
@@ -67,7 +67,7 @@ public sealed class IpRateLimitingTests
     {
         var limits = Limits(Rule("post:/connect/token", "1m", 1));
 
-        for (var i = 0; i < 5; i++)
+        for (var attempt = 0; attempt < 5; attempt++)
         {
             Assert.Equal(200, await Send(limits, "GET", "/connect/token"));
             Assert.Equal(200, await Send(limits, "POST", "/accounts/prelogin"));
@@ -129,7 +129,7 @@ public sealed class IpRateLimitingTests
         Assert.Equal(200, await Send(limits, "POST", "/t"));
         Assert.Equal(200, await Send(limits, "POST", "/t"));
         Assert.Equal(429, await Send(limits, "POST", "/t"));
-        for (var i = 0; i < 3; i++)
+        for (var attempt = 0; attempt < 3; attempt++)
         {
             Assert.Equal(200, await Send(limits, "GET", "/x"));
         }
@@ -219,10 +219,7 @@ public sealed class IpRateLimitingTests
     // Joined, a repeated grant_type reads as "password,password", which no rule lists, while the
     // endpoint binds the first value and serves a password sign-in. A form naming no single grant counts.
     [Theory]
-    [InlineData("grant_type=password&grant_type=password&username=a")]
-    [InlineData("grant_type=password&grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Atoken-exchange")]
-    [InlineData("grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Atoken-exchange&grant_type=password")]
-    [InlineData("username=a")]
+    [ClassData(typeof(FormsNamingNoSingleGrant))]
     public async Task ARuleForGrants_CountsAFormNamingNoSingleGrant(string form)
     {
         var rule = Rule("post:/connect/token", "1m", 2);
@@ -358,7 +355,7 @@ public sealed class IpRateLimitingTests
     {
         var limits = Limits(new IpRateLimitOptions { IpWhitelist = ["172.18.0.0/16", "10.0.0.7"], GeneralRules = [Rule("*", "1m", 1)] });
 
-        for (var i = 0; i < 3; i++)
+        for (var attempt = 0; attempt < 3; attempt++)
         {
             Assert.Equal(200, await Send(limits, "POST", "/a", IPAddress.Parse("172.18.3.4")));
             Assert.Equal(200, await Send(limits, "POST", "/a", IPAddress.Parse("10.0.0.7")));
@@ -409,7 +406,7 @@ public sealed class IpRateLimitingTests
             GeneralRules = [Rule("post:*", "1m", 1)],
         });
 
-        for (var i = 0; i < 3; i++)
+        for (var attempt = 0; attempt < 3; attempt++)
         {
             Assert.Equal(200, await Send(limits, "POST", "/identity/accounts/register/finish"));
             Assert.Equal(200, await Send(limits, "POST", "/Identity/Accounts/Register/Finish/"));
@@ -432,7 +429,7 @@ public sealed class IpRateLimitingTests
         var selfHosted = Limits(new IpRateLimitOptions { GeneralRules = [Rule("*", "1m", 1)] }, selfHosted: true);
         var disabled = Limits(new IpRateLimitOptions { Enabled = false, GeneralRules = [Rule("*", "1m", 1)] });
 
-        for (var i = 0; i < 3; i++)
+        for (var attempt = 0; attempt < 3; attempt++)
         {
             Assert.Equal(200, await Send(selfHosted, "POST", "/a"));
             Assert.Equal(200, await Send(disabled, "POST", "/a"));
@@ -460,22 +457,76 @@ public sealed class IpRateLimitingTests
     [InlineData("+5m")]
     [InlineData("5 m")]
     [InlineData("1,000m")]
+    [InlineData("01m")]
+    [InlineData(" 1m")]
+    [InlineData("1m ")]
     public void Periods_NotANumberAndAUnit_Throw(string text)
     {
         var exception = Assert.Throws<InvalidOperationException>(() => IpRateLimiting.Period(text));
 
-        Assert.Equal($"'{text}' is not a rate limit period: a number and s, m, h or d.", exception.Message);
+        Assert.Equal(
+            $"'{text}' is not a rate limit period. Write a whole number without a leading zero or spaces, then s (seconds), m (minutes), h (hours) or d (days), for example 1m.",
+            exception.Message);
     }
 
-    [Fact]
-    public void AWhitelistEntry_NeitherAddressNorNetwork_Throws()
+    // Strict: IPAddress.TryParse's legacy IPv4 forms ("10" as 0.0.0.10, "010.0.0.0" as 8.0.0.0) would whitelist an
+    // address the operator didn't write, and a prefix length takes no sign, spaces or leading zero.
+    [Theory]
+    [InlineData("not-an-address")]
+    [InlineData("10")]
+    [InlineData("010.0.0.0")]
+    [InlineData("10.1")]
+    [InlineData("0x0a.0.0.1")]
+    [InlineData(" 10.0.0.1")]
+    [InlineData("10.0.0.1 ")]
+    [InlineData("010.0.0.0/8")]
+    [InlineData("10.0.0.0/08")]
+    [InlineData("10.0.0.0/+8")]
+    [InlineData("10.0.0.0/ 8")]
+    [InlineData("10.0.0.0/")]
+    public void AWhitelistEntry_NeitherAddressNorNetwork_Throws(string entry)
     {
         var exception = Assert.Throws<InvalidOperationException>(
-            () => Limits(new IpRateLimitOptions { IpWhitelist = ["not-an-address"], GeneralRules = [Rule("*", "1m", 1)] }));
+            () => Limits(new IpRateLimitOptions { IpWhitelist = [entry], GeneralRules = [Rule("*", "1m", 1)] }));
 
         Assert.Equal(
-            "'not-an-address' in IpRateLimitOptions:IpWhitelist is neither an address nor a network.",
+            $"'{entry}' in IpRateLimitOptions:IpWhitelist is neither an IP address nor a network in CIDR (Classless Inter-Domain Routing) notation. "
+            + "Write an IPv4 address as four decimal numbers (10.0.0.1), an IPv6 address (2001:db8::1), or a network as an address, a slash "
+            + "and a prefix length (10.0.0.0/8).",
             exception.Message);
+    }
+
+    [Theory]
+    [InlineData("10.0.0.0/8", "10.200.3.4")]
+    [InlineData("0.0.0.0/0", "192.0.2.1")]
+    [InlineData("2001:db8::/32", "2001:db8:1::5")]
+    [InlineData("2001:db8::1", "2001:db8::1")]
+    public async Task AStrictWhitelistEntry_IsRead(string entry, string address)
+    {
+        var limits = Limits(new IpRateLimitOptions { IpWhitelist = [entry], GeneralRules = [Rule("*", "1m", 1)] });
+
+        Assert.Equal(200, await Send(limits, "POST", "/a", IPAddress.Parse(address)));
+        Assert.Equal(200, await Send(limits, "POST", "/a", IPAddress.Parse(address)));
+    }
+
+    // Existing settings spell a rule's endpoint in any case, and with stray spaces.
+    [Fact]
+    public async Task ARulesEndpoint_IsMatchedWithoutCase()
+    {
+        var limits = Limits(Rule(" POST:/Connect/Token ", "1m", 1));
+
+        Assert.Equal(200, await Send(limits, "POST", "/connect/token"));
+        Assert.Equal(429, await Send(limits, "POST", "/connect/token"));
+    }
+
+    // A '*' in the path where the rule has its own '*' is still matched by the wildcard, so the request counts.
+    [Fact]
+    public async Task AWildcardRule_CountsAPathWithALiteralStar()
+    {
+        var limits = Limits(Rule("get:/files/*b", "1m", 1));
+
+        Assert.Equal(200, await Send(limits, "GET", "/files/*ab"));
+        Assert.Equal(429, await Send(limits, "GET", "/files/*ab"));
     }
 
     // A request with no client address (one not over a socket) has nothing to count it by, and goes on.
@@ -487,7 +538,7 @@ public sealed class IpRateLimitingTests
         http.Request.Method = "GET";
         http.Request.Path = "/a";
 
-        Assert.Null(await limits.TryTakeAsync(http));
+        Assert.Null(await limits.CountAsync(http));
     }
 
     [Theory]
@@ -502,6 +553,8 @@ public sealed class IpRateLimitingTests
     [InlineData("get:/a?c", "get:/ac", false)]
     [InlineData("*a*b", "xxaxxb", true)]
     [InlineData("*a*b", "xxbxxa", false)]
+    [InlineData("/a/*b", "/a/*xb", true)]
+    [InlineData("/a/*", "/a/*", true)]
     public void Patterns_MatchWhole(string pattern, string path, bool expected)
     {
         Assert.Equal(expected, IpRateLimiting.Matches(pattern, path));
@@ -516,12 +569,50 @@ public sealed class IpRateLimitingTests
     internal static IpRateLimiting Limits(IpRateLimitOptions options, bool selfHosted = false, IIpRateLimitRefusal? refusal = null, IRateLimitCounters? counters = null) =>
         new(
             Options.Create(options),
-            new ConfigurationBuilder()
-                .AddInMemoryCollection(new Dictionary<string, string?> { ["globalSettings:selfHosted"] = selfHosted ? "true" : "false" })
-                .Build(),
+            new Install(selfHosted),
             refusal ?? new PlatformIpRateLimitRefusal(),
             counters ?? new MemoryRateLimitCounters(new FakeTimeProvider()),
             NullLogger<IpRateLimiting>.Instance);
+
+    /// <summary>
+    /// Forms that name no single <c>grant_type</c>.
+    /// </summary>
+    public sealed class FormsNamingNoSingleGrant : TheoryData<string>
+    {
+        public FormsNamingNoSingleGrant()
+        {
+            Add(new TheoryDataRow<string>(
+                """
+                grant_type=password&grant_type=password&username=a
+                """)
+            { TestDisplayName = "The same grant twice" });
+            Add(new TheoryDataRow<string>(
+                """
+                grant_type=password&grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Atoken-exchange
+                """)
+            { TestDisplayName = "A password grant, then a token exchange" });
+            Add(new TheoryDataRow<string>(
+                """
+                grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Atoken-exchange&grant_type=password
+                """)
+            { TestDisplayName = "A token exchange, then a password grant" });
+            Add(new TheoryDataRow<string>("username=a") { TestDisplayName = "No grant_type" });
+        }
+    }
+
+    /// <summary>
+    /// An install, self-hosted or in Bitwarden's cloud.
+    /// </summary>
+    private sealed class Install(bool selfHosted) : IBitwardenEnvironment
+    {
+        public string Version => "1.0.0";
+
+        public string? GitHash => null;
+
+        public bool SelfHosted => selfHosted;
+
+        public string? SelfHostFlavor => selfHosted ? "test" : null;
+    }
 
     /// <summary>
     /// Counts in memory, and records each count's period.

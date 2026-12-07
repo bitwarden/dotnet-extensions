@@ -38,7 +38,7 @@ public sealed class IpRateLimitRules
             {
                 // A rule's counts are its own: two rules differing only in their limit, or their grants,
                 // don't share a window.
-                var bucket = string.Join('\n', rule.Pattern, rule.rule.Period.Trim().ToLowerInvariant(), rule.rule.Limit,
+                var bucket = string.Join('\n', rule.Pattern, rule.rule.Period.ToLowerInvariant(), rule.rule.Limit,
                     string.Join(',', rule.rule.Grants.Select(grant => grant.ToLowerInvariant()).Order(StringComparer.Ordinal)));
 
                 return (rule.rule, rule.Pattern, IpRateLimiting.Period(rule.rule.Period), bucket);
@@ -84,15 +84,15 @@ public sealed class IpRateLimitRules
         return [.. _rules
             .Where(rule => Applies(rule.Pattern, verb, normalized, sent))
             .Where(rule => rule.Rule.Grants.Count == 0 || grant is null || rule.Rule.Grants.Contains(grant, StringComparer.OrdinalIgnoreCase))
-            .GroupBy(rule => rule.Rule.Period.Trim().ToLowerInvariant())
+            .GroupBy(rule => rule.Rule.Period.ToLowerInvariant())
             .Select(period => period.OrderBy(rule => rule.Rule.Limit).ThenBy(rule => rule.Rule.Endpoint, StringComparer.InvariantCulture).First())
             .OrderBy(rule => rule.Period)
             .Select(rule => new IpRateLimitCount(rule.Rule, rule.Period, rule.Bucket + endpoint))];
     }
 
     /// <summary>
-    /// Counts the request for one client address: each chosen rule in turn, stopping at
-    /// the first over its limit.
+    /// Counts the request for one client address against each chosen rule in turn, and returns the limit it is over,
+    /// or null. Counting stops at the first rule over its limit.
     /// </summary>
     /// <param name="counters">Where the counts are kept.</param>
     /// <param name="address">The client's address.</param>
@@ -100,8 +100,8 @@ public sealed class IpRateLimitRules
     /// <param name="path">The request's path, as sent.</param>
     /// <param name="grant">The single <c>grant_type</c> the request names, as <see cref="Counting"/> reads it.</param>
     /// <param name="cancellationToken">Cancels the count.</param>
-    /// <returns>The rule the request is over, or null when it may go on.</returns>
-    public async ValueTask<IpRateLimitCount?> TryTakeAsync(
+    /// <returns>The rule the request is over, with its period, or null when it may go on.</returns>
+    public async ValueTask<IpRateLimitCount?> CountAsync(
         IRateLimitCounters counters, string address, string? method, string? path, string? grant = null,
         CancellationToken cancellationToken = default)
     {

@@ -8,8 +8,8 @@ Bitwarden.Server.Sdk.Service, or counting limits of their own.
 Per-address request limits for Bitwarden services, from rules in the `IpRateLimitOptions` settings Bitwarden's servers
 already use, counted in the process or in a Redis every instance of a service shares. Bitwarden.Server.Sdk.Service
 registers and orders it for every service; reference it directly only to compose a host yourself, or to count limits of
-your own. It depends on ASP.NET Core, Bitwarden.Server.Sdk.Context, Bitwarden.Server.Sdk.CryptoPrimitives, Bitwarden.Server.Sdk.Errors,
-Bitwarden.Server.Sdk.Resources.Caching.Abstractions and StackExchange.Redis.
+your own. It depends on ASP.NET Core, Bitwarden.Server.Sdk.Context, Bitwarden.Server.Sdk.CryptoPrimitives, Bitwarden.Server.Sdk.Environment,
+Bitwarden.Server.Sdk.Errors, Bitwarden.Server.Sdk.Resources.Caching.Abstractions and StackExchange.Redis.
 
 ## Installing
 
@@ -21,7 +21,7 @@ dotnet add package Bitwarden.Server.Sdk.RateLimiting
 
 | Setting                                                              | Default | What it does                                                                                                                                                                                                                                                                                                                                      |
 | -------------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `IpRateLimitOptions:Enabled`                                         | `true`  | Whether limits apply. Off when self-hosted, and with no rules, whatever this says.                                                                                                                                                                                                                                                                |
+| `IpRateLimitOptions:Enabled`                                         | `true`  | Whether limits apply. Off when `IBitwardenEnvironment.SelfHosted` is true, and with no rules, whatever this says.                                                                                                                                                                                                                                 |
 | `IpRateLimitOptions:GeneralRules`                                    | None    | The rules: `Endpoint` (default `*`), `Period` (default `1m`), `Limit` (default `0`, refusing every request), `Grants`.                                                                                                                                                                                                                            |
 | `IpRateLimitOptions:EnableEndpointRateLimiting`                      | `true`  | Counts each method and path apart. When false, only `*` rules apply, counting all of an address's requests.                                                                                                                                                                                                                                       |
 | `IpRateLimitOptions:IpWhitelist`                                     | None    | Addresses and CIDR networks never limited.                                                                                                                                                                                                                                                                                                        |
@@ -32,7 +32,6 @@ dotnet add package Bitwarden.Server.Sdk.RateLimiting
 | `globalSettings:distributedIpRateLimiting:maxRedisTimeoutsThreshold` | `10`    | How many Redis failures within the window set Redis aside, letting requests through unlimited.                                                                                                                                                                                                                                                    |
 | `globalSettings:distributedIpRateLimiting:slidingWindowSeconds`      | `120`   | The window, in seconds, those failures are counted in.                                                                                                                                                                                                                                                                                            |
 | `RateLimiting:Secret`                                                | None    | The secret shared counts' keys are derived with: base64 of 32 random bytes, the same on every instance of the service. Required outside `Development` whenever a Redis is configured and enabled, even while limits are off; in `Development` it falls back to the public development secret. Never another secret, such as `Idempotency:Secret`. |
-| `globalSettings:selfHosted`                                          | `false` | When true, there are no limits.                                                                                                                                                                                                                                                                                                                   |
 
 ## Key concepts
 
@@ -57,8 +56,6 @@ its middleware where Service does: after CORS, so a refusal carries the headers 
 authentication. In `Program.cs`:
 
 ```csharp
-using Bitwarden.Server.Sdk.RateLimiting;
-
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddIpRateLimiting();
 
@@ -155,22 +152,25 @@ under Key concepts to rules you define.
 - **Redis failing lets requests through.** While Redis is disconnected, or when a call to it fails, the request goes on
   unlimited. After `maxRedisTimeoutsThreshold` failures within `slidingWindowSeconds`, Redis is set aside until the
   window closes. An outage never refuses requests, and never limits them either.
-- **Self-hosted installs have no limits.** A self-hosted operator who needs them puts them in a proxy in front of the
-  service.
+- **Self-hosted installs have no limits.** Self-hosting is read from `IBitwardenEnvironment.SelfHosted`, which
+  Bitwarden.Server.Sdk.Service sets from `globalSettings:selfHosted`; a host composed without Service configures
+  `SelfHostDetails` itself. A self-hosted operator who needs limits puts them in a proxy in front of the service.
 - **Behind a proxy, every request comes from the proxy's address** unless the host takes the client's address from a
   trusted proxy first: Bitwarden.Server.Sdk.Authorization's `UseForwardedClientAddress()`, ahead of this.
 - **Endpoint limiting lets a client spread its requests.** With `EnableEndpointRateLimiting` the path is part of the
   bucket, so a client choosing paths spreads its requests across buckets; only a `*` rule without it counts all of an
-  address's requests together.
+  address's requests together. Each bucket is also a count the store keeps until its window ends, and nothing caps how
+  many a client can open under a `*` or `verb:*` rule: in the process that is memory, in Redis one key each. Prefer
+  rules that name their paths, and short periods for the ones that don't.
 
 ## Types
 
-| Type                                                                    | Purpose                                                                     |
-| ----------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| `IpRateLimitOptions`, `IpRateLimitRule`                                 | The `IpRateLimitOptions` settings and one rule                              |
-| `DistributedIpRateLimitingOptions`                                      | The `globalSettings:distributedIpRateLimiting` settings                     |
-| `RateLimitSecret`                                                       | Reads `RateLimiting:Secret`, which shared counts' keys are derived with     |
-| `IIpRateLimitRefusal`                                                   | Writes a refusal's body, for a route whose answer shape somebody else fixed |
-| `IRateLimitCounters`, `MemoryRateLimitCounters`                         | Where counts are kept, for limits of your own too                           |
-| `IpRateLimitRules`, `IpRateLimitCount`                                  | Which rules count a request, in which order and bucket                      |
-| `IpRateLimitingServiceCollectionExtensions`, `IpRateLimitingExtensions` | `AddIpRateLimiting()` and `UseIpRateLimiting()`                             |
+| Type                                                                                      | Purpose                                                                     |
+| ----------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `IpRateLimitOptions`, `IpRateLimitRule`                                                   | The `IpRateLimitOptions` settings and one rule                              |
+| `DistributedIpRateLimitingOptions`                                                        | The `globalSettings:distributedIpRateLimiting` settings                     |
+| `RateLimitSecret`                                                                         | Reads `RateLimiting:Secret`, which shared counts' keys are derived with     |
+| `IIpRateLimitRefusal`                                                                     | Writes a refusal's body, for a route whose answer shape somebody else fixed |
+| `IRateLimitCounters`, `MemoryRateLimitCounters`                                           | Where counts are kept, for limits of your own too                           |
+| `IpRateLimitRules`, `IpRateLimitCount`                                                    | Which rules count a request, in which order and bucket                      |
+| `IpRateLimitingServiceCollectionExtensions`, `IpRateLimitingApplicationBuilderExtensions` | `AddIpRateLimiting()` and `UseIpRateLimiting()`                             |

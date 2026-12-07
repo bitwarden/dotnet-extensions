@@ -9,7 +9,7 @@ namespace Bitwarden.Server.Sdk.RateLimiting.Tests;
 /// <summary>
 /// <c>UseIpRateLimiting</c> puts the limits in the pipeline where it is called, ahead of what follows.
 /// </summary>
-public sealed class IpRateLimitingExtensionsTests
+public sealed class IpRateLimitingApplicationBuilderExtensionsTests
 {
     [Fact]
     public async Task UseIpRateLimiting_RefusesBeforeWhatFollows()
