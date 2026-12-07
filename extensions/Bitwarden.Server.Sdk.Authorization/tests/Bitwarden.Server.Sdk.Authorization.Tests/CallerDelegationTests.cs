@@ -18,6 +18,24 @@ public sealed class CallerDelegationTests
     private static readonly Guid User = new("a1000000-0000-4000-8000-00000000000a");
     private static readonly Guid Provider = new("b2000000-0000-4000-8000-00000000000b");
 
+    private const string NoToken =
+        "The call carries context but no context token. A service's calls carry the context Identity signed for them.";
+
+    private const string NotAccepted =
+        "The context token is not one this service accepts: forged, expired, or issued for another service.";
+
+    private const string AnotherCaller = "The context token was issued to another caller.";
+
+    private const string NoMode = "The context token says neither how it was delegated nor that it was asserted.";
+
+    private const string NotAnIdentifier = "The context token names an owner that is not an identifier.";
+
+    private static string MalformedContext(string problem) =>
+        $"The 'Bitwarden-Context' header is not one this service accepts. {problem}";
+
+    private static string Disagrees(string header) =>
+        $"The '{header}' header says something other than the call's context token, which is what this service believes.";
+
     private static async Task<(VerifiedContext? Context, CallerDelegation.Refused? Refusal)> Verify(
         string? token,
         HttpContext? http = null,
@@ -38,20 +56,22 @@ public sealed class CallerDelegationTests
         return await CallerDelegation.VerifyAsync(http);
     }
 
-    private static void AssertUnsigned((VerifiedContext? Context, CallerDelegation.Refused? Refusal) verified)
+    private static void AssertUnsigned((VerifiedContext? Context, CallerDelegation.Refused? Refusal) verified, string detail)
     {
         Assert.Null(verified.Context);
         var refusal = Assert.IsType<CallerDelegation.Refused>(verified.Refusal);
         Assert.Equal(StatusCodes.Status401Unauthorized, refusal.Status);
         Assert.Equal(BitwardenHeaders.Delegation, refusal.Header);
+        Assert.Equal(detail, refusal.Detail);
     }
 
-    private static void AssertMalformed((VerifiedContext? Context, CallerDelegation.Refused? Refusal) verified, string header)
+    private static void AssertMalformed((VerifiedContext? Context, CallerDelegation.Refused? Refusal) verified, string header, string detail)
     {
         Assert.Null(verified.Context);
         var refusal = Assert.IsType<CallerDelegation.Refused>(verified.Refusal);
         Assert.Equal(StatusCodes.Status400BadRequest, refusal.Status);
         Assert.Equal(header, refusal.Header);
+        Assert.Equal(detail, refusal.Detail);
     }
 
     [Fact]
@@ -136,19 +156,19 @@ public sealed class CallerDelegationTests
     {
         var value = header == BitwardenHeaders.Context ? """{"v":1}""" : User.ToString();
 
-        AssertUnsigned(await Verify(null, headers: new Dictionary<string, string> { [header] = value }));
+        AssertUnsigned(await Verify(null, headers: new Dictionary<string, string> { [header] = value }), NoToken);
     }
 
     [Fact]
     public async Task Verify_AnEmptyContextToken_Unauthenticated()
     {
-        AssertUnsigned(await Verify(string.Empty));
+        AssertUnsigned(await Verify(string.Empty), NoToken);
     }
 
     [Fact]
     public async Task Verify_NotAToken_Unauthenticated()
     {
-        AssertUnsigned(await Verify("not-a-token"));
+        AssertUnsigned(await Verify("not-a-token"), NotAccepted);
     }
 
     [Fact]
@@ -159,19 +179,19 @@ public sealed class CallerDelegationTests
             KeyId = "current",
         };
 
-        AssertUnsigned(await Verify(ContextTokens.Sign(user: User, key: forger)));
+        AssertUnsigned(await Verify(ContextTokens.Sign(user: User, key: forger)), NotAccepted);
     }
 
     [Fact]
     public async Task Verify_Unsigned_Unauthenticated()
     {
-        AssertUnsigned(await Verify(ContextTokens.Sign(user: User, signed: false)));
+        AssertUnsigned(await Verify(ContextTokens.Sign(user: User, signed: false)), NotAccepted);
     }
 
     [Fact]
     public async Task Verify_Expired_Unauthenticated()
     {
-        AssertUnsigned(await Verify(ContextTokens.Sign(user: User, expires: DateTime.UtcNow.AddMinutes(-10))));
+        AssertUnsigned(await Verify(ContextTokens.Sign(user: User, expires: DateTime.UtcNow.AddMinutes(-10))), NotAccepted);
     }
 
     [Fact]
@@ -192,13 +212,13 @@ public sealed class CallerDelegationTests
             SigningCredentials = new SigningCredentials(ContextTokens.Key, SecurityAlgorithms.HmacSha256),
         });
 
-        AssertUnsigned(await Verify(token));
+        AssertUnsigned(await Verify(token), NotAccepted);
     }
 
     [Fact]
     public async Task Verify_AddressedToAnotherService_Unauthenticated()
     {
-        AssertUnsigned(await Verify(ContextTokens.Sign(user: User, audience: "gadget-service")));
+        AssertUnsigned(await Verify(ContextTokens.Sign(user: User, audience: "gadget-service")), NotAccepted);
     }
 
     [Fact]
@@ -210,13 +230,13 @@ public sealed class CallerDelegationTests
             options.TokenValidationParameters.ValidateAudience = false;
         });
 
-        AssertUnsigned(await Verify(ContextTokens.Sign(user: User, audience: "gadget-service"), http));
+        AssertUnsigned(await Verify(ContextTokens.Sign(user: User, audience: "gadget-service"), http), NotAccepted);
     }
 
     [Fact]
     public async Task Verify_FromAnotherIssuer_Unauthenticated()
     {
-        AssertUnsigned(await Verify(ContextTokens.Sign(user: User, issuer: "https://elsewhere.example.test")));
+        AssertUnsigned(await Verify(ContextTokens.Sign(user: User, issuer: "https://elsewhere.example.test")), NotAccepted);
     }
 
     [Theory]
@@ -224,13 +244,13 @@ public sealed class CallerDelegationTests
     [InlineData("JWT")]
     public async Task Verify_NotOfTheContextTokensType_Unauthenticated(string type)
     {
-        AssertUnsigned(await Verify(ContextTokens.Sign(user: User, type: type)));
+        AssertUnsigned(await Verify(ContextTokens.Sign(user: User, type: type)), NotAccepted);
     }
 
     [Fact]
     public async Task Verify_IssuedToAnotherCaller_Unauthenticated()
     {
-        AssertUnsigned(await Verify(ContextTokens.Sign(user: User), ContextTokens.Request(client: "internal.another-service")));
+        AssertUnsigned(await Verify(ContextTokens.Sign(user: User), ContextTokens.Request(client: "internal.another-service")), AnotherCaller);
     }
 
     [Fact]
@@ -240,13 +260,13 @@ public sealed class CallerDelegationTests
             user: User,
             claims: new Dictionary<string, object?> { [ContextToken.ClientClaim] = null });
 
-        AssertUnsigned(await Verify(token));
+        AssertUnsigned(await Verify(token), AnotherCaller);
     }
 
     [Fact]
     public async Task Verify_IssuedToACallerDifferingInCase_Unauthenticated()
     {
-        AssertUnsigned(await Verify(ContextTokens.Sign(user: User), ContextTokens.Request(client: "internal.Gadget-service")));
+        AssertUnsigned(await Verify(ContextTokens.Sign(user: User), ContextTokens.Request(client: "internal.Gadget-service")), AnotherCaller);
     }
 
     [Theory]
@@ -255,7 +275,7 @@ public sealed class CallerDelegationTests
     [InlineData("IMPERSONATED")]
     public async Task Verify_AnUnknownMode_Unauthenticated(string mode)
     {
-        AssertUnsigned(await Verify(ContextTokens.Sign(user: User, mode: mode)));
+        AssertUnsigned(await Verify(ContextTokens.Sign(user: User, mode: mode)), NoMode);
     }
 
     [Fact]
@@ -265,7 +285,7 @@ public sealed class CallerDelegationTests
             user: User,
             claims: new Dictionary<string, object?> { [ContextToken.ModeClaim] = null });
 
-        AssertUnsigned(await Verify(token));
+        AssertUnsigned(await Verify(token), NoMode);
     }
 
     public static TheoryData<string, string> OwnerClaims() => new()
@@ -292,7 +312,7 @@ public sealed class CallerDelegationTests
             _ => new[] { User.ToString() },
         };
 
-        AssertUnsigned(await Verify(ContextTokens.Sign(claims: new Dictionary<string, object?> { [claim] = owner })));
+        AssertUnsigned(await Verify(ContextTokens.Sign(claims: new Dictionary<string, object?> { [claim] = owner })), NotAnIdentifier);
     }
 
     [Theory]
@@ -300,11 +320,12 @@ public sealed class CallerDelegationTests
     [InlineData("""{"v":2}""")]
     public async Task Verify_AMalformedContextObject_BadRequest(string context)
     {
+        var problem = context == "not-json" ? "It is not well-formed JSON." : "'v' is not a version this service reads.";
         var token = ContextTokens.Sign(
             user: User,
             claims: new Dictionary<string, object?> { [ContextToken.ContextClaim] = context });
 
-        AssertMalformed(await Verify(token), BitwardenHeaders.Context);
+        AssertMalformed(await Verify(token), BitwardenHeaders.Context, MalformedContext(problem));
     }
 
     [Fact]
@@ -314,7 +335,7 @@ public sealed class CallerDelegationTests
             user: User,
             claims: new Dictionary<string, object?> { [ContextToken.ContextClaim] = null });
 
-        AssertMalformed(await Verify(token), BitwardenHeaders.Context);
+        AssertMalformed(await Verify(token), BitwardenHeaders.Context, MalformedContext("It is empty."));
     }
 
     [Fact]
@@ -347,7 +368,7 @@ public sealed class CallerDelegationTests
             ContextTokens.Sign(Organization, User, Provider),
             headers: new Dictionary<string, string> { [header] = value });
 
-        AssertMalformed(verified, header);
+        AssertMalformed(verified, header, Disagrees(header));
     }
 
     [Theory]
@@ -360,7 +381,7 @@ public sealed class CallerDelegationTests
             ContextTokens.Sign(),
             headers: new Dictionary<string, string> { [header] = User.ToString() });
 
-        AssertMalformed(verified, header);
+        AssertMalformed(verified, header, Disagrees(header));
     }
 
     public static TheoryData<string> Headers() => new(BitwardenHeaders.All);
@@ -383,7 +404,7 @@ public sealed class CallerDelegationTests
         };
         http.Request.Headers[header] = new Microsoft.Extensions.Primitives.StringValues([value, value]);
 
-        AssertMalformed(await CallerDelegation.VerifyAsync(http), header);
+        AssertMalformed(await CallerDelegation.VerifyAsync(http), header, $"The '{header}' header is not one this service accepts. It is sent more than once.");
     }
 
     // The published configuration's keys and issuer are trusted as the scheme's own, and binding the scheme from
@@ -439,7 +460,7 @@ public sealed class CallerDelegationTests
             options.ConfigurationManager = keys;
         });
 
-        AssertUnsigned(await Verify(ContextTokens.Sign(user: User, key: unknown), http));
+        AssertUnsigned(await Verify(ContextTokens.Sign(user: User, key: unknown), http), NotAccepted);
         Assert.Equal(1, keys.Refreshes);
     }
 

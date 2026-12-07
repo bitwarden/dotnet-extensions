@@ -22,7 +22,7 @@ namespace Bitwarden.Server.Sdk.Authorization;
 /// The plain headers stay the readable copy: one that is present must say what the token says. A call with no
 /// context token and none of the headers asserts nothing, and its context is empty: it gains nothing an asserted empty
 /// context, which any service may have signed, wouldn't give it. This is how a caller outside the network reaches a
-/// service, through a public entry point the host has strip every context header.
+/// service, through a public entry point whose proxy strips every context header.
 /// </para>
 /// </remarks>
 internal static class CallerDelegation
@@ -50,8 +50,6 @@ internal static class CallerDelegation
 
         if (headers[BitwardenHeaders.Delegation].FirstOrDefault() is not { Length: > 0 } encoded)
         {
-            // A call asserting nothing needs nothing signed: its context is empty, as an asserted empty context's
-            // would be, which any service may have. One asserting something unsigned is refused.
             return BitwardenHeaders.All.Any(headers.ContainsKey)
                 ? (null, Unsigned("The call carries context but no context token. A service's calls carry the context Identity signed for them."))
                 : (null, null);
@@ -65,7 +63,7 @@ internal static class CallerDelegation
         }
 
         if (!token.TryGetPayloadValue<string>(ContextToken.ClientClaim, out var client)
-            || !string.Equals(client, http.User.FindFirst(InternalCaller.ClientClaim)?.Value, StringComparison.Ordinal))
+            || !string.Equals(client, CallerSession.Of(http)?.FindFirst(InternalCaller.ClientClaim)?.Value, StringComparison.Ordinal))
         {
             return (null, Unsigned("The context token was issued to another caller."));
         }
@@ -149,7 +147,7 @@ internal static class CallerDelegation
             : null;
 
     /// <summary>
-    /// An owner claim: absent, or an identifier.
+    /// An owner claim: absent, or an identifier that isn't all zeros.
     /// </summary>
     private static bool Owner(JsonWebToken token, string claim, out Guid? owner)
     {
@@ -160,13 +158,8 @@ internal static class CallerDelegation
             return true;
         }
 
-        if (Guid.TryParse(value, out var parsed) && parsed != Guid.Empty)
-        {
-            owner = parsed;
-            return true;
-        }
-
-        return false;
+        owner = TokenClients.Identifier(value);
+        return owner is not null;
     }
 
     /// <summary>

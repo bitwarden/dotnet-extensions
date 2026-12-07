@@ -48,8 +48,9 @@ public sealed record AuthorizationDefaults
     /// The scope an operation that only reads demands.
     /// </summary>
     /// <remarks>
-    /// Applied to every operation the platform can see is a read. Left unset, an operation that
-    /// declares no scope of its own demands none, so a service should set it.
+    /// Applied to every operation the platform can see is a read. Left unset, an operation that isn't
+    /// open to anybody and declares no scope of its own is refused when it is settled
+    /// (<see cref="OperationAuthorization.Settle"/>), so the service fails to start.
     /// </remarks>
     public string? ReadScope { get; init; }
 

@@ -75,7 +75,7 @@ public sealed record ContextValue
 
     /// <summary>
     /// The version of the client the originating request was made from: two to four whole numbers
-    /// joined by dots, as <see cref="Version.ToString()"/> writes one. For feature flag targeting only.
+    /// with no leading zero, joined by dots, as <see cref="Version.ToString()"/> writes one. For feature flag targeting only.
     /// </summary>
     public string? ClientVersion { get; init; }
 

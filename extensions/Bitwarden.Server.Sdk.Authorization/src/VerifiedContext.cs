@@ -1,4 +1,3 @@
-
 using Bitwarden.Server.Sdk.Context;
 
 namespace Bitwarden.Server.Sdk.Authorization;
@@ -23,4 +22,12 @@ internal sealed record VerifiedContext(
     ContextValue Context,
     string Token,
     string Mode,
-    int Hops = 1);
+    int Hops = 1)
+{
+    /// <summary>
+    /// What the record holds, without the context token, so a log or an exception never carries it.
+    /// </summary>
+    public override string ToString() =>
+        $"{nameof(VerifiedContext)} {{ {nameof(Organization)} = {Organization}, {nameof(User)} = {User}, "
+        + $"{nameof(Provider)} = {Provider}, {nameof(Context)} = {Context}, {nameof(Mode)} = {Mode}, {nameof(Hops)} = {Hops} }}";
+}
