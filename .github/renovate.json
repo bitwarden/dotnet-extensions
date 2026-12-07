@@ -34,11 +34,6 @@
         "https://github.com/dotnet/efcore"
       ],
       "allowedVersions": "<11.0.0"
-    },
-    {
-      "description": "Stay on the .NET 10 SDK (LTS)",
-      "matchPackageNames": ["dotnet-sdk"],
-      "allowedVersions": "<11.0.0"
     }
   ]
 }
