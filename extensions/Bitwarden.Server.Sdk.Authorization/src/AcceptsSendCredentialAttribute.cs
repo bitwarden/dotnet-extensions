@@ -16,7 +16,7 @@ namespace Bitwarden.Server.Sdk.Authorization;
 /// The operation must say what the credential may do, and only that: its own
 /// <see cref="AuthorizationAttribute"/> must name a scope (the Send scope) and forbid both a user and
 /// an organization, so a person's session (which lacks the scope) and an organization's are refused
-/// there. The service refuses to start otherwise. Which Send the caller may reach is the claim's,
+/// there. <see cref="OperationAuthorization.CheckAcceptsSendCredential"/> refuses it otherwise. Which Send the caller may reach is the claim's,
 /// read with <see cref="SendCredential.SendId"/>; the service that holds the Send refuses any other.
 /// </para>
 /// <para>

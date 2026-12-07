@@ -28,18 +28,39 @@ public static class OperationAuthorization
     /// <param name="defaults">The service's.</param>
     /// <param name="reads">Whether the operation only reads, which picks the default scope.</param>
     /// <returns>The settled attribute, the one requirement the pipeline sees.</returns>
+    /// <exception cref="InvalidOperationException">
+    /// The operation isn't open to anybody and settles with no scope: it, its class and the service's defaults name none.
+    /// Or its class declares a role or a permission.
+    /// </exception>
     /// <remarks>
+    /// An operation demands a scope unless it is open to anybody. One that would demand none is refused at startup
+    /// rather than left open to any token the service accepts.
+    /// <para>
     /// A role, a permission and <c>Anonymous</c> are read from the operation only. The first two
     /// are about what one operation demands of a caller, and the third turns authorization off:
     /// inherited, it would do so for every operation beneath it, which is not a thing anybody
-    /// should be able to write in one line at the top of a file.
+    /// should be able to write in one line at the top of a file. An inherited <c>Anonymous</c> is
+    /// dropped, which leaves the operations closed. An inherited role or permission is refused: dropped,
+    /// it would leave them open to any member.
+    /// </para>
     /// </remarks>
     public static AuthorizationAttribute Settle(
         AuthorizationAttribute? declared,
         AuthorizationAttribute? inherited,
         AuthorizationDefaults defaults,
-        bool reads) =>
-        new()
+        bool reads)
+    {
+        if (inherited is not null
+            && (inherited.OrganizationRole != OrganizationRole.None
+                || inherited.Permission != OrganizationPermission.None
+                || inherited.ProviderRole != ProviderRole.None))
+        {
+            throw new InvalidOperationException(
+                "A role or a permission is declared on a class, where no operation would demand it. Declare it on each "
+                + "operation.");
+        }
+
+        var settled = new AuthorizationAttribute
         {
             Settled = true,
             Organization = Resolve(declared?.Organization, inherited?.Organization, defaults.Organization),
@@ -57,6 +78,17 @@ public static class OperationAuthorization
             ProviderRole = declared?.ProviderRole ?? ProviderRole.None,
             Anonymous = declared?.Anonymous ?? false,
         };
+
+        if (!settled.Anonymous && settled.Scope.Length == 0)
+        {
+            throw new InvalidOperationException(
+                "An operation that isn't open to anybody demands no scope. Declare its scope with "
+                + "[Authorization(Scope = ...)] on it or its class, or set the service's "
+                + $"{nameof(AuthorizationDefaults.ReadScope)} and {nameof(AuthorizationDefaults.WriteScope)}.");
+        }
+
+        return settled;
+    }
 
     /// <summary>
     /// Puts a settled requirement on an operation's metadata.
@@ -138,26 +170,34 @@ public static class OperationAuthorization
     /// <param name="name">The operation, for the message that refuses it.</param>
     /// <param name="organization">Whether it names an organization.</param>
     /// <param name="provider">Whether it names a provider.</param>
-    /// <param name="parameters">Its parameters, by name and type.</param>
+    /// <param name="routeParameters">The names of the parameters its route template carries.</param>
+    /// <param name="parameterTypes">The types of its handler's parameters, its body's among them.</param>
     /// <param name="metadata">Its endpoint metadata, already settled.</param>
+    /// <remarks>
+    /// The path is read from the route template, never from the names of the handler's parameters. The framework
+    /// binds a simple parameter the template doesn't carry from the query string, and the owner an operation names
+    /// is read only from its route values and its body.
+    /// </remarks>
     /// <exception cref="InvalidOperationException">The declaration cannot be honoured.</exception>
     public static void CheckNamesOwner(
         string name,
         bool organization,
         bool provider,
-        IEnumerable<(string Name, Type Type)> parameters,
+        IEnumerable<string> routeParameters,
+        IEnumerable<Type> parameterTypes,
         IList<object> metadata)
     {
-        var declared = parameters.ToList();
+        var route = routeParameters.ToList();
+        var types = parameterTypes.ToList();
 
-        if (organization && !Names(declared, NamesOrganizationAttribute.RouteValue, typeof(INamesOrganization)))
+        if (organization && !Names(route, types, NamesOrganizationAttribute.RouteValue, typeof(INamesOrganization)))
         {
             throw new InvalidOperationException(
                 $"'{name}' names an organization in its request, so its path must carry "
                 + $"{{{NamesOrganizationAttribute.RouteValue}}} or its body implement {nameof(INamesOrganization)}.");
         }
 
-        if (provider && !Names(declared, NamesProviderAttribute.RouteValue, typeof(INamesProvider)))
+        if (provider && !Names(route, types, NamesProviderAttribute.RouteValue, typeof(INamesProvider)))
         {
             throw new InvalidOperationException(
                 $"'{name}' names a provider in its request, so its path must carry "
@@ -198,7 +238,8 @@ public static class OperationAuthorization
 
     /// <summary>
     /// Refuses an operation that accepts a Send credential without demanding a scope and
-    /// forbidding a user and an organization, or that also accepts an organization credential.
+    /// forbidding a user and an organization, or that also accepts an organization credential or
+    /// names an organization or provider in its request.
     /// </summary>
     /// <param name="name">The operation, for the message that refuses it.</param>
     /// <param name="metadata">Its endpoint metadata, already settled.</param>
@@ -221,7 +262,8 @@ public static class OperationAuthorization
             || metadata.OfType<NamesProviderAttribute>().Any())
         {
             throw new InvalidOperationException(
-                $"'{name}' accepts a Send credential; it can't also accept an organization's.");
+                $"'{name}' accepts a Send credential; it can't also accept an organization's credential "
+                + "or name an organization or provider in its request.");
         }
     }
 
@@ -262,8 +304,6 @@ public static class OperationAuthorization
                 ? shared
                 : fallback;
 
-    private static bool Names(IEnumerable<(string Name, Type Type)> parameters, string routeValue, Type body) =>
-        parameters.Any(parameter =>
-            string.Equals(parameter.Name, routeValue, StringComparison.Ordinal)
-            || body.IsAssignableFrom(parameter.Type));
+    private static bool Names(List<string> route, List<Type> types, string routeValue, Type body) =>
+        route.Contains(routeValue, StringComparer.Ordinal) || types.Any(body.IsAssignableFrom);
 }

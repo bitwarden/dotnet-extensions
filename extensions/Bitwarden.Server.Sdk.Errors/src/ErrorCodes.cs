@@ -100,8 +100,7 @@ public static class ErrorCodes
     public const string Forbidden = "forbidden";
 
     /// <summary>
-    /// The person's keys are being rotated. A write is refused (<c>409</c>), and a read that could
-    /// mix key generations asks the caller to retry (<c>503</c>).
+    /// The caller sent more requests than a rate limit allows, and may try again later.
     /// </summary>
-    public const string KeyRotationInProgress = "key-rotation-in-progress";
+    public const string TooManyRequests = "too-many-requests";
 }

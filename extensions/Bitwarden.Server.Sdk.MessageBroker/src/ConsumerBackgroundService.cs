@@ -1,6 +1,6 @@
-using System.Diagnostics;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace Microsoft.Extensions.DependencyInjection;
 
@@ -19,14 +19,18 @@ internal sealed class ConsumerBackgroundService<TPayload, TCeiling, TConsumer> :
     private readonly ISubscriber<TPayload, TCeiling> _subscriber;
     private readonly ILogger _logger;
     private readonly string _subscriptionKey;
+    private readonly IOptionsMonitor<ConsumerRetryOptions> _retry;
 
     /// <param name="scopeFactory">The factory for dependency-injection scopes.</param>
     /// <param name="subscriber">The subscriber to consume messages from.</param>
     /// <param name="logger">The logger for the consumer.</param>
     /// <param name="subscriptionKey">The <c>{topic}/{subscription}</c> being consumed.</param>
+    /// <param name="retry">The retry options, named by <paramref name="subscriptionKey"/>.</param>
     public ConsumerBackgroundService(
-        IServiceScopeFactory scopeFactory, ISubscriber<TPayload, TCeiling> subscriber, ILogger logger, string subscriptionKey)
+        IServiceScopeFactory scopeFactory, ISubscriber<TPayload, TCeiling> subscriber, ILogger logger, string subscriptionKey,
+        IOptionsMonitor<ConsumerRetryOptions> retry)
     {
+        _retry = retry;
         _scopeFactory = scopeFactory;
         _subscriber = subscriber;
         _logger = logger;
@@ -41,38 +45,7 @@ internal sealed class ConsumerBackgroundService<TPayload, TCeiling, TConsumer> :
         await foreach (var envelope in _subscriber.SubscribeAsync(stoppingToken))
         {
             onMessage();
-            // Make the consumer span current so telemetry emitted inside HandleAsync (nested
-            // activities, HttpClient spans, EF Core command spans, scoped logs) is parented to
-            // the receive span. The backends create the Activity on the subscriber iterator's
-            // execution context, which the async enumerator does not flow out to this body.
-            var previousActivity = Activity.Current;
-            Activity.Current = envelope.Activity;
-            await using var scope = _scopeFactory.CreateAsyncScope();
-            try
-            {
-                var consumer = scope.ServiceProvider.GetRequiredService<TConsumer>();
-                await consumer.HandleAsync(envelope, stoppingToken);
-                // Settle with CancellationToken.None: passing along a stopped token after a
-                // successful handler would leave the message un-acked and unsettled.
-                await envelope.CompleteAsync(CancellationToken.None);
-            }
-            catch (Exception ex)
-            {
-                try
-                {
-                    await envelope.RequeueAsync(ex.Message, CancellationToken.None);
-                }
-                catch (Exception)
-                {
-                    // Settlement failed (broker disconnected, lock expired, etc.). The broker
-                    // will redeliver the message when the lock times out. Swallow so a transient
-                    // settlement error doesn't kill the consumer permanently.
-                }
-            }
-            finally
-            {
-                Activity.Current = previousActivity;
-            }
+            await ConsumerInvocation.RunAsync<TPayload, TCeiling, TConsumer>(_scopeFactory, envelope, _retry.Get(_subscriptionKey), stoppingToken);
         }
     }
 }

@@ -22,19 +22,10 @@ public static class MessageBrokerServiceCollectionExtensions
         // DI time enforcement of valid payload variant chain.
         ChainValidator<TPayload, TCeiling>.ThrowIfInvalid();
         ClaimTopicFamily<TPayload>(services, name);
-        services.AddOptions();
-        services.TryAddSingleton<MessageBrokerMetrics>();
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<MessagingOptions>, MessagingOptionsValidator>());
-        services.AddOptions<MessagingOptions>().ValidateOnStart();
-        AddRabbitInfrastructure(services);
-        AddAzureServiceBusInfrastructure(services);
+        AddBrokerInfrastructure(services);
 
         var publisherKey = MessageBrokerKeys.Publisher<TPayload>(name);
-        // MessageBrokerSerializerOptions is user-facing and stays scoped by topic name — one JSON
-        // pipeline per topic, shared across every family that publishes on it.
-        services.TryAddKeyedSingleton<IMessageSerializer>(publisherKey, (sp, _) =>
-            new SystemTextJsonMessageSerializer(
-                sp.GetRequiredService<IOptionsMonitor<MessageBrokerSerializerOptions>>(), name));
+        AddFamilySerializer<TPayload>(services, name);
         services.TryAddKeyedSingleton<ChannelTopic<TPayload, TCeiling>>(publisherKey, (sp, _) =>
             new ChannelTopic<TPayload, TCeiling>(
                 sp.GetRequiredService<IOptionsMonitor<MessageTopicOptions<TPayload>>>().Get(name).SubscriptionNames,
@@ -46,13 +37,14 @@ public static class MessageBrokerServiceCollectionExtensions
             var options = sp.GetRequiredService<IOptions<MessagingOptions>>().Value;
             var serializer = sp.GetRequiredKeyedService<IMessageSerializer>(publisherKey);
             var metrics = sp.GetRequiredService<MessageBrokerMetrics>();
-            if (!string.IsNullOrEmpty(options.AzureServiceBusConnectionString))
+            if (options.UsesAzureServiceBus)
             {
                 return new AzureServiceBusPublisher<TPayload, TCeiling>(sp.GetRequiredService<AzureServiceBusConnection>().Client, name, serializer, metrics);
             }
             if (!string.IsNullOrEmpty(options.RabbitUri))
             {
-                return new RabbitPublisher<TPayload, TCeiling>(sp.GetRequiredService<RabbitConnection>(), name, serializer, metrics);
+                return new RabbitPublisher<TPayload, TCeiling>(sp.GetRequiredService<RabbitConnection>(),
+                    exchangeName: name, routingKey: TPayload.WireName, mandatory: false, serializer, metrics);
             }
             return new ChannelPublisher<TPayload, TCeiling>(sp.GetRequiredKeyedService<ChannelTopic<TPayload, TCeiling>>(publisherKey), name, metrics,
                 options.MaxDeliveryCount, sp.GetRequiredService<ILogger<ChannelPublisher<TPayload, TCeiling>>>());
@@ -83,19 +75,9 @@ public static class MessageBrokerServiceCollectionExtensions
         var subscriptionKey = $"{name}/{subscriptionName}";
         var publisherKey = MessageBrokerKeys.Publisher<TPayload>(name);
 
-        services.AddOptions();
-        services.TryAddSingleton<MessageBrokerMetrics>();
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<MessagingOptions>, MessagingOptionsValidator>());
-        services.AddOptions<MessagingOptions>().ValidateOnStart();
-        AddRabbitInfrastructure(services);
-        AddAzureServiceBusInfrastructure(services);
+        AddBrokerInfrastructure(services);
 
-        // Keyed on the composite publisher key so a publisher and subscriber of the same
-        // (topic, family) share one serializer, while a second family on the same topic gets
-        // its own. User-facing MessageBrokerSerializerOptions stays scoped by topic name.
-        services.TryAddKeyedSingleton<IMessageSerializer>(publisherKey, (sp, _) =>
-            new SystemTextJsonMessageSerializer(
-                sp.GetRequiredService<IOptionsMonitor<MessageBrokerSerializerOptions>>(), name));
+        AddFamilySerializer<TPayload>(services, name);
         services.Configure<MessageTopicOptions<TPayload>>(name, opts => opts.SubscriptionNames.Add(subscriptionName));
         services.TryAddKeyedSingleton<ChannelTopic<TPayload, TCeiling>>(publisherKey, (sp, _) =>
             new ChannelTopic<TPayload, TCeiling>(
@@ -121,13 +103,17 @@ public static class MessageBrokerServiceCollectionExtensions
             var options = sp.GetRequiredService<IOptions<MessagingOptions>>().Value;
             var serializer = sp.GetRequiredKeyedService<IMessageSerializer>(publisherKey);
             var metrics = sp.GetRequiredService<MessageBrokerMetrics>();
-            if (!string.IsNullOrEmpty(options.AzureServiceBusConnectionString))
+            if (options.UsesAzureServiceBus)
             {
-                return new AzureServiceBusSubscriber<TPayload, TCeiling>(sp.GetRequiredService<AzureServiceBusConnection>(), name, subscriptionName, serializer, metrics);
+                return new BrokerSubscriber<TPayload, TCeiling>(
+                    new AzureServiceBusReceiver(sp.GetRequiredService<AzureServiceBusConnection>(), name, subscriptionName, options.MaxLockRenewalDuration),
+                    name, serializer, metrics);
             }
             if (!string.IsNullOrEmpty(options.RabbitUri))
             {
-                return new RabbitSubscriber<TPayload, TCeiling>(sp.GetRequiredService<RabbitConnection>(), name, subscriptionName, serializer, metrics);
+                return new BrokerSubscriber<TPayload, TCeiling>(
+                    new RabbitQueueReceiver(sp.GetRequiredService<RabbitConnection>(), RabbitQueueReceiver.SubscriptionQueueName(name, subscriptionName), name),
+                    name, serializer, metrics);
             }
             return new ChannelSubscriber<TPayload, TCeiling>(sp.GetRequiredKeyedService<ChannelTopic<TPayload, TCeiling>>(publisherKey).GetOrAddSubscription(subscriptionName).Reader, name, metrics);
         });
@@ -162,11 +148,21 @@ public static class MessageBrokerServiceCollectionExtensions
     /// and invokes <see cref="IMessageConsumer{TPayload, TCeiling}.HandleAsync"/> for each delivered
     /// message.
     /// </para>
+    /// <para>
+    /// When the consumer throws, the message is dead-lettered, unless
+    /// <paramref name="configureRetry"/>, or <see cref="ConsumerRetryOptions"/> named
+    /// <c>{name}/{subscriptionName}</c>, allows it more deliveries.
+    /// </para>
     /// </remarks>
+    /// <param name="services">The service collection.</param>
+    /// <param name="name">The topic.</param>
+    /// <param name="subscriptionName">The subscription.</param>
+    /// <param name="configureRetry">Whether and how to retry a message the consumer throws on. By default it isn't retried.</param>
     public static IServiceCollection AddMessageConsumer<TPayload, TCeiling, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TConsumer>(
         this IServiceCollection services,
         string name,
-        string subscriptionName)
+        string subscriptionName,
+        Action<ConsumerRetryOptions>? configureRetry = null)
         where TPayload : PayloadCeiling<TPayload, TCeiling>, IPayloadVariants<TPayload>, IPayloadWireName<TPayload>
         where TCeiling : Payload<TPayload>.ICeiling
         where TConsumer : class, IMessageConsumer<TPayload, TCeiling>
@@ -175,6 +171,7 @@ public static class MessageBrokerServiceCollectionExtensions
         var publisherKey = MessageBrokerKeys.Publisher<TPayload>(name);
 
         services.AddSubscriber<TPayload, TCeiling>(name, subscriptionName);
+        AddConsumerRetry(services, subscriptionKey, configureRetry);
 
         // Register ChannelEscrowRegistration so ChannelTopic resolves it via
         // IEnumerable<ChannelEscrowRegistration<T>> and wires up startup recovery and shutdown
@@ -189,8 +186,10 @@ public static class MessageBrokerServiceCollectionExtensions
                 sp.GetService<IMessageEscrowStore>(),
                 sp.GetRequiredService<ILogger<ChannelEscrowRegistration<TPayload, TCeiling>>>()));
         if (escrowIsNew)
+        {
             services.AddSingleton<ChannelEscrowRegistration<TPayload, TCeiling>>(sp =>
                 sp.GetRequiredKeyedService<ChannelEscrowRegistration<TPayload, TCeiling>>(subscriptionKey));
+        }
 
         // TConsumer is scoped so each message is handled in its own DI scope, letting the handler
         // inject scoped dependencies (e.g. a DbContext) the same way a controller action would.
@@ -210,10 +209,13 @@ public static class MessageBrokerServiceCollectionExtensions
                 sp.GetRequiredService<IServiceScopeFactory>(),
                 sp.GetRequiredKeyedService<ISubscriber<TPayload, TCeiling>>(subscriptionKey),
                 sp.GetRequiredService<ILogger<ConsumerBackgroundService<TPayload, TCeiling, TConsumer>>>(),
-                subscriptionKey));
+                subscriptionKey,
+                sp.GetRequiredService<IOptionsMonitor<ConsumerRetryOptions>>()));
         if (consumerIsNew)
+        {
             services.AddSingleton<IHostedService>(sp =>
                 sp.GetRequiredKeyedService<ConsumerBackgroundService<TPayload, TCeiling, TConsumer>>(subscriptionKey));
+        }
 
         services.AddSingleton(new ChannelConsumerDescriptor(typeof(TPayload), subscriptionKey));
         // The validator is registered here (not in AddSubscriber) so it only activates when the app
@@ -221,6 +223,203 @@ public static class MessageBrokerServiceCollectionExtensions
         // consumers on ASB/Rabbit) is not subject to this enforcement.
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, ChannelConsumerValidationService>());
         return services;
+    }
+
+    /// <summary>
+    /// Registers a keyed <see cref="Publisher{TPayload, TCeiling}"/> that sends commands of family
+    /// <typeparamref name="TPayload"/> to the command queue <paramref name="queueName"/>, which the
+    /// receiving service owns. Send exactly as with a topic publisher:
+    /// <c>Publish(...).SendAsync(...)</c>. The service key is <c>"{queue}#{WireName}"</c>, from
+    /// <see cref="MessageBrokerKeys.Publisher{TPayload}(string)"/>.
+    /// </summary>
+    /// <remarks>
+    /// Unlike an event, a command no queue receives is an error: <c>SendAsync</c> throws
+    /// <see cref="BrokerUnavailableException"/> if the receiver's queue doesn't exist.
+    /// </remarks>
+    public static IServiceCollection AddCommandSender<TPayload, TCeiling>(this IServiceCollection services, string queueName)
+        where TPayload : PayloadCeiling<TPayload, TCeiling>, IPayloadVariants<TPayload>, IPayloadWireName<TPayload>
+        where TCeiling : Payload<TPayload>.ICeiling
+    {
+        ChainValidator<TPayload, TCeiling>.ThrowIfInvalid();
+        ClaimTopicFamily<TPayload>(services, queueName);
+        AddBrokerInfrastructure(services);
+        AddFamilySerializer<TPayload>(services, queueName);
+        AddChannelCommandQueue(services, queueName);
+
+        var key = MessageBrokerKeys.Publisher<TPayload>(queueName);
+        services.TryAddKeyedSingleton<Publisher<TPayload, TCeiling>>(key, (sp, _) =>
+        {
+            var options = sp.GetRequiredService<IOptions<MessagingOptions>>().Value;
+            var serializer = sp.GetRequiredKeyedService<IMessageSerializer>(key);
+            var metrics = sp.GetRequiredService<MessageBrokerMetrics>();
+            if (options.UsesAzureServiceBus)
+            {
+                // A ServiceBusSender sends to a queue exactly as to a topic.
+                return new AzureServiceBusPublisher<TPayload, TCeiling>(sp.GetRequiredService<AzureServiceBusConnection>().Client, queueName, serializer, metrics);
+            }
+            if (!string.IsNullOrEmpty(options.RabbitUri))
+            {
+                return new RabbitPublisher<TPayload, TCeiling>(sp.GetRequiredService<RabbitConnection>(),
+                    exchangeName: queueName, routingKey: queueName, mandatory: true, serializer, metrics);
+            }
+            return new ChannelCommandSender<TPayload, TCeiling>(sp.GetRequiredKeyedService<ChannelCommandQueue>(queueName), queueName, serializer, metrics);
+        });
+
+        services.AddSingleton(new CommandQueueDeclaration(queueName, TPayload.WireName, IsConsumer: false));
+        return services;
+    }
+
+    /// <summary>
+    /// Registers <typeparamref name="TConsumer"/> to handle commands of family
+    /// <typeparamref name="TPayload"/> arriving on this service's command queue
+    /// <paramref name="queueName"/>.
+    /// </summary>
+    /// <remarks>
+    /// Register one consumer per command family the queue accepts; a command whose family has no
+    /// consumer here is dead-lettered. As with <see cref="AddMessageConsumer{TPayload, TCeiling, TConsumer}"/>,
+    /// <typeparamref name="TConsumer"/> is resolved from a fresh scope per command and the framework
+    /// settles the envelope. Retry settings, from <paramref name="configureRetry"/> or
+    /// <see cref="ConsumerRetryOptions"/> named after the queue, belong to the queue and are shared by
+    /// every family on it.
+    /// </remarks>
+    /// <param name="services">The service collection.</param>
+    /// <param name="queueName">The command queue.</param>
+    /// <param name="configureRetry">Whether and how to retry a command the consumer throws on. By default it isn't retried.</param>
+    public static IServiceCollection AddCommandConsumer<TPayload, TCeiling, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TConsumer>(
+        this IServiceCollection services,
+        string queueName,
+        Action<ConsumerRetryOptions>? configureRetry = null)
+        where TPayload : PayloadCeiling<TPayload, TCeiling>, IPayloadVariants<TPayload>, IPayloadWireName<TPayload>
+        where TCeiling : Payload<TPayload>.ICeiling
+        where TConsumer : class, IMessageConsumer<TPayload, TCeiling>
+    {
+        ChainValidator<TPayload, TCeiling>.ThrowIfInvalid();
+        ClaimTopicFamily<TPayload>(services, queueName);
+        if (!ClaimCommandConsumer<TPayload, TConsumer>(services, queueName))
+        {
+            return services;
+        }
+
+        AddBrokerInfrastructure(services);
+        AddFamilySerializer<TPayload>(services, queueName);
+        AddChannelCommandQueue(services, queueName);
+        AddConsumerRetry(services, queueName, configureRetry);
+
+        services.TryAddScoped<TConsumer>();
+        var key = MessageBrokerKeys.Publisher<TPayload>(queueName);
+        services.AddSingleton<ICommandFamilyHandler>(sp => new CommandFamilyHandler<TPayload, TCeiling, TConsumer>(
+            queueName,
+            sp.GetRequiredKeyedService<IMessageSerializer>(key),
+            sp.GetRequiredService<IServiceScopeFactory>(),
+            sp.GetRequiredService<MessageBrokerMetrics>(),
+            sp.GetRequiredService<IOptionsMonitor<ConsumerRetryOptions>>()));
+
+        var marker = new CommandQueueServiceMarker(queueName);
+        if (!services.Any(d => d.ServiceType == typeof(CommandQueueServiceMarker) && marker.Equals(d.ImplementationInstance)))
+        {
+            services.AddSingleton(marker);
+            services.AddKeyedSingleton<CommandQueueService>(queueName, (sp, _) =>
+            {
+                var options = sp.GetRequiredService<IOptions<MessagingOptions>>().Value;
+                IMessageReceiver receiver;
+                if (options.UsesAzureServiceBus)
+                {
+                    receiver = new AzureServiceBusReceiver(
+                        sp.GetRequiredService<AzureServiceBusConnection>(), queueName, subscriptionName: null, options.MaxLockRenewalDuration);
+                }
+                else if (!string.IsNullOrEmpty(options.RabbitUri))
+                {
+                    receiver = new RabbitQueueReceiver(sp.GetRequiredService<RabbitConnection>(), queueName, queueName);
+                }
+                else
+                {
+                    receiver = sp.GetRequiredKeyedService<ChannelCommandQueue>(queueName);
+                }
+
+                return new CommandQueueService(queueName, receiver, sp.GetServices<ICommandFamilyHandler>(),
+                    sp.GetRequiredService<ILogger<CommandQueueService>>());
+            });
+            services.AddSingleton<IHostedService>(sp => sp.GetRequiredKeyedService<CommandQueueService>(queueName));
+        }
+
+        services.AddSingleton(new CommandQueueDeclaration(queueName, TPayload.WireName, IsConsumer: true));
+        return services;
+    }
+
+    // Sentinel registered in DI so each command queue gets one CommandQueueService.
+    private sealed record CommandQueueServiceMarker(string QueueName);
+
+    // Sentinel binding a (queue, family) pair to the one consumer type that handles it.
+    private sealed record CommandConsumerClaim(string QueueName, string FamilyWireName, Type ConsumerType);
+
+    // Returns false when the same consumer is already registered for this family on this queue (a
+    // repeat registration, which is a no-op), and throws when a different consumer already is.
+    private static bool ClaimCommandConsumer<TPayload, TConsumer>(IServiceCollection services, string queueName)
+        where TPayload : IPayloadWireName<TPayload>
+    {
+        foreach (var descriptor in services)
+        {
+            if (descriptor.ImplementationInstance is not CommandConsumerClaim claim)
+            {
+                continue;
+            }
+
+            if (claim.QueueName != queueName || claim.FamilyWireName != TPayload.WireName)
+            {
+                continue;
+            }
+
+            if (claim.ConsumerType == typeof(TConsumer))
+            {
+                return false;
+            }
+
+            throw new InvalidOperationException(
+                $"Command family '{TPayload.WireName}' on queue '{queueName}' is already consumed by " +
+                $"'{claim.ConsumerType.Name}'. Cannot also register '{typeof(TConsumer).Name}'. " +
+                "Each command family on a queue has exactly one consumer.");
+        }
+        services.AddSingleton(new CommandConsumerClaim(queueName, TPayload.WireName, typeof(TConsumer)));
+        return true;
+    }
+
+    private static void AddConsumerRetry(IServiceCollection services, string name, Action<ConsumerRetryOptions>? configure)
+    {
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<ConsumerRetryOptions>, ConsumerRetryOptionsValidator>());
+        var options = services.AddOptions<ConsumerRetryOptions>(name).ValidateOnStart();
+        if (configure is not null)
+        {
+            options.Configure(configure);
+        }
+    }
+
+    private static void AddBrokerInfrastructure(IServiceCollection services)
+    {
+        services.AddOptions();
+        services.TryAddSingleton<MessageBrokerMetrics>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<MessagingOptions>, MessagingOptionsValidator>());
+        services.AddOptions<MessagingOptions>().ValidateOnStart();
+        AddRabbitInfrastructure(services);
+        AddAzureServiceBusInfrastructure(services);
+    }
+
+    // One serializer per destination and family; MessageBrokerSerializerOptions stays scoped by
+    // destination name.
+    private static void AddFamilySerializer<TPayload>(IServiceCollection services, string destinationName)
+        where TPayload : IPayloadWireName<TPayload>
+    {
+        services.TryAddKeyedSingleton<IMessageSerializer>(MessageBrokerKeys.Publisher<TPayload>(destinationName), (sp, _) =>
+            new SystemTextJsonMessageSerializer(
+                sp.GetRequiredService<IOptionsMonitor<MessageBrokerSerializerOptions>>(), destinationName));
+    }
+
+    private static void AddChannelCommandQueue(IServiceCollection services, string queueName)
+    {
+        services.TryAddKeyedSingleton<ChannelCommandQueue>(queueName, (sp, _) =>
+            new ChannelCommandQueue(
+                queueName,
+                sp.GetRequiredService<IOptions<MessagingOptions>>().Value.MaxDeliveryCount,
+                sp.GetRequiredService<ILogger<ChannelCommandQueue>>()));
     }
 
     // Sentinel registered in DI to prevent duplicate IHostedService entries for the same ChannelTopic.
@@ -244,10 +443,26 @@ public static class MessageBrokerServiceCollectionExtensions
         var wireName = TPayload.WireName;
         foreach (var descriptor in services)
         {
-            if (descriptor.ServiceType != typeof(TopicFamilyClaim)) continue;
-            if (descriptor.ImplementationInstance is not TopicFamilyClaim claim) continue;
-            if (claim.TopicName != name || claim.FamilyWireName != wireName) continue;
-            if (claim.PayloadType == typeof(TPayload)) return;
+            if (descriptor.ServiceType != typeof(TopicFamilyClaim))
+            {
+                continue;
+            }
+
+            if (descriptor.ImplementationInstance is not TopicFamilyClaim claim)
+            {
+                continue;
+            }
+
+            if (claim.TopicName != name || claim.FamilyWireName != wireName)
+            {
+                continue;
+            }
+
+            if (claim.PayloadType == typeof(TPayload))
+            {
+                return;
+            }
+
             throw new InvalidOperationException(
                 $"Topic '{name}' already has family wire name '{wireName}' claimed by payload " +
                 $"'{claim.PayloadType.Name}'. Cannot also claim it for '{typeof(TPayload).Name}'. " +
@@ -260,10 +475,26 @@ public static class MessageBrokerServiceCollectionExtensions
     {
         foreach (var descriptor in services)
         {
-            if (descriptor.ServiceType != typeof(TopicSubscriptionClaim)) continue;
-            if (descriptor.ImplementationInstance is not TopicSubscriptionClaim claim) continue;
-            if (claim.TopicName != name || claim.SubscriptionName != subscriptionName) continue;
-            if (claim.PayloadType == typeof(TPayload)) return;
+            if (descriptor.ServiceType != typeof(TopicSubscriptionClaim))
+            {
+                continue;
+            }
+
+            if (descriptor.ImplementationInstance is not TopicSubscriptionClaim claim)
+            {
+                continue;
+            }
+
+            if (claim.TopicName != name || claim.SubscriptionName != subscriptionName)
+            {
+                continue;
+            }
+
+            if (claim.PayloadType == typeof(TPayload))
+            {
+                return;
+            }
+
             throw new InvalidOperationException(
                 $"Subscription '{subscriptionName}' on topic '{name}' is already registered for " +
                 $"payload '{claim.PayloadType.Name}'. Cannot also register it for " +
@@ -276,7 +507,10 @@ public static class MessageBrokerServiceCollectionExtensions
     private static void AddRabbitInfrastructure(IServiceCollection services)
     {
         if (services.Any(d => d.ServiceType == typeof(RabbitConnection)))
+        {
             return;
+        }
+
         services.AddSingleton<RabbitConnection>();
         services.AddSingleton<IHostedService>(sp => sp.GetRequiredService<RabbitConnection>());
     }
@@ -284,5 +518,6 @@ public static class MessageBrokerServiceCollectionExtensions
     private static void AddAzureServiceBusInfrastructure(IServiceCollection services)
     {
         services.TryAddSingleton<AzureServiceBusConnection>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<MessagingOptions>, MessagingCredentialValidator>());
     }
 }
