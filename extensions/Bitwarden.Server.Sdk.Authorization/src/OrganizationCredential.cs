@@ -9,18 +9,21 @@ namespace Bitwarden.Server.Sdk.Authorization;
 internal static class OrganizationCredential
 {
     /// <summary>
-    /// The organization a token is a credential for: an <c>organization</c> claim that is an
-    /// identifier, and no <c>sub</c> at all.
+    /// The organization a token is a credential for, with nobody behind it: an organization's API key
+    /// (<see cref="TokenClients.OrganizationOf"/>), or a machine account's or access connector's token
+    /// (<see cref="TokenClients.MachineOrganizationOf"/>).
+    /// </summary>
+    internal static Guid? Of(ClaimsPrincipal principal) =>
+        TokenClients.OrganizationOf(principal) ?? TokenClients.MachineOrganizationOf(principal);
+
+    /// <summary>
+    /// The organization whose own API key a token is, or null for any other token, a machine's included.
     /// </summary>
     /// <remarks>
-    /// No <c>sub</c> rather than a <c>sub</c> that isn't a person's: a person's organization session
-    /// carries both, and is a person's.
+    /// Only the organization's own key acts as its owner. A machine account or access connector reaches only what it
+    /// is granted, which the service that holds the grant decides.
     /// </remarks>
-    internal static Guid? Of(ClaimsPrincipal principal) =>
-        principal.FindFirst(CurrentContext.SubjectClaim) is null
-        && Guid.TryParse(principal.FindFirst(CallerRole.OrganizationClaim)?.Value, out var organization)
-            ? organization
-            : null;
+    internal static Guid? KeyOf(ClaimsPrincipal principal) => TokenClients.OrganizationOf(principal);
 
     /// <summary>
     /// What the operation being called declares, or null when it accepts no organization credential.
@@ -33,7 +36,16 @@ internal static class OrganizationCredential
     /// accepts one; null for anything else, a person's session included.
     /// </summary>
     internal static Guid? Accepted(HttpContext http) =>
-        http.User.Identity?.IsAuthenticated == true && DeclaredBy(http) is not null
-            ? Of(http.User)
+        CallerSession.Of(http) is { } session && DeclaredBy(http) is not null
+            ? Of(session)
+            : null;
+
+    /// <summary>
+    /// The organization of an authenticated organization's own API key calling an operation that accepts an
+    /// organization credential; null for anything else, a machine's token included.
+    /// </summary>
+    internal static Guid? AcceptedKey(HttpContext http) =>
+        CallerSession.Of(http) is { } session && DeclaredBy(http) is not null
+            ? KeyOf(session)
             : null;
 }
