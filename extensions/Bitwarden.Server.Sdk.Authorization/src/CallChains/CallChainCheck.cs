@@ -87,7 +87,7 @@ internal sealed class CallChainCheck(RequestDelegate next)
 
         headers.Remove(BitwardenHeaders.CallChain);
 
-        return InternalCaller.Is(http.User) && values.Count == 1 && CallChain.TryParse(values[0], out var chain)
+        return InternalCaller.Is(CallerSession.Of(http)) && values.Count == 1 && CallChain.TryParse(values[0], out var chain)
             ? chain
             : null;
     }

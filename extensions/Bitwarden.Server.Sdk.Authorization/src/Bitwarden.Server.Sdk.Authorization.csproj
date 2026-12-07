@@ -33,17 +33,12 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\Bitwarden.Server.Sdk.Context\src\Bitwarden.Server.Sdk.Context.csproj" />
-    <ProjectReference Include="..\..\Bitwarden.Server.Sdk.Errors\src\Bitwarden.Server.Sdk.Errors.csproj" />
+    <PackageReference Include="Bitwarden.Server.Sdk.Context" Version="0.1.0" />
+    <PackageReference Include="Bitwarden.Server.Sdk.Errors" Version="0.1.0" />
   </ItemGroup>
 
   <ItemGroup>
     <InternalsVisibleTo Include="Bitwarden.Server.Sdk.Authorization.Tests" />
-    <InternalsVisibleTo Include="Bitwarden.Server.Sdk.Service.Tests" />
-    <InternalsVisibleTo Include="Bitwarden.Server.Sdk.Service.MinimalApi.Tests" />
-    <InternalsVisibleTo Include="Bitwarden.Server.Sdk.Service.Testing" />
-    <!-- The service-owned cache settles authorization exactly as the standard operations do. -->
-    <InternalsVisibleTo Include="Bitwarden.Server.Sdk.Resources.Caching" />
   </ItemGroup>
 
 </Project>

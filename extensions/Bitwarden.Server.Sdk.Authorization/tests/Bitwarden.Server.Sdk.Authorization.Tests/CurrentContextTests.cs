@@ -88,7 +88,7 @@ public sealed class CurrentContextTests
         Assert.True(context.ClientVersionIsPrerelease);
     }
 
-    // Blue's IdentityClientType, from the token's type claim.
+    // The server's IdentityClientType, from the token's type claim.
     [Theory]
     [InlineData(null, FlagSubjectKind.User)]
     [InlineData("User", FlagSubjectKind.User)]
@@ -169,7 +169,7 @@ public sealed class CurrentContextTests
         Assert.Equal(isPrerelease, context.ClientVersionIsPrerelease);
     }
 
-    // Blue's Enum.TryParse takes a device type's name too; the number is what is carried.
+    // The server's Enum.TryParse takes a device type's name too; the number is what is carried.
     [Theory]
     [InlineData("Android", "0")]
     [InlineData("WindowsCLI", "23")]
@@ -293,7 +293,6 @@ public sealed class CurrentContextTests
         }
     }
 
-    // A consumer handed IContext can tell an event's actor from a person acting.
     [Fact]
     public void IsEvent_NoRequest_InAnEventsScope_True()
     {
@@ -302,7 +301,8 @@ public sealed class CurrentContextTests
             foreach (var context in new[] { Domain(null), Product(null) })
             {
                 Assert.True(context.IsEvent);
-                Assert.Equal(Person, context.UserId);
+                Assert.Null(context.UserId);
+                Assert.Equal(Person, context.RecordedUserId);
             }
         }
 
@@ -382,24 +382,75 @@ public sealed class CurrentContextTests
         Assert.Equal(Provider, context.RecordedProviderId);
     }
 
-    [Theory]
-    [InlineData("sub", CallerCredential.User)]
-    [InlineData("service_account", CallerCredential.Machine)]
-    public void Credential_ProductService_IsTheKindOfToken(string claim, CallerCredential expected)
+    [Fact]
+    public void Credential_ProductService_APersonsSession_User()
     {
-        Assert.Equal(expected, Product(Request([C(claim, Person.ToString()), C("organization", Organization.ToString())])).Credential);
+        Assert.Equal(
+            CallerCredential.User,
+            Product(Request([C("sub", Person.ToString()), C("organization", Organization.ToString())])).Credential);
+    }
+
+    [Theory]
+    [InlineData("ServiceAccount")]
+    [InlineData("AccessConnector")]
+    public void Credential_ProductService_AMachinesToken_Machine(string type)
+    {
+        Assert.Equal(
+            CallerCredential.Machine,
+            Product(Request([C(FlagSubject.TypeClaim, type), C("organization", Organization.ToString())])).Credential);
     }
 
     [Fact]
     public void Credential_ProductService_AnOrganizationsKey_Organization()
     {
-        Assert.Equal(CallerCredential.Organization, Product(Request([C("organization", Organization.ToString())])).Credential);
+        Assert.Equal(
+            CallerCredential.Organization,
+            Product(Request([C("client_id", $"organization.{Organization}"), C("client_sub", Organization.ToString()), C("client_type", "Organization")]))
+                .Credential);
     }
 
     [Fact]
     public void Credential_ProductService_ASendsToken_None()
     {
         Assert.Null(Product(Request([C(SendCredential.Claim, "a-send-id")])).Credential);
+    }
+
+    [Fact]
+    public void Credential_ProductService_ASendsTokenWithASub_None()
+    {
+        Assert.Null(Product(Request(
+        [
+            C(FlagSubject.TypeClaim, FlagSubject.SendType),
+            C("sub", "send:a-send-id"),
+            C(SendCredential.Claim, "a-send-id"),
+        ])).Credential);
+    }
+
+    [Fact]
+    public void OrganizationId_ProductService_AnAllZeroOrganization_None()
+    {
+        Assert.Null(Product(Request([C("sub", Person.ToString()), C("organization", Guid.Empty.ToString())])).OrganizationId);
+    }
+
+    [Fact]
+    public void ProviderId_ProductService_AnAllZeroProvider_None()
+    {
+        Assert.Null(Product(Request([C("sub", Person.ToString()), C("provider", Guid.Empty.ToString())])).ProviderId);
+    }
+
+    [Fact]
+    public void UserId_ProductService_AnAllZeroSub_None()
+    {
+        Assert.Null(Product(Request([C("sub", Guid.Empty.ToString())])).UserId);
+    }
+
+    [Fact]
+    public void UserId_ProductService_AnIdentityOfAnotherAuthenticationType_None()
+    {
+        var http = Request([C("sub", Person.ToString())]);
+        http.User = new ClaimsPrincipal(new ClaimsIdentity(http.User.Claims, "Cookies"));
+
+        Assert.Null(Product(http).UserId);
     }
 
     [Fact]
@@ -433,7 +484,7 @@ public sealed class CurrentContextTests
         Assert.Null(Product(Request([C("sub", Person.ToString()), C("organizations", "not-an-identifier")])).UserOrganizationIds);
     }
 
-    // The organizations a token lists are its flag subject's, whoever it names, as blue reads them from the claims
+    // The organizations a token lists are its flag subject's, whoever it names, as the server reads them from the claims
     // alone; a token naming nobody lists none.
     [Fact]
     public void UserOrganizationIds_ProductService_WithoutAPerson_TheTokensList()
