@@ -5,7 +5,6 @@ using System.ComponentModel.DataAnnotations;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Bitwarden.Server.Sdk.Data;
 
 namespace Bitwarden.Server.Sdk.Resources.Endpoints;
 
@@ -451,11 +450,6 @@ internal static class ModelValidation
 
         if (resource && property.PropertyType == typeof(string))
         {
-            foreach (var encrypted in declared.OfType<EncryptedAttribute>())
-            {
-                encrypted.EnsureBounded();
-            }
-
             if (!declared.Any(attribute => attribute is StringLengthAttribute or MaxLengthAttribute or EncryptedAttribute))
             {
                 declared.Add(new StringLengthAttribute(DefaultStringMaxLength));

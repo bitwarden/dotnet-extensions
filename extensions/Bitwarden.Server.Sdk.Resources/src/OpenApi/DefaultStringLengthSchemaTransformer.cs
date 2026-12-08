@@ -1,5 +1,4 @@
 using System.Reflection;
-using Bitwarden.Server.Sdk.Data;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;
 
@@ -73,7 +72,6 @@ internal sealed class DefaultStringLengthSchemaTransformer : IOpenApiSchemaTrans
             if (property.AttributeProvider is MemberInfo member
                 && member.GetCustomAttribute<EncryptedAttribute>(inherit: true) is { } declaration)
             {
-                declaration.EnsureBounded();
                 members[property.Name] = declaration.MaxLength;
             }
         }
