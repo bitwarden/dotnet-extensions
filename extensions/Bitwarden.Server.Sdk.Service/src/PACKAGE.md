@@ -22,7 +22,7 @@ A service references this package alone. It brings these packages, and registers
 | [Idempotency](https://github.com/bitwarden/dotnet-extensions/blob/main/extensions/Bitwarden.Server.Sdk.Idempotency/src/PACKAGE.md)                                       | At-most-once writes from other services that send an `Idempotency-Key`.              |
 | [Idempotency.Abstractions](https://github.com/bitwarden/dotnet-extensions/blob/main/extensions/Bitwarden.Server.Sdk.Idempotency.Abstractions/src/PACKAGE.md)             | The `Idempotency-Key` header, valid keys, and naming work so its retries reuse keys. |
 | [Sagas](https://github.com/bitwarden/dotnet-extensions/blob/main/extensions/Bitwarden.Server.Sdk.Sagas/src/PACKAGE.md)                                                   | `[SpansServices]`, declaring how an operation whose writes span services recovers.   |
-| [Data.Abstractions](https://github.com/bitwarden/dotnet-extensions/blob/main/extensions/Bitwarden.Server.Sdk.Data.Abstractions/src/PACKAGE.md)                           | `[Encrypted]`, `[PersonalData]` and `IRowOwnership`.                                 |
+| [Data.Abstractions](https://github.com/bitwarden/dotnet-extensions/blob/main/extensions/Bitwarden.Server.Sdk.Data.Abstractions/src/PACKAGE.md)                           | `IRowOwnership`, the owner a restricted query is narrowed to.                        |
 | [Resources.Caching.Abstractions](https://github.com/bitwarden/dotnet-extensions/blob/main/extensions/Bitwarden.Server.Sdk.Resources.Caching.Abstractions/src/PACKAGE.md) | The service-owned cache's key formats.                                               |
 | [Service.Abstractions](https://github.com/bitwarden/dotnet-extensions/blob/main/extensions/Bitwarden.Server.Sdk.Service.Abstractions/src/PACKAGE.md)                     | `IServiceExtension`, for a package that extends every service referencing it.        |
 | [HealthChecks](https://github.com/bitwarden/dotnet-extensions/blob/main/extensions/Bitwarden.Server.Sdk.HealthChecks/src/PACKAGE.md)                                     | Health checks and their tags.                                                        |
@@ -51,7 +51,7 @@ dotnet add package Bitwarden.Server.Sdk.Service --prerelease
   standard attribute; see [Verbs](https://contributing.bitwarden.com/contributing/server-sdk/operations/verbs).
 - **Bitwarden services are zero knowledge:** they store and synchronize Vault Data only as Protected
   Data, encrypted on the client. Nothing in this package decrypts an encrypted value. A resource
-  declares an encrypted member with `[Encrypted]` (Data.Abstractions).
+  declares an encrypted member with `[Encrypted(maxLength)]` (Resources).
 
 ## Getting started
 
@@ -73,7 +73,6 @@ service's own:
 
 ```csharp
 using Bitwarden.Server.Sdk.Authorization;
-using Bitwarden.Server.Sdk.Data;
 using Bitwarden.Server.Sdk.Errors;
 using Bitwarden.Server.Sdk.Resources;
 using Bitwarden.Server.Sdk.Service;
@@ -114,7 +113,7 @@ public sealed record Widget : Resource
     /// <summary>
     /// The person's notes, encrypted on their device. The service stores them as they arrive.
     /// </summary>
-    [Encrypted(MaxLength = 10_000)]
+    [Encrypted(10_000)]
     public string? Notes { get; init; }
 }
 

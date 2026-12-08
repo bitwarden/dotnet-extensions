@@ -1,7 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.Reflection;
 using System.Reflection.Emit;
-using Bitwarden.Server.Sdk.Data;
 using Bitwarden.Server.Sdk.Resources.Endpoints;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -80,24 +79,49 @@ public sealed class ModelValidationTests
         Assert.Equal("The field Short must be an encrypted string of at most 50 characters.", error.Message);
     }
 
+    // The shape is checked by the IEncryptedStringFormat the request's services hold.
+    [Fact]
+    public void Validate_EncryptedNotShapedLikeAnEncryptedString_RefusedThroughTheRegisteredFormat()
+    {
+        var services = new ServiceCollection().AddEncryptedStringFormat().BuildServiceProvider();
+        var errors = new List<ModelError>();
+
+        ModelValidation.Validate(new Shaped { Key = "not encrypted" }, string.Empty, services, errors);
+
+        var error = Assert.Single(errors);
+        Assert.Equal("Key", error.Key);
+        Assert.Equal("Key is not a valid encrypted string.", error.Message);
+    }
+
+    [Fact]
+    public void Validate_EncryptedShapedLikeAnEncryptedString_Passes()
+    {
+        var services = new ServiceCollection().AddEncryptedStringFormat().BuildServiceProvider();
+        var errors = new List<ModelError>();
+
+        // A made-up placeholder that protects nothing.
+        ModelValidation.Validate(
+            new Shaped { Key = "2.AAAAAAAAAAAAAAAAAAAAAA==|AAAA|AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=" },
+            string.Empty,
+            services,
+            errors);
+
+        Assert.Empty(errors);
+    }
+
+    [Fact]
+    public void Validate_EncryptedShapeWithNoFormatRegistered_Throws()
+    {
+        var errors = new List<ModelError>();
+
+        Assert.Throws<InvalidOperationException>(
+            () => ModelValidation.Validate(new Shaped { Key = "not encrypted" }, string.Empty, Services, errors));
+    }
+
     [Fact]
     public void Validate_EncryptedLongerThanTheDefaultUnderItsDeclaredBound_Passes()
     {
         Assert.Empty(Validate(new Vault { Long = new string('a', 300) }));
-    }
-
-    // Refused when the resource is described, before any member of the request is checked: the
-    // declaration is wrong whatever a caller sends.
-    [Fact]
-    public void Validate_EncryptedWithoutABound_RefusedBeforeAnyMemberIsChecked()
-    {
-        var errors = new List<ModelError>();
-
-        var actual = Assert.Throws<InvalidOperationException>(
-            () => ModelValidation.Validate(new Unbounded { Name = new string('a', 256) }, string.Empty, Services, errors));
-
-        Assert.Equal("[Encrypted] needs an explicit, positive MaxLength; 0 is not one.", actual.Message);
-        Assert.Empty(errors);
     }
 
     [Fact]
@@ -445,19 +469,17 @@ public sealed class ModelValidationTests
 
     private sealed record Vault : Resource
     {
-        [Encrypted(MaxLength = 50)]
+        [Encrypted(50)]
         public string? Short { get; init; }
 
-        [Encrypted(MaxLength = 1000)]
+        [Encrypted(1000)]
         public string? Long { get; init; }
     }
 
-    private sealed record Unbounded : Resource
+    private sealed record Shaped : Resource
     {
-        public string? Name { get; init; }
-
-        [Encrypted]
-        public string? Secret { get; init; }
+        [Encrypted(1000, WellFormed = true)]
+        public string? Key { get; init; }
     }
 
     private sealed class Batch

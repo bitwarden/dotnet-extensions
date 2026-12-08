@@ -11,7 +11,7 @@ namespace Bitwarden.Server.Sdk.Data;
 /// organization was in scope would turn a missing header into a read of every organization's rows.
 /// </remarks>
 /// <param name="context">What the current request is about.</param>
-public sealed class DefaultRowOwnership(IContext context) : IRowOwnership
+internal sealed class DefaultRowOwnership(IContext context) : IRowOwnership
 {
     /// <inheritdoc />
     public Guid RequireOrganization() =>
