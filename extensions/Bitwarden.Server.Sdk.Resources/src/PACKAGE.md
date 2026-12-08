@@ -11,8 +11,7 @@ the documents, binding and validation, the error document, querying, bulk operat
 OpenAPI description of all of these.
 
 The package references Bitwarden.Server.Sdk.Authorization, Bitwarden.Server.Sdk.Context,
-Bitwarden.Server.Sdk.Data.Abstractions, Bitwarden.Server.Sdk.Errors, Bitwarden.Server.Sdk.Environment
-and Microsoft.AspNetCore.OpenApi.
+Bitwarden.Server.Sdk.Errors, Bitwarden.Server.Sdk.Environment and Microsoft.AspNetCore.OpenApi.
 
 ## Installing
 
@@ -49,8 +48,11 @@ The package reads no settings of its own. `[SelfHostedOnly]` and `[NotSelfHosted
 - **The standard error document** is written for every refusal and every exception. See
   [Errors](https://contributing.bitwarden.com/contributing/server-sdk/payloads-and-responses/errors).
 - **Zero knowledge.** Bitwarden services store and synchronize Vault Data only as Protected Data,
-  encrypted on the client. `[Encrypted]` checks an encrypted value's length and, if asked, its
-  shape. Nothing in the package decrypts or logs one.
+  encrypted on the client. `[Encrypted(maxLength)]` marks a member that holds it, and replaces the
+  default string limit with the bound it declares, which validation enforces and the OpenAPI
+  document publishes as `maxLength`. With `WellFormed = true` it also checks the value's shape
+  through the `IEncryptedStringFormat` the service registers: by default the Bitwarden server's own
+  check. Nothing in the package decrypts or logs an encrypted value.
 
 ## Getting started
 
@@ -58,7 +60,6 @@ A resource and the endpoints that create and read it, in `WidgetsEndpoints.cs`:
 
 ```csharp
 using System.ComponentModel.DataAnnotations;
-using Bitwarden.Server.Sdk.Data;
 using Bitwarden.Server.Sdk.Errors;
 using Bitwarden.Server.Sdk.Resources;
 using static Bitwarden.Server.Sdk.Resources.StandardResponses;
@@ -69,7 +70,7 @@ public sealed record Widget : Resource
     public required string Name { get; init; }
 
     // Protected Data, encrypted on the person's device: stored as it arrives, never read.
-    [Encrypted(MaxLength = 10_000)]
+    [Encrypted(10_000)]
     public string? Notes { get; init; }
 }
 
@@ -119,6 +120,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddStandardErrors();
 builder.Services.AddProblemDetails();
 builder.Services.AddStandardEndpoints();
+builder.Services.AddEncryptedStringFormat();
 builder.Services.AddOpenApi(options => options.DescribeResources());
 
 var app = builder.Build();
@@ -136,6 +138,8 @@ app.Run();
 
 - `AddStandardErrors` turns any exception into the error document, and `UseStandardStatusCodePages`
   answers a bare failure status, such as a routing `404`, with it.
+- `AddEncryptedStringFormat` registers the check `[Encrypted(WellFormed = true)]` makes. An
+  `IEncryptedStringFormat` the host registered before it is kept; one registered after it wins.
 - Such a host also needs what Service sets up: authentication and caller authorization (every
   standard operation carries an authorization requirement), `IBitwardenEnvironment`, and Service's
   serializer settings. Documents are written with the host's JSON options, so without Service's an
@@ -151,6 +155,12 @@ app.Run();
   number. Build it with `new Page(pageNumber, pageSize)` (or `new CursorPage(pageSize)`), which
   carries the declared maximum.
 
+- **`[Encrypted(WellFormed = true)]` needs an `IEncryptedStringFormat`.** Validation resolves it from
+  the request's services, and throws `InvalidOperationException` when none is registered. Service
+  registers one; a host built without it calls `AddEncryptedStringFormat()`.
+- **The shape check isn't proof of ciphertext.** It can't tell real ciphertext from random bytes of
+  the right shape: it keeps out plaintext a client sent by mistake, not a client that means to send
+  something else.
 - **A handler that takes a bare `Query` parameter**, on any endpoint, stops the service at startup:
   its filter would reach the handler unchecked. Take a `Search<T>` on a `[StandardSearch]`
   operation, or the bulk request on its `[StandardBulk...]` operation.
