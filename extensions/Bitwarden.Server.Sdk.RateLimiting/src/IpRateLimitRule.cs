@@ -14,7 +14,8 @@ public sealed class IpRateLimitRule
     public string Endpoint { get; set; } = "*";
 
     /// <summary>
-    /// The period: a number and <c>s</c>, <c>m</c>, <c>h</c> or <c>d</c> (<c>1s</c>, <c>60m</c>, <c>1d</c>).
+    /// The period: a whole number and <c>s</c>, <c>m</c>, <c>h</c> or <c>d</c> in lower case (<c>1s</c>, <c>60m</c>,
+    /// <c>1d</c>), at most 365 days.
     /// </summary>
     public string Period { get; set; } = "1m";
 

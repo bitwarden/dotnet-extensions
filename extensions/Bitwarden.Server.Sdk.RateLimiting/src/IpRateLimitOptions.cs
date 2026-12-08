@@ -34,7 +34,9 @@ public sealed class IpRateLimitOptions
 
     /// <summary>
     /// Addresses and networks (CIDR) never limited: a deployment's own service network, whose
-    /// services call each other and fetch their own tokens.
+    /// services call each other and fetch their own tokens. An IPv4 address is four decimal numbers,
+    /// never mapped into IPv6, as a client's IPv4 address carried in IPv6 is matched as IPv4. An IPv6
+    /// address has no brackets, port or zone. A network is written as its first address.
     /// </summary>
     public List<string> IpWhitelist { get; set; } = [];
 
