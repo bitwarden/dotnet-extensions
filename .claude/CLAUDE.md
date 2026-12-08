@@ -91,6 +91,8 @@ See the [README.md](README.md) for detailed information about each package. Main
 
 ## Development Guidelines
 
+-   When you change a package, check its `src/PACKAGE.md`, `src/README.md` and XML docs against the change, as `.claude/rules/package-docs.md` says.
+
 ### When Adding New Features
 
 1. **Add XML documentation**: All public APIs require XML docs (`<GenerateDocumentationFile>true</GenerateDocumentationFile>`)
