@@ -729,7 +729,6 @@
         "dependencies": {
           "Bitwarden.Server.Sdk.Authorization": "[0.1.0, )",
           "Bitwarden.Server.Sdk.Context": "[0.1.0, )",
-          "Bitwarden.Server.Sdk.Data.Abstractions": "[0.1.0, )",
           "Bitwarden.Server.Sdk.Environment": "[0.1.0, )",
           "Bitwarden.Server.Sdk.Errors": "[0.2.0, )",
           "Microsoft.AspNetCore.OpenApi": "[10.0.15, )"

@@ -1,5 +1,4 @@
 using System.ComponentModel.DataAnnotations;
-using Bitwarden.Server.Sdk.Data;
 using Bitwarden.Server.Sdk.Errors;
 using Bitwarden.Server.Sdk.Resources;
 using Bitwarden.Server.Sdk.Resources.Querying;
@@ -46,7 +45,7 @@ public sealed record ParityItem : Resource
     /// <summary>
     /// Ciphertext, with a bound of its own.
     /// </summary>
-    [Encrypted(MaxLength = 50)]
+    [Encrypted(50)]
     public string? Secret { get; init; }
 }
 

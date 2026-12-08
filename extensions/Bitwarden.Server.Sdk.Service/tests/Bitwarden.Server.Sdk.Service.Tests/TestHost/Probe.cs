@@ -1,4 +1,3 @@
-using Bitwarden.Server.Sdk.Data;
 using Bitwarden.Server.Sdk.Resources;
 
 namespace Bitwarden.Server.Sdk.Service.Tests.TestHost;
@@ -22,7 +21,7 @@ public sealed record Probe : Resource
     /// <summary>
     /// Ciphertext, with a bound of its own.
     /// </summary>
-    [Encrypted(MaxLength = 10_000)]
+    [Encrypted(10_000)]
     public string? Secret { get; init; }
 
     /// <summary>
