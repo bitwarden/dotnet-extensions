@@ -32,7 +32,6 @@
   <ItemGroup>
     <ProjectReference Include="..\..\Bitwarden.Server.Sdk.Authorization\src\Bitwarden.Server.Sdk.Authorization.csproj" />
     <PackageReference Include="Bitwarden.Server.Sdk.Context" Version="0.1.0" />
-    <ProjectReference Include="..\..\Bitwarden.Server.Sdk.Data.Abstractions\src\Bitwarden.Server.Sdk.Data.Abstractions.csproj" />
     <PackageReference Include="Bitwarden.Server.Sdk.Errors" Version="0.1.0" />
   </ItemGroup>
 
