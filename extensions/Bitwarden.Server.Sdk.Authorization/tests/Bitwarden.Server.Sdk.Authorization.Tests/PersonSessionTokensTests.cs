@@ -16,6 +16,12 @@ public sealed class PersonSessionTokensTests
 
     private const string NamesNoPerson = "The token names no person, and this is a product service, called by people.";
 
+    private const string EventsRefused =
+        "A product service's Bearer scheme refuses a token that names no person in JwtBearerOptions.Events.OnTokenValidated. "
+        + "The scheme skips that check when JwtBearerOptions.EventsType is set, or when Events is a subclass that "
+        + "overrides TokenValidated. Leave EventsType unset, don't override TokenValidated, and put your own token "
+        + "handling in Events.OnTokenValidated: the check runs after it.";
+
     private static JwtBearerOptions Configured(JwtBearerEvents? events = null)
     {
         var options = new JwtBearerOptions { Events = events! };
@@ -33,7 +39,8 @@ public sealed class PersonSessionTokensTests
             Principal = new ClaimsPrincipal(new ClaimsIdentity(claims, "Bearer")),
         };
 
-        await options.Events.OnTokenValidated(validated);
+        // As the bearer handler calls it: through the virtual TokenValidated, which calls OnTokenValidated.
+        await options.Events.TokenValidated(validated);
         return validated;
     }
 
@@ -72,7 +79,43 @@ public sealed class PersonSessionTokensTests
             new PersonSessionTokens(new TestServiceIdentity(isProductService: true))
                 .PostConfigure(JwtBearerDefaults.AuthenticationScheme, options));
 
-        Assert.Equal(PersonSessionTokens.EventsTypeRefused, refusal.Message);
+        Assert.Equal(EventsRefused, refusal.Message);
+    }
+
+    // The scheme calls OnTokenValidated only from JwtBearerEvents.TokenValidated, so events overriding it would skip the
+    // check: they are refused rather than skipped.
+    [Fact]
+    public void EventsOverridingTokenValidated_AtAProductService_Refused()
+    {
+        var refusal = Assert.Throws<InvalidOperationException>(() => Configured(new AcceptsEveryToken()));
+
+        Assert.Equal(EventsRefused, refusal.Message);
+    }
+
+    [Fact]
+    public void EventsOverridingTokenValidatedFurtherDown_AtAProductService_Refused()
+    {
+        var refusal = Assert.Throws<InvalidOperationException>(() => Configured(new ChallengesTooAndAcceptsEveryToken()));
+
+        Assert.Equal(EventsRefused, refusal.Message);
+    }
+
+    // Events that override something else still reach OnTokenValidated, so the check is added and runs.
+    [Fact]
+    public async Task EventsOverridingAnotherEvent_TheCheckRuns()
+    {
+        var validated = await Validate(Configured(new Challenges()), OrganizationKey());
+
+        Assert.Equal(NamesNoPerson, validated.Result?.Failure?.Message);
+    }
+
+    // A method that hides TokenValidated with new is never called by the scheme, which calls the virtual one.
+    [Fact]
+    public async Task EventsHidingTokenValidated_TheCheckRuns()
+    {
+        var validated = await Validate(Configured(new HidesTokenValidated()), OrganizationKey());
+
+        Assert.Equal(NamesNoPerson, validated.Result?.Failure?.Message);
     }
 
     [Fact]
@@ -324,5 +367,33 @@ public sealed class PersonSessionTokensTests
         new PersonSessionTokens(new TestServiceIdentity(isProductService: true)).PostConfigure("another-scheme", options);
 
         Assert.Same(before, options.Events.OnTokenValidated);
+    }
+
+    private class AcceptsEveryToken : JwtBearerEvents
+    {
+        public override Task TokenValidated(TokenValidatedContext context)
+        {
+            context.Success();
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class ChallengesTooAndAcceptsEveryToken : AcceptsEveryToken
+    {
+        public override Task Challenge(JwtBearerChallengeContext context) => Task.CompletedTask;
+    }
+
+    private sealed class Challenges : JwtBearerEvents
+    {
+        public override Task Challenge(JwtBearerChallengeContext context) => Task.CompletedTask;
+    }
+
+    private sealed class HidesTokenValidated : JwtBearerEvents
+    {
+        public new Task TokenValidated(TokenValidatedContext context)
+        {
+            context.Success();
+            return Task.CompletedTask;
+        }
     }
 }

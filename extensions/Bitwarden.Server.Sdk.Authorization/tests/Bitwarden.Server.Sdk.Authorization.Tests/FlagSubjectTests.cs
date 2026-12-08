@@ -18,6 +18,13 @@ public sealed class FlagSubjectTests
     private static ClaimsPrincipal Token(params (string Type, string Value)[] claims) =>
         new(new ClaimsIdentity(claims.Select(c => new Claim(c.Type, c.Value)), "Bearer"));
 
+    /// <summary>
+    /// An organization's API key, as the server's Identity issues it: the client's own claims prefixed <c>client_</c>,
+    /// its organization in <c>client_sub</c>, and no <c>sub</c>.
+    /// </summary>
+    private static (string Type, string Value)[] OrganizationKey(Guid organization) =>
+        [("client_id", $"organization.{organization}"), ("client_sub", organization.ToString()), ("client_type", "Organization")];
+
     [Fact]
     public void Of_APersonsToken_IsThePersonWithTheOrganizationsItLists()
     {
@@ -39,12 +46,13 @@ public sealed class FlagSubjectTests
         Assert.Equal(FlagSubject.Anonymous, FlagSubject.Of(Token()));
     }
 
-    // An organization's API key, as the server's Identity issues it, lists no organizations and is in the one it is.
+    // An organization's API key, as the server's Identity issues it, carries its type as client_type, not type, so the
+    // server's feature flag context takes it for a User's: nobody in particular, listing no organizations and in the
+    // one it is.
     [Fact]
     public void Of_AnOrganizationsClientListingNone_IsInThatOrganization()
     {
-        var subject = FlagSubject.Of(Token(
-            ("client_id", $"organization.{OrganizationA}"), ("client_sub", OrganizationA.ToString()), ("client_type", "Organization")));
+        var subject = FlagSubject.Of(Token(OrganizationKey(OrganizationA)));
 
         Assert.Equal(new FlagSubject(FlagSubjectKind.User, null, [OrganizationA]), subject);
     }
@@ -58,12 +66,24 @@ public sealed class FlagSubjectTests
         Assert.Equal(FlagSubject.Anonymous, subject);
     }
 
+    // A token typed Organization is the server's IdentityClientType.Organization, keyed as the server keys it: by the
+    // organization whose API key the token is.
     [Fact]
-    public void Of_AnOrganizationsToken_IsTheOrganization()
+    public void Of_AnOrganizationsKeyTypedOrganization_IsTheOrganization()
+    {
+        var subject = FlagSubject.Of(Token([.. OrganizationKey(OrganizationA), ("type", "Organization")]));
+
+        Assert.Equal(new FlagSubject(FlagSubjectKind.Organization, OrganizationA, null), subject);
+    }
+
+    // The organization claim names a person's or a machine's organization, never the organization a token is: a token
+    // typed Organization that is no organization's key has no key.
+    [Fact]
+    public void Of_ATokenTypedOrganizationThatIsNoOrganizationsKey_HasNoKey()
     {
         var subject = FlagSubject.Of(Token(("type", "Organization"), ("organization", OrganizationA.ToString())));
 
-        Assert.Equal(new FlagSubject(FlagSubjectKind.Organization, OrganizationA, null), subject);
+        Assert.Equal(new FlagSubject(FlagSubjectKind.Organization, null, null), subject);
     }
 
     [Fact]

@@ -60,13 +60,15 @@ public sealed class CallerAuthorizationApplicationBuilderExtensionsTests
         Assert.Equal(OrganizationRole.Owner, seen?.Role);
     }
 
-    // The kind of service is read from IServiceIdentity, the one place it is said, so a host never states it again.
+    // The kind of service is read from IServiceIdentity, the one place it is said, so a host never states it again. The
+    // refusal comes first, so a refused request never asks for the person's standing.
     [Fact]
     public async Task UseCallerContext_ProductService_RefusesAHeaderOnlyServicesSendThenResolvesTheStanding()
     {
+        var standing = new OwnerEverywhere();
         var services = new ServiceCollection()
             .AddSingleton<IServiceIdentity>(new TestServiceIdentity(isProductService: true))
-            .AddSingleton<ICurrentStanding, OwnerEverywhere>()
+            .AddSingleton<ICurrentStanding>(standing)
             .BuildServiceProvider();
         var app = new ApplicationBuilder(services);
         CallerStanding? seen = null;
@@ -85,10 +87,12 @@ public sealed class CallerAuthorizationApplicationBuilderExtensionsTests
 
         Assert.Equal(StatusCodes.Status400BadRequest, refused.Response.StatusCode);
         Assert.Null(seen);
+        Assert.Equal(0, standing.Asked);
 
         await pipeline(PersonsRequest(services));
 
         Assert.Equal(OrganizationRole.Owner, seen?.Role);
+        Assert.Equal(1, standing.Asked);
     }
 
     [Fact]
@@ -151,10 +155,18 @@ public sealed class CallerAuthorizationApplicationBuilderExtensionsTests
         return http;
     }
 
+    /// <summary>
+    /// An owner of every organization, counting how often a person's membership is asked for.
+    /// </summary>
     private sealed class OwnerEverywhere : ICurrentStanding
     {
-        public Task<MemberStanding?> MembershipAsync(Guid person, Guid organization, CancellationToken cancellationToken = default) =>
-            Task.FromResult<MemberStanding?>(MemberStanding.Of(OrganizationRole.Owner));
+        public int Asked { get; private set; }
+
+        public Task<MemberStanding?> MembershipAsync(Guid person, Guid organization, CancellationToken cancellationToken = default)
+        {
+            Asked++;
+            return Task.FromResult<MemberStanding?>(MemberStanding.Of(OrganizationRole.Owner));
+        }
 
         public Task<Guid?> ProviderOfAsync(Guid organization, CancellationToken cancellationToken = default) =>
             Task.FromResult<Guid?>(null);

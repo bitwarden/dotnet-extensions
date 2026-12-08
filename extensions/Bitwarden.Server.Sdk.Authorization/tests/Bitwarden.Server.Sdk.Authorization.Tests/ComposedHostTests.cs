@@ -22,6 +22,7 @@ public sealed class ComposedHostTests : IAsyncLifetime
 {
     private static readonly Guid Organization = new("0c000000-0000-4000-8000-00000000000c");
     private static readonly Guid Person = new("a1000000-0000-4000-8000-00000000000a");
+    private const string KeyScope = "api.organization";
 
     private readonly Standing _standing = new();
     private WebApplication? _app;
@@ -93,6 +94,13 @@ public sealed class ComposedHostTests : IAsyncLifetime
         });
         either.Add(endpoint => OperationAuthorization.ApplyAnyScope(
             "Either", new AnyScopeAttribute("widgets.read", "widgets.invitations"), endpoint.Metadata));
+        Settled(
+            app.MapGet("/organization/admins", () => "admitted").WithMetadata(new AcceptsOrganizationCredentialAttribute(KeyScope)),
+            new AuthorizationAttribute { Scope = "widgets.read", OrganizationRole = OrganizationRole.Admin });
+        Settled(
+            app.MapGet("/organization", (IContext context) => context.OrganizationId?.ToString() ?? "none")
+                .WithMetadata(new AcceptsOrganizationCredentialAttribute(KeyScope)),
+            new AuthorizationAttribute { Scope = "widgets.read", Organization = ContextRequirement.Optional });
 
         try
         {
@@ -206,6 +214,26 @@ public sealed class ComposedHostTests : IAsyncLifetime
         }
     }
 
+    // An organization's API key is an owner of the organization its token was issued for (client_sub), so it meets an
+    // operation's organization and role requirements when the operation accepts it.
+    [Fact]
+    public async Task AnOrganizationsKey_AtAnOperationAcceptingIt_AdmittedAsItsOwner()
+    {
+        using var response = await Get("/organization/admins", OrganizationKey());
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    // Where the operation requires no organization, only IContext says which one the key is for.
+    [Fact]
+    public async Task AnOrganizationsKey_AtAnOperationAcceptingIt_TheContextsOrganizationIsTheKeys()
+    {
+        using var response = await Get("/organization", OrganizationKey());
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(Organization.ToString(), await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+    }
+
     // A scheme's own challenge that writes a body of its own keeps it: the error document is never written over it.
     [Fact]
     public async Task NoToken_OnChallengeWritesItsOwnBody_ItsBodyKept()
@@ -257,7 +285,17 @@ public sealed class ComposedHostTests : IAsyncLifetime
         var failure = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             StartAsync(_standing, configure: options => options.EventsType = typeof(JwtBearerEvents)));
 
-        Assert.Equal(PersonSessionTokens.EventsTypeRefused, failure.Message);
+        Assert.Equal(PersonSessionTokens.EventsRefused, failure.Message);
+    }
+
+    // Nor would events overriding TokenValidated, which alone calls OnTokenValidated, where the check is.
+    [Fact]
+    public async Task EventsOverridingTokenValidated_ServiceStops()
+    {
+        var failure = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            StartAsync(_standing, configure: options => options.Events = new AcceptsEveryToken()));
+
+        Assert.Equal(PersonSessionTokens.EventsRefused, failure.Message);
     }
 
     private static RouteHandlerBuilder Settled(RouteHandlerBuilder endpoint, AuthorizationAttribute declared)
@@ -294,6 +332,26 @@ public sealed class ComposedHostTests : IAsyncLifetime
             SigningCredentials = new SigningCredentials(ContextTokens.Key, SecurityAlgorithms.HmacSha256),
         });
 
+    /// <summary>
+    /// An organization's API key, as the server's Identity issues it: the client's own claims prefixed <c>client_</c>,
+    /// its organization in <c>client_sub</c>, and no <c>sub</c>.
+    /// </summary>
+    private static string OrganizationKey() =>
+        new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
+        {
+            Issuer = ContextTokens.Issuer,
+            Audience = ((IServiceIdentity)new TestServiceIdentity(isProductService: true)).Audience,
+            Expires = DateTime.UtcNow.AddMinutes(5),
+            Claims = new Dictionary<string, object>
+            {
+                ["client_id"] = $"organization.{Organization}",
+                ["client_sub"] = Organization.ToString(),
+                ["client_type"] = "Organization",
+                ["scope"] = KeyScope,
+            },
+            SigningCredentials = new SigningCredentials(ContextTokens.Key, SecurityAlgorithms.HmacSha256),
+        });
+
     private static async Task<(string? Code, string? Detail)> CodeAndDetail(HttpResponseMessage response)
     {
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
@@ -305,6 +363,18 @@ public sealed class ComposedHostTests : IAsyncLifetime
     {
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         return Assert.Single(document.RootElement.GetProperty("errors").EnumerateArray()).GetProperty("detail").GetString();
+    }
+
+    /// <summary>
+    /// Events that accept every validated token themselves, never calling <see cref="JwtBearerEvents.OnTokenValidated"/>.
+    /// </summary>
+    private sealed class AcceptsEveryToken : JwtBearerEvents
+    {
+        public override Task TokenValidated(TokenValidatedContext context)
+        {
+            context.Success();
+            return Task.CompletedTask;
+        }
     }
 
     /// <summary>

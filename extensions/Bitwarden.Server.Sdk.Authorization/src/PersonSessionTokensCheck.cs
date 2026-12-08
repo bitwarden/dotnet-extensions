@@ -19,7 +19,9 @@ internal sealed class PersonSessionTokensCheck(IServiceIdentity identity, IOptio
     : IHostedLifecycleService
 {
     /// <inheritdoc />
-    /// <exception cref="InvalidOperationException">A product service's Bearer scheme sets <c>EventsType</c>.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// A product service's Bearer scheme sets <c>EventsType</c>, or its <c>Events</c> overrides <c>TokenValidated</c>.
+    /// </exception>
     public Task StartedAsync(CancellationToken cancellationToken)
     {
         if (identity.IsProductService)

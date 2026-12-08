@@ -1,3 +1,4 @@
+using System.Reflection;
 using Bitwarden.Server.Sdk.Context;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.Options;
@@ -29,10 +30,11 @@ namespace Bitwarden.Server.Sdk.Authorization;
 /// <para>
 /// Applied after every other configuration of the scheme, including a test host's, and wrapping
 /// whatever <see cref="JwtBearerEvents.OnTokenValidated"/> was already there rather than
-/// replacing it. A refusal that callback gave stands. A token it accepted is still checked here. A scheme whose
-/// events come from <see cref="Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions.EventsType"/> ignores
-/// <see cref="JwtBearerOptions.Events"/>, so the check could never run: such a product service is stopped as the host
-/// starts (<see cref="PersonSessionTokensCheck"/>).
+/// replacing it. A refusal that callback gave stands. A token it accepted is still checked here. The scheme calls
+/// that callback only through <see cref="JwtBearerEvents.TokenValidated"/>, and never when its events come from
+/// <see cref="Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions.EventsType"/> or from a subclass that
+/// overrides <see cref="JwtBearerEvents.TokenValidated"/>. The check could never run there, so such a product service
+/// is stopped as the host starts (<see cref="PersonSessionTokensCheck"/>).
 /// </para>
 /// </remarks>
 /// <param name="identity">Which service this is: only a product service is called with a person's session.</param>
@@ -46,12 +48,16 @@ internal sealed class PersonSessionTokens(IServiceIdentity identity) : IPostConf
     /// <summary>
     /// Why a product service's Bearer scheme was refused.
     /// </summary>
-    internal const string EventsTypeRefused =
-        "A product service's Bearer scheme can't take its events from JwtBearerOptions.EventsType: the scheme then "
-        + "ignores JwtBearerOptions.Events, where a token naming no person is refused. Set Events instead.";
+    internal const string EventsRefused =
+        "A product service's Bearer scheme refuses a token that names no person in JwtBearerOptions.Events.OnTokenValidated. "
+        + "The scheme skips that check when JwtBearerOptions.EventsType is set, or when Events is a subclass that "
+        + "overrides TokenValidated. Leave EventsType unset, don't override TokenValidated, and put your own token "
+        + "handling in Events.OnTokenValidated: the check runs after it.";
 
     /// <inheritdoc />
-    /// <exception cref="InvalidOperationException">A product service's Bearer scheme sets <c>EventsType</c>.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// A product service's Bearer scheme sets <c>EventsType</c>, or its <c>Events</c> overrides <c>TokenValidated</c>.
+    /// </exception>
     public void PostConfigure(string? name, JwtBearerOptions options)
     {
         if (name != JwtBearerDefaults.AuthenticationScheme || !identity.IsProductService)
@@ -59,9 +65,9 @@ internal sealed class PersonSessionTokens(IServiceIdentity identity) : IPostConf
             return;
         }
 
-        if (options.EventsType is not null)
+        if (options.EventsType is not null || (options.Events is { } events && OverridesTokenValidated(events)))
         {
-            throw new InvalidOperationException(EventsTypeRefused);
+            throw new InvalidOperationException(EventsRefused);
         }
 
         options.Events ??= new JwtBearerEvents();
@@ -104,5 +110,28 @@ internal sealed class PersonSessionTokens(IServiceIdentity identity) : IPostConf
 
             validated.Fail(Failure);
         };
+    }
+
+    /// <summary>
+    /// Whether the scheme's events override <see cref="JwtBearerEvents.TokenValidated"/>, which alone calls
+    /// <see cref="JwtBearerEvents.OnTokenValidated"/>. A method that only hides it with <c>new</c> is not called by the
+    /// scheme, so it doesn't count.
+    /// </summary>
+    private static bool OverridesTokenValidated(JwtBearerEvents events)
+    {
+        for (var type = events.GetType(); type is not null && type != typeof(JwtBearerEvents); type = type.BaseType)
+        {
+            var method = type.GetMethod(
+                nameof(JwtBearerEvents.TokenValidated),
+                BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly,
+                [typeof(TokenValidatedContext)]);
+
+            if (method is not null && method.GetBaseDefinition().DeclaringType == typeof(JwtBearerEvents))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

@@ -31,6 +31,13 @@ public sealed class CurrentContextTests
     private static Claim C(string type, string value) => new(type, value);
 
     /// <summary>
+    /// An organization's API key, as the server's Identity issues it: the client's own claims prefixed <c>client_</c>,
+    /// its organization in <c>client_sub</c>, and no <c>sub</c>.
+    /// </summary>
+    private static Claim[] OrganizationKey() =>
+        [C("client_id", $"organization.{Organization}"), C("client_sub", Organization.ToString()), C("client_type", "Organization")];
+
+    /// <summary>
     /// A call from another service whose context token said all of this, kept as the middleware keeps it.
     /// </summary>
     private static DefaultHttpContext Called(string client = "internal.gadget-service", bool authenticated = true)
@@ -92,7 +99,6 @@ public sealed class CurrentContextTests
     [Theory]
     [InlineData(null, FlagSubjectKind.User)]
     [InlineData("User", FlagSubjectKind.User)]
-    [InlineData("Organization", FlagSubjectKind.Organization)]
     [InlineData("ServiceAccount", FlagSubjectKind.ServiceAccount)]
     [InlineData("AccessConnector", FlagSubjectKind.AccessConnector)]
     [InlineData("Send", FlagSubjectKind.User)]
@@ -103,6 +109,29 @@ public sealed class CurrentContextTests
         Claim[] claims = type is null ? [C("sub", Person.ToString())] : [C("sub", Person.ToString()), C("type", type)];
 
         Assert.Equal(kind, Product(Request(claims)).FlagSubjectKind);
+    }
+
+    // Identity writes an organization's API key's type as client_type, so the server's feature flag context takes it
+    // for a User's: nobody in particular, in the key's organization.
+    [Fact]
+    public void FlagSubject_ProductService_AnOrganizationsKey_NobodyInItsOrganization()
+    {
+        var context = Product(Request(OrganizationKey()));
+
+        Assert.Equal(FlagSubjectKind.User, context.FlagSubjectKind);
+        Assert.Null(context.FlagSubjectKey);
+        Assert.Equal([Organization], context.UserOrganizationIds);
+    }
+
+    // A token typed Organization is the server's IdentityClientType.Organization, keyed by the organization whose key
+    // the token is.
+    [Fact]
+    public void FlagSubject_ProductService_AnOrganizationsKeyTypedOrganization_TheOrganization()
+    {
+        var context = Product(Request([.. OrganizationKey(), C("type", "Organization")]));
+
+        Assert.Equal(FlagSubjectKind.Organization, context.FlagSubjectKind);
+        Assert.Equal(Organization, context.FlagSubjectKey);
     }
 
     [Fact]
@@ -403,10 +432,14 @@ public sealed class CurrentContextTests
     [Fact]
     public void Credential_ProductService_AnOrganizationsKey_Organization()
     {
-        Assert.Equal(
-            CallerCredential.Organization,
-            Product(Request([C("client_id", $"organization.{Organization}"), C("client_sub", Organization.ToString()), C("client_type", "Organization")]))
-                .Credential);
+        Assert.Equal(CallerCredential.Organization, Product(Request(OrganizationKey())).Credential);
+    }
+
+    // The key names its organization in client_sub alone: it carries no organization claim.
+    [Fact]
+    public void OrganizationId_ProductService_AnOrganizationsKey_ItsOrganization()
+    {
+        Assert.Equal(Organization, Product(Request(OrganizationKey())).OrganizationId);
     }
 
     [Fact]
