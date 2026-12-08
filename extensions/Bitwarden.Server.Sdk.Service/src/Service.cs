@@ -3,7 +3,6 @@ using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Bitwarden.Server.Sdk.Authorization;
 using Bitwarden.Server.Sdk.Context;
-using Bitwarden.Server.Sdk.Data;
 using Bitwarden.Server.Sdk.Idempotency;
 using Bitwarden.Server.Sdk.Resources;
 using Bitwarden.Server.Sdk.Sagas;
@@ -491,7 +490,11 @@ public abstract class Service
         // Singleton: it reads IContext and holds nothing. A
         // service whose rows are scoped by something other than an organization or a user
         // replaces this from ConfigureServices, which runs after and wins.
-        builder.Services.TryAddSingleton<IRowOwnership, DefaultRowOwnership>();
+        builder.Services.AddRowOwnership();
+
+        // The check [Encrypted(WellFormed = true)] makes: the server's own. A service replaces it from ConfigureServices,
+        // which runs after and wins.
+        builder.Services.AddEncryptedStringFormat();
 
         builder.Services.TryAddSingleton(TimeProvider.System);
 

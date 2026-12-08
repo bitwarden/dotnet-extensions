@@ -1,6 +1,5 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Bitwarden.Server.Sdk.Data;
 using Bitwarden.Server.Sdk.Resources.OpenApi;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.Extensions.DependencyInjection;
@@ -28,19 +27,7 @@ public sealed class DefaultStringLengthSchemaTransformerTests
         /// <summary>
         /// Ciphertext, with its own bound.
         /// </summary>
-        [Encrypted(MaxLength = 50)]
-        public string? Secret { get; init; }
-    }
-
-    /// <summary>
-    /// A resource declaring an encrypted member with no bound.
-    /// </summary>
-    public sealed record Unbounded : Resource
-    {
-        /// <summary>
-        /// Ciphertext, unbounded.
-        /// </summary>
-        [Encrypted]
+        [Encrypted(50)]
         public string? Secret { get; init; }
     }
 
@@ -88,7 +75,7 @@ public sealed class DefaultStringLengthSchemaTransformerTests
         /// <summary>
         /// Ciphertext, with its own bound.
         /// </summary>
-        [Encrypted(MaxLength = 40)]
+        [Encrypted(40)]
         public string? Key { get; init; }
     }
 
@@ -113,16 +100,6 @@ public sealed class DefaultStringLengthSchemaTransformerTests
         await Transform(schema, typeof(Gadget));
 
         Assert.Equal(50, Property(schema, "secret").MaxLength);
-    }
-
-    [Fact]
-    public async Task TransformAsync_EncryptedMemberWithNoBound_Refuses()
-    {
-        var schema = Schema(("secret", new OpenApiSchema { Type = JsonSchemaType.String }));
-
-        var actual = await Assert.ThrowsAsync<InvalidOperationException>(() => Transform(schema, typeof(Unbounded)));
-
-        Assert.Equal("[Encrypted] needs an explicit, positive MaxLength; 0 is not one.", actual.Message);
     }
 
     [Fact]

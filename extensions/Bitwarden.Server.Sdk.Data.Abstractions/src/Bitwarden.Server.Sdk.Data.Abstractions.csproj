@@ -12,7 +12,7 @@
   </PropertyGroup>
 
   <PropertyGroup>
-    <Description>Data classification and row ownership shared by a Bitwarden service's model and its data layer.</Description>
+    <Description>The owner a Bitwarden service narrows its restricted queries to.</Description>
   </PropertyGroup>
 
   <ItemGroup>

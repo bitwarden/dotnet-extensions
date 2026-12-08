@@ -1,7 +1,7 @@
-namespace Bitwarden.Server.Sdk.Data.Abstractions.Tests;
+namespace Bitwarden.Server.Sdk.Resources.Tests;
 
 /// <summary>
-/// <see cref="EncryptedStringFormat.IsWellFormed"/> gives the Bitwarden server's verdict on every string below:
+/// <see cref="EncryptedStringFormat"/> gives the Bitwarden server's verdict on every string below:
 /// the server's own test cases and further strings run through the server's check. The server accepts the
 /// legacy headerless forms, a type by number or by name, an AES IV of 16 bytes and a MAC of 32, and padding bits it
 /// doesn't check; it refuses plain text, a removed or unknown type, the wrong number of pieces and pieces of the
@@ -63,7 +63,7 @@ public sealed class EncryptedStringFormatTests
     [InlineData("AAAA|AAAA", false)]
     public void IsWellFormed_TheServersOwnTestCases_IsTheServersVerdict(string value, bool server)
     {
-        Assert.Equal(server, EncryptedStringFormat.IsWellFormed(value));
+        Assert.Equal(server, new EncryptedStringFormat().IsWellFormed(value));
     }
 
     /// <summary>
@@ -206,7 +206,7 @@ public sealed class EncryptedStringFormatTests
     [MemberData(nameof(ServerVerdicts))]
     public void IsWellFormed_FurtherStrings_IsTheServersVerdict(string value, bool server)
     {
-        Assert.Equal(server, EncryptedStringFormat.IsWellFormed(value));
+        Assert.Equal(server, new EncryptedStringFormat().IsWellFormed(value));
     }
 
     [Theory]
@@ -224,7 +224,13 @@ public sealed class EncryptedStringFormatTests
     [InlineData("Rsa2048_OaepSha256_B64,Rsa2048_OaepSha1_B64.AAAA", true)]
     public void IsWellFormed_AsTheServersAttribute(string value, bool wellFormed)
     {
-        Assert.Equal(wellFormed, EncryptedStringFormat.IsWellFormed(value));
+        Assert.Equal(wellFormed, new EncryptedStringFormat().IsWellFormed(value));
+    }
+
+    [Fact]
+    public void IsWellFormed_Null_IsNotWellFormed()
+    {
+        Assert.False(new EncryptedStringFormat().IsWellFormed(null!));
     }
 
     [Fact]
@@ -246,7 +252,7 @@ public sealed class EncryptedStringFormatTests
             }
 
             var value = headers[random.Next(headers.Length)] + new string(buffer, 0, length);
-            var exception = Record.Exception(() => EncryptedStringFormat.IsWellFormed(value));
+            var exception = Record.Exception(() => new EncryptedStringFormat().IsWellFormed(value));
             Assert.True(exception is null, $"\"{value}\" threw {exception}");
         }
     }

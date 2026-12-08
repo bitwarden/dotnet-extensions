@@ -14,12 +14,17 @@ Bitwarden.Server.Sdk.Service; error types a service and its callers both need be
 Bitwarden.Server.Sdk.Errors.
 
 - **Entry points stay few and explicit:** `AddStandardErrors`, `AddStandardEndpoints`,
-  `UseStandardStatusCodePages`, `WithStandards`, `RequireStandards` and `DescribeResources`. Service
+  `AddEncryptedStringFormat`, `UseStandardStatusCodePages`, `WithStandards`, `RequireStandards` and
+  `DescribeResources`. Service
   calls them for every service. A new behavior hangs off one of these rather than asking each
   service for another call.
 - **Zero knowledge.** `[Encrypted]` checks an encrypted value's length and shape and nothing else.
   Nothing here decrypts, logs or inspects an encrypted value, and no test fixture holds plaintext
   Vault Data.
+- **The shape check stays behind `IEncryptedStringFormat`.** `EncryptedStringFormat`, the default, is
+  the Bitwarden server's `EncryptedStringAttribute` ported check for check, so a service accepts
+  exactly what the server accepts. It is internal: the format belongs to Key Management, who may
+  register a check of their own in its place. Keep it matching the server's until they do.
 
 ## How it works
 
@@ -100,8 +105,6 @@ entry.
 - An array that wasn't sent reaches the handler empty, where a controller passes its default.
 - Two resources may share a `type`, and `[ResourceType]` values aren't validated
   (`ResourceTypes.cs`).
-- An `[Encrypted]` member without `MaxLength` doesn't stop startup; it fails with `500` on the
-  first validation or OpenAPI build.
 
 **Shapes that differ from the standards**
 
