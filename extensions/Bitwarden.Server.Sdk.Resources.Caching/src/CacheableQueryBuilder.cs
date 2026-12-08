@@ -222,8 +222,8 @@ public sealed class CacheableQueryBuilder<TEntity, TResource>
     /// <param name="reason">Why, for the reader of the declaration.</param>
     /// <returns>The builder.</returns>
     /// <remarks>
-    /// A cached read then checks the scope alone, as the service does, so no attribute marked <c>[PersonalData]</c> may
-    /// be cached: such a resource is refused unless every one is <see cref="PerCaller"/>.
+    /// A cached read then checks the scope alone, as the service does: an entry answers any holder of the scope,
+    /// whatever owner the call names. Work out per caller (<see cref="PerCaller"/>) anything that must not reach them.
     /// </remarks>
     public CacheableQueryBuilder<TEntity, TResource> AcrossOwners(string reason)
     {

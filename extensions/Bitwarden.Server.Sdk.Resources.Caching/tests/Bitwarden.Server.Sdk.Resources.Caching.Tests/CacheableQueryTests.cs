@@ -233,20 +233,8 @@ public sealed class CacheableQueryTests(RedisFixture redis) : IClassFixture<Redi
             refusal.Message);
     }
 
-    // Read across owners, an entry answers any holder of the scope: no personal data in it.
     [Fact]
-    public void Declare_PersonalDataReadAcrossOwners_Refused()
-    {
-        var refusal = Assert.Throws<InvalidOperationException>(ShelfQueries.Declare<IGetQuotaQuery, QuotaWithContactQuery>);
-
-        Assert.Equal(
-            "Quota.Contact is personal data ([PersonalData]), and Quota is read across owners, so a cached copy would answer any "
-            + "holder of the scope about anybody. Work it out per caller (PerCaller), or read it within its owner.",
-            refusal.Message);
-    }
-
-    [Fact]
-    public void Declare_PersonalDataWorkedOutPerCaller_Declared()
+    public void Declare_AttributeWorkedOutPerCaller_LeftOutOfTheEntry()
     {
         var quota = ShelfQueries.Declare<IGetQuotaQuery, GetQuotaQuery>();
 

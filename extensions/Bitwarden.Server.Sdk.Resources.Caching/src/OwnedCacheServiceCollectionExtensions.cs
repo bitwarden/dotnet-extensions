@@ -56,6 +56,10 @@ public static class OwnedCacheServiceCollectionExtensions
         services.TryAddScoped(provider => new CacheableQueryServices(provider, provider.GetRequiredService<TContext>()));
         services.TryAddSingleton<OwnedCacheRegistry>();
 
+        // Every resource on unless the host registers switches of its own: the platform's are feature flags
+        // (ServiceCacheFlags).
+        services.TryAddSingleton(ServiceCacheSwitches.AlwaysOn);
+
         // At startup, not on the first fill: a login that is Redis's default user fails to start. Outside Development,
         // entries only the owner may write need a user of the owner's own (ServiceCacheAcl).
         services.AddOptions<ServiceCacheUserCheck>()

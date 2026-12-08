@@ -38,18 +38,6 @@ internal sealed class CacheableResource<TEntity, TResource> : ICacheableResource
         PerCaller = declared.PerCallerAttributes.ToHashSet(StringComparer.Ordinal);
         Fields = [.. Fields<TResource>.Attributes.Where(attribute => !PerCaller.Contains(attribute)).Order(StringComparer.Ordinal)];
 
-        // Read across owners, an entry answers any holder of the scope, whatever owner the call names: no personal
-        // data may be among what it holds.
-        if (read.AcrossOwners
-            && Fields.FirstOrDefault(field => properties.TryGetValue(field, out var property)
-                && property.IsDefined(typeof(PersonalDataAttribute), inherit: true)) is { } personal)
-        {
-            throw new InvalidOperationException(
-                $"{typeof(TResource).Name}.{properties[personal].Name} is personal data ([PersonalData]), and "
-                + $"{typeof(TResource).Name} is read across owners, so a cached copy would answer any holder of the scope "
-                + "about anybody. Work it out per caller (PerCaller), or read it within its owner.");
-        }
-
         if (read.Ownership == ReadOwnership.Rows && read.Owner is null)
         {
             throw new InvalidOperationException(

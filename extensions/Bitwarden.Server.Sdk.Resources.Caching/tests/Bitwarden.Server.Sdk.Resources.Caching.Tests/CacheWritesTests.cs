@@ -119,6 +119,35 @@ public sealed class CacheWritesTests(RedisFixture redis) : IClassFixture<RedisFi
             record => record.Level == LogLevel.Warning && record.Message.Contains("CacheWrites.Proceed", StringComparison.Ordinal));
     }
 
+    // The emergency switch: with the write guard off for the resource, a change the cache can't be told of commits,
+    // and the warning names the flag.
+    [Fact]
+    public async Task Return_WriteGuardSwitchedOff_CacheUnreachable_CommitsWithAWarning()
+    {
+        await using var host = await StartAsync(Unreachable, switches: new TestSwitches(unguarded: ["loan"]));
+
+        using var response = await PostAsync(host, $"/api/v1/loans/{_loan}/actions/return");
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.True(await ReturnedAsync(host));
+        Assert.Contains(
+            host.Services.GetFakeLogCollector().GetSnapshot(),
+            record => record.Level == LogLevel.Warning
+                && record.Message.Contains(ServiceCacheFlags.WriteGuardOff, StringComparison.Ordinal)
+                && record.Message.Contains("loan", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Return_WriteGuardSwitchedOffForAnotherResource_CacheUnreachable_Answers503()
+    {
+        await using var host = await StartAsync(Unreachable, switches: new TestSwitches(unguarded: ["book"]));
+
+        using var response = await PostAsync(host, $"/api/v1/loans/{_loan}/actions/return");
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.False(await ReturnedAsync(host));
+    }
+
     // Only Redis failing to answer lets a change declared to proceed commit; any other failure is a fault, and the
     // change fails with it.
     [Theory]
@@ -202,11 +231,20 @@ public sealed class CacheWritesTests(RedisFixture redis) : IClassFixture<RedisFi
         Assert.Equal(expected, refusal.Message);
     }
 
-    private async Task<ShelfHost> StartAsync(string cache, CacheWrites writes = CacheWrites.Refuse, IOwnedCacheStore? store = null)
+    private async Task<ShelfHost> StartAsync(
+        string cache,
+        CacheWrites writes = CacheWrites.Refuse,
+        IOwnedCacheStore? store = null,
+        IServiceCacheSwitches? switches = null)
     {
         var host = await ShelfHost.StartAsync(cache, services =>
         {
             services.AddFakeLogging();
+            if (switches is not null)
+            {
+                services.AddSingleton(switches);
+            }
+
             if (store is not null)
             {
                 services.AddSingleton(store);

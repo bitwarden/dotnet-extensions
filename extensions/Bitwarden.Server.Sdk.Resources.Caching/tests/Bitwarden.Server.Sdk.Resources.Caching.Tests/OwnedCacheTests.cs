@@ -397,6 +397,7 @@ public sealed class OwnedCacheTests(RedisFixture redis) : IClassFixture<RedisFix
             services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<Client.BitwardenClientOptions>>(),
             services.GetRequiredService<IServiceScopeFactory>(),
             new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build(),
+            ServiceCacheSwitches.AlwaysOn,
             Microsoft.Extensions.Logging.Abstractions.NullLogger<Client.CachedReads<OwnedCacheTests>>.Instance,
             new Client.RequestMemoMetrics(new ServiceCollection().AddMetrics().BuildServiceProvider().GetRequiredService<System.Diagnostics.Metrics.IMeterFactory>()));
 
@@ -424,6 +425,55 @@ public sealed class OwnedCacheTests(RedisFixture redis) : IClassFixture<RedisFix
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.False(await Redis.KeyExistsAsync(BookKey));
+    }
+
+    // Switched off for an incident: an entry already there isn't answered, nothing is filled, and a change still
+    // tombstones, so switching back on serves nothing stale.
+    [Fact]
+    public async Task SwitchedOff_ReadsTheDatabaseFillsNothingAndStillInvalidates()
+    {
+        await using var host = await StartAsync(switches: new TestSwitches(uncached: ["book"]));
+        var store = host.Services.GetRequiredService<IOwnedCacheStore>();
+        Assert.True(await store.FillAsync(
+            BookKey, 3, $$"""{"organization":"{{Ours}}"}""",
+            $$$"""{"id":"{{{_book}}}","type":"book","attributes":{"title":"Stale","version":"3"}}""",
+            TimeSpan.FromMinutes(1)));
+
+        using var response = await host.GetAsync($"/api/v1/books/{_book}", Ours);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("\"Dune\"", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Contains("Stale", (await Entry(BookKey))[OwnedCacheEntry.Data]);
+
+        await host.InScopeAsync(Ours, async database =>
+        {
+            (await database.Books.SingleAsync(row => row.Id == _book, TestContext.Current.CancellationToken)).Title = "Chapterhouse";
+            await database.SaveChangesAsync(TestContext.Current.CancellationToken);
+        });
+
+        var entry = await Entry(BookKey);
+        Assert.Equal("1", entry[OwnedCacheEntry.Gone]);
+        Assert.False(entry.ContainsKey(OwnedCacheEntry.Data));
+    }
+
+    [Fact]
+    public async Task SwitchedOff_NeverFills()
+    {
+        await using var host = await StartAsync(switches: new TestSwitches(uncached: ["book"]));
+
+        (await host.GetAsync($"/api/v1/books/{_book}", Ours)).Dispose();
+
+        Assert.False(await Redis.KeyExistsAsync(BookKey));
+    }
+
+    [Fact]
+    public async Task AnotherResourceSwitchedOff_Fills()
+    {
+        await using var host = await StartAsync(switches: new TestSwitches(uncached: ["quota"]));
+
+        (await host.GetAsync($"/api/v1/books/{_book}", Ours)).Dispose();
+
+        Assert.True(await Redis.KeyExistsAsync(BookKey));
     }
 
     // Outside Development, entries only the owner may write need a Redis user of the owner's own.
@@ -455,12 +505,20 @@ public sealed class OwnedCacheTests(RedisFixture redis) : IClassFixture<RedisFix
         Assert.NotNull(host.Services.GetRequiredService<IOwnedCacheStore>());
     }
 
-    private async Task<ShelfHost> StartAsync(bool withRedis = true)
+    private async Task<ShelfHost> StartAsync(bool withRedis = true, IServiceCacheSwitches? switches = null)
     {
-        var host = await ShelfHost.StartAsync(withRedis ? redis.Service : null, services => services
-            .AddQuery<IGetBookQuery, GetBookQuery>()
-            .AddQuery<IGetQuotaQuery, GetQuotaQuery>()
-            .AddOwnedCache<ShelfContext>());
+        var host = await ShelfHost.StartAsync(withRedis ? redis.Service : null, services =>
+        {
+            if (switches is not null)
+            {
+                services.AddSingleton(switches);
+            }
+
+            services
+                .AddQuery<IGetBookQuery, GetBookQuery>()
+                .AddQuery<IGetQuotaQuery, GetQuotaQuery>()
+                .AddOwnedCache<ShelfContext>();
+        });
 
         await host.InScopeAsync(Ours, async database =>
         {

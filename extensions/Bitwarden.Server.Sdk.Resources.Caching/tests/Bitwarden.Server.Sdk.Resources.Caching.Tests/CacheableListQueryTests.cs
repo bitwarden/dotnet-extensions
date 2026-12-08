@@ -72,6 +72,20 @@ public sealed partial class CacheableListQueryTests(RedisFixture redis) : IClass
     }
 
     [Fact]
+    public async Task Get_ReadMany_SwitchedOff_AnsweredAndNothingFilled()
+    {
+        await using var host = await StartAsync(list: services => services
+            .AddSingleton<IServiceCacheSwitches>(new TestSwitches(uncached: ["open-loan"]))
+            .AddQuery<IListOpenLoans, OpenLoansList>());
+
+        using var response = await host.GetAsync($"{Path}{Fields}", null, _borrower);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal([_first.ToString(), _second.ToString()], await IdsAsync(response));
+        Assert.False(await Redis.KeyExistsAsync(ListKey(_borrower)));
+    }
+
+    [Fact]
     public async Task Get_ReadMany_FromTheEntry_IsTheSameResponseAsFromTheDatabase()
     {
         await using var host = await StartAsync();

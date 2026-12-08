@@ -29,7 +29,7 @@ dotnet add package Bitwarden.Server.Sdk.Resources.Caching
 | Setting                                            | Default    | What it does                                                                                                                               |
 | -------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | `Caching:Owned:Redis:Configuration`                | None       | The service cache's Redis, for the owner and its clients alike. Unset: no cache. Names the service's own Redis user outside `Development`. |
-| `Caching:Owned:Resources:{service}:{type}:Enabled` | `true`     | `false` stops filling (owner) and reading (clients) one resource, for an incident. Invalidation carries on.                                |
+| `Caching:Owned:Resources:{service}:{type}:Enabled` | `true`     | `false` stops filling (owner) and reading (clients) one resource, for an incident. Invalidation carries on. Feature flags switch it off without changing configuration ([below](#switch-caching-off-in-an-incident)). |
 | `Caching:Owned:FillLimit`                          | `00:00:05` | How long after its database read began a fill is still written.                                                                            |
 | `Caching:Owned:CommitAllowance`                    | `00:01:00` | How long after its invalidation a change has surely committed: how long an arrival's tombstone lives.                                      |
 
@@ -60,7 +60,8 @@ longest declared lifetime, which every tombstone but an arrival's lives, exceeds
 - **Invalidated just before commit.** A change tombstones the entries it makes stale as its transaction commits. A
   tombstone names the version the change made dead, so a slow read of the old row can't put it back.
 - **What is cached is Data at Rest in Redis**, readable by every service granted the owner's prefix. A resource read
-  across owners may cache no `[PersonalData]` attribute.
+  across owners answers any holder of the scope: work out per caller (`PerCaller`) any attribute that must not reach
+  them.
 
 ## Usage
 
@@ -443,6 +444,33 @@ public sealed class GetLabelQuery(CacheableQueryServices services) : CacheableQu
 - **Said at startup.** The host logs, for each table something cached is built from, which applies. Where
   declarations reading one table disagree, `Refuse` wins.
 
+### Switch caching off in an incident
+
+`IServiceCacheSwitches` (from Bitwarden.Server.Sdk.Resources.Caching.Abstractions) switches caching, or the refusal
+above, off while the service runs. The owner asks it before it reads or fills an entry, and when the cache can't be told
+of a change; its clients ask it with the owner's name before they read, so both sides follow one switch. A service
+hosted on Bitwarden.Server.Sdk.Service reads it from feature flags (`ServiceCacheFlags`):
+
+| Flag                                                       | Switches off                                                   |
+| ---------------------------------------------------------- | -------------------------------------------------------------- |
+| `disable-service-cache`                                    | Caching, for every service                                     |
+| `disable-service-cache.{service}`                          | Caching, for one service's resources                           |
+| `disable-service-cache.{service}.{type}`                   | Caching, for one resource                                      |
+| `disable-service-cache-write-guard` (and the same levels)  | The `503` when the cache can't be told of a change; caching too |
+
+- **Every flag is `false` unless set.** A flag nobody created, or a flag service that can't be reached, leaves caching
+  and the refusal on. Any level set applies.
+- **Set for everyone.** The flags are evaluated for nobody in particular, so the owner, every reader and every party
+  get one answer; targeting a party has no effect.
+- **Invalidation never stops.** A change made while caching is off still tombstones its entries when Redis is
+  reachable, so switching caching back on serves nothing stale.
+- **The write guard is an emergency switch.** With it off, a change Redis can't be told of commits with a warning that
+  names the flag, and its entries stay stale in Redis until they expire. Caching stays off at the same level, so nobody
+  reads them meanwhile. After Redis is back, keep caching off for the resource's lifetime (ten minutes unless declared)
+  before switching the guard on again.
+- **Without the Service package** every resource is on (`ServiceCacheSwitches.AlwaysOn`). Register an
+  `IServiceCacheSwitches` of your own to change that.
+
 ### Give each service its Redis user
 
 `ServiceCacheAcl.User` states the Redis ACL rule a service connects as: it writes only its own prefix and reads only
@@ -474,8 +502,7 @@ public static class CacheUsers
   (`[AcceptsOrganizationCredential]`, `[AcceptsSendCredential]`), and may not demand a role, a permission or any of
   several scopes, or be anonymous. The service may not be a product service. The row, and any row its read includes,
   may carry no query filter but row-level security; the read may only include unfiltered navigations; the row must
-  have a version and one possible owner; a resource read across owners may cache no `[PersonalData]` attribute; and
-  the reads of one of a table read one resource at one version, each under a key of its own.
+  have a version and one possible owner; and the reads of one of a table read one resource at one version, each under a key of its own.
 - **Register by type.** A query registered by a factory rather than by type isn't found, and refuses to read. A query
   with no handler taking it still fills and invalidates, and publishes nothing.
 - **Raw SQL isn't checked**, as it can't be read reliably: `ExecuteSql`, `ExecuteSqlRaw` and their like must never
@@ -501,6 +528,7 @@ public static class CacheUsers
 | `CacheableListQueryBuilder<TEntity, TResource>` | Declares the read-many: party, condition, order, map, scope, most rows.                  |
 | `CacheableQueryServices`                        | What a query reads with, given per request by `AddOwnedCache`.                           |
 | `CacheWrites`                                   | What a change does when the cache can't be told of it: `Refuse` or `Proceed`.            |
+| `IServiceCacheSwitches`                         | Switches caching, or the refusal of changes the cache can't be told of, off (Abstractions). |
 | `CascadeCoverage`                               | Why a database cascade leaves no entry stale: `ParentInvalidated` or `DependentsLoaded`. |
 | `ServiceCacheAcl`                               | The Redis ACL rule each service connects as.                                             |
 | `AddOwnedCache<TContext>()`                     | Gives the service its cache, on `IServiceCollection`.                                    |

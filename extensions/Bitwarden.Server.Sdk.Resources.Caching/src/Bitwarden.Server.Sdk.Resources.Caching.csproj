@@ -26,11 +26,11 @@
     <!-- Declared resources are read through the platform's standard read, invalidated from the
          change tracker as each change commits, and published in the contract. -->
     <ProjectReference Include="..\..\Bitwarden.Server.Sdk.Authorization\src\Bitwarden.Server.Sdk.Authorization.csproj" />
-    <ProjectReference Include="..\..\Bitwarden.Server.Sdk.Context\src\Bitwarden.Server.Sdk.Context.csproj" />
+    <PackageReference Include="Bitwarden.Server.Sdk.Context" Version="0.1.0" />
     <ProjectReference Include="..\..\Bitwarden.Server.Sdk.Data\src\Bitwarden.Server.Sdk.Data.csproj" />
-    <ProjectReference Include="..\..\Bitwarden.Server.Sdk.Errors\src\Bitwarden.Server.Sdk.Errors.csproj" />
+    <PackageReference Include="Bitwarden.Server.Sdk.Errors" Version="0.2.0" />
     <ProjectReference Include="..\..\Bitwarden.Server.Sdk.Resources\src\Bitwarden.Server.Sdk.Resources.csproj" />
-    <ProjectReference Include="..\..\Bitwarden.Server.Sdk.Resources.Caching.Abstractions\src\Bitwarden.Server.Sdk.Resources.Caching.Abstractions.csproj" />
+    <PackageReference Include="Bitwarden.Server.Sdk.Resources.Caching.Abstractions" Version="0.2.0" />
   </ItemGroup>
 
   <ItemGroup>

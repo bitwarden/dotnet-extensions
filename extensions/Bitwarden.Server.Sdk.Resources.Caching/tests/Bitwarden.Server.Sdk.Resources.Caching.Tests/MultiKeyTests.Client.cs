@@ -113,6 +113,7 @@ public sealed partial class MultiKeyTests
             services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<Client.BitwardenClientOptions>>(),
             services.GetRequiredService<IServiceScopeFactory>(),
             new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build(),
+            ServiceCacheSwitches.AlwaysOn,
             Microsoft.Extensions.Logging.Abstractions.NullLogger<Client.CachedReads<MultiKeyTests>>.Instance,
             new Client.RequestMemoMetrics(new ServiceCollection().AddMetrics().BuildServiceProvider().GetRequiredService<System.Diagnostics.Metrics.IMeterFactory>())));
     }

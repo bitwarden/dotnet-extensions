@@ -70,6 +70,7 @@ public sealed partial class CacheableListQueryTests
             services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<Client.BitwardenClientOptions>>(),
             services.GetRequiredService<IServiceScopeFactory>(),
             new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build(),
+            ServiceCacheSwitches.AlwaysOn,
             Microsoft.Extensions.Logging.Abstractions.NullLogger<Client.CachedReads<CacheableListQueryTests>>.Instance,
             new Client.RequestMemoMetrics(new ServiceCollection().AddMetrics().BuildServiceProvider().GetRequiredService<System.Diagnostics.Metrics.IMeterFactory>()));
     }

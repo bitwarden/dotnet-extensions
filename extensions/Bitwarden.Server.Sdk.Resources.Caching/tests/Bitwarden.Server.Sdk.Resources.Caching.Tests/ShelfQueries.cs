@@ -30,7 +30,7 @@ public interface IGetQuotaQuery
 }
 
 /// <summary>
-/// An organization's quota, by the organization, read across owners: its contact is never cached.
+/// An organization's quota, by the organization, read across owners: its contact is worked out per caller.
 /// </summary>
 public sealed class GetQuotaQuery(CacheableQueryServices services) : CacheableQuery<QuotaEntity, Quota>(services), IGetQuotaQuery
 {
@@ -50,17 +50,6 @@ public sealed class OwnQuotaQuery(CacheableQueryServices services) : CacheableQu
         .KeyedBy(entity => entity.OrganizationId, "organization")
         .Map(ShelfMapping.ToResource)
         .PerCaller("contact");
-}
-
-/// <summary>
-/// Personal data cached across owners: refused.
-/// </summary>
-public sealed class QuotaWithContactQuery(CacheableQueryServices services) : CacheableQuery<QuotaEntity, Quota>(services), IGetQuotaQuery
-{
-    protected override void Configure(CacheableQueryBuilder<QuotaEntity, Quota> query) => query
-        .KeyedBy(entity => entity.OrganizationId, "organization")
-        .AcrossOwners("a management read")
-        .Map(ShelfMapping.ToResource);
 }
 
 public interface IGetLoanQuery

@@ -11,10 +11,12 @@ namespace Bitwarden.Server.Sdk.Resources.Caching;
 /// <param name="queries">The cacheable queries, and the resource each declares.</param>
 /// <param name="identity">The service's name, which is the cache's prefix.</param>
 /// <param name="configuration">Switches a resource off without a release.</param>
+/// <param name="switches">Switches caching and the write guard off while the service runs, for an incident.</param>
 internal sealed class OwnedCacheRegistry(
     CacheableQueries queries,
     IServiceIdentity identity,
-    IConfiguration configuration)
+    IConfiguration configuration,
+    IServiceCacheSwitches switches)
 {
     private readonly Dictionary<Type, IReadOnlyList<ICacheableResource>> _byEntity = queries.Resources
         .GroupBy(resource => resource.Entity)
@@ -110,10 +112,19 @@ internal sealed class OwnedCacheRegistry(
     public IReadOnlyList<ICacheableResource> For(Type entity) => _byEntity.GetValueOrDefault(entity) ?? [];
 
     /// <summary>
-    /// Whether the cache may be filled with this resource. Off by configuration, for an incident:
-    /// <c>Caching:Owned:Resources:{service}:{type}:Enabled=false</c>. Invalidation carries on, so
-    /// switching it back on serves nothing stale.
+    /// Whether the cache may be read and filled for this resource. Off, for an incident, by configuration
+    /// (<c>Caching:Owned:Resources:{service}:{type}:Enabled=false</c>) or by the switches
+    /// (<see cref="IServiceCacheSwitches.Caches"/>). Invalidation carries on, so switching it back on serves nothing
+    /// stale.
     /// </summary>
     public bool Fills(ICacheableResource resource) =>
-        configuration.GetValue($"{OwnedCacheEntry.ResourcesSection}:{Service}:{resource.ResourceType}:Enabled", true);
+        configuration.GetValue($"{OwnedCacheEntry.ResourcesSection}:{Service}:{resource.ResourceType}:Enabled", true)
+        && switches.Caches(Service, resource.ResourceType);
+
+    /// <summary>
+    /// Whether a change to the resource the cache can't be told of is refused as declared
+    /// (<see cref="IServiceCacheSwitches.GuardsWrites"/>).
+    /// </summary>
+    /// <param name="resourceType">The resource type.</param>
+    public bool GuardsWrites(string resourceType) => switches.GuardsWrites(Service, resourceType);
 }

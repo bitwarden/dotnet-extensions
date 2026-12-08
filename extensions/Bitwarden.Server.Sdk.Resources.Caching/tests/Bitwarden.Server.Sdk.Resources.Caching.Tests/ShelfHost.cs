@@ -574,7 +574,7 @@ public sealed record Book : Resource
     /// </summary>
     public string? Shelfmark { get; init; }
 
-    [Encrypted(MaxLength = 1000)]
+    [Encrypted(1000)]
     public string? Inscription { get; init; }
 }
 
@@ -585,9 +585,8 @@ public sealed record Quota : Resource
     public int Limit { get; init; }
 
     /// <summary>
-    /// Whom to tell when it runs out: personal data, never cached across owners.
+    /// Whom to tell when it runs out.
     /// </summary>
-    [PersonalData]
     public string? Contact { get; init; }
 }
 

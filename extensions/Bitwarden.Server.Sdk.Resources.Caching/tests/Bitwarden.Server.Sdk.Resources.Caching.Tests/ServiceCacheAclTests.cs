@@ -197,7 +197,7 @@ public sealed class ServiceCacheAclTests
     [Fact]
     public void Keys_NameWithAColon_Refused()
     {
-        const string Refusal = "A name in a key may not contain ':', '{' or '}'. (Parameter 'service')";
+        const string Refusal = "A name in a key may not contain ':', '{', '}' or '.'. (Parameter 'service')";
 
         var service = Assert.Throws<ArgumentException>(() => ServiceCacheAcl.Keys("shelf:service", []));
         var read = Assert.Throws<ArgumentException>(() => ServiceCacheAcl.Keys("shelf-service", ["shelf:service"]));

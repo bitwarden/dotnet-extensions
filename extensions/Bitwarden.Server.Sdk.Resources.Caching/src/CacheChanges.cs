@@ -87,9 +87,30 @@ internal sealed class CacheChanges
         }
         catch (Exception exception) when (exception is RedisException or TimeoutException or ObjectDisposedException)
         {
-            if (entries.Any(entry => entry.Refuse))
+            var declaredRefused = entries.Where(entry => entry.Refuse).ToList();
+
+            // The write guard switched off for a resource (an emergency, IServiceCacheSwitches.GuardsWrites) lets its
+            // changes commit as if it were declared to proceed.
+            var unguarded = declaredRefused
+                .Select(entry => ResourceTypeOf(entry.Key))
+                .Where(type => !registry.GuardsWrites(type))
+                .ToHashSet(StringComparer.Ordinal);
+
+            if (declaredRefused.Any(entry => !unguarded.Contains(ResourceTypeOf(entry.Key))))
             {
                 throw new ServiceUnavailableException("service cache", "could not be told of the change", exception);
+            }
+
+            if (unguarded.Count > 0)
+            {
+                logger.LogWarning(
+                    exception,
+                    "Could not invalidate {Count} service cache entries before a commit; the write guard is switched off "
+                    + "for {Resources} ({Flag}), so the change commits and they stay stale until they expire.",
+                    entries.Count,
+                    string.Join(", ", unguarded.Order(StringComparer.Ordinal)),
+                    ServiceCacheFlags.WriteGuardOff);
+                return;
             }
 
             logger.LogWarning(
@@ -196,6 +217,15 @@ internal sealed class CacheChanges
         }
 
         return invalidations;
+    }
+
+    /// <summary>
+    /// The resource type an entry's key names: every key is <c>{service}:{type}:…</c> (<see cref="OwnedCacheEntry"/>).
+    /// </summary>
+    internal static string ResourceTypeOf(string key)
+    {
+        var parts = key.Split(':', 3);
+        return parts.Length > 1 ? parts[1] : key;
     }
 
     private static DbCommand Command(DbConnection connection, DbTransaction transaction, int? timeout, VersionBump bump, ISqlGenerationHelper sql)
