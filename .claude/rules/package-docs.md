@@ -18,6 +18,9 @@ package checks both, and the XML docs of what it changed, and corrects what the 
 - Say each thing once. A fact is about using the package (PACKAGE.md) or about how it is built and changed
   (README.md), never both. README.md points at PACKAGE.md for usage and repeats none of it.
 - PACKAGE.md is packed as the NuGet readme, so every link in it is an absolute GitHub URL.
+- Bitwarden.Core and Bitwarden.Extensions.Configuration predate this layout: their csproj packs `README.md`
+  (`PackageReadmeFile`), and they have no PACKAGE.md. There, README.md is for the consumer and follows the PACKAGE.md
+  rules above, absolute links included. Don't add a PACKAGE.md to either without moving `PackageReadmeFile` with it.
 - Open each file with an `**Audience:**` line. Use sentence-case headings, short sentences, and samples that compile as
   pasted, each named by the file it belongs in.
 - Describe the code as it is now. Leave out how it came to be, and delete a claim the code no longer makes rather than
