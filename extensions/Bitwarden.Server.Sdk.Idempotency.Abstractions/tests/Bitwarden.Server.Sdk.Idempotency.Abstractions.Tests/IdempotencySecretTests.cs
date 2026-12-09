@@ -32,7 +32,7 @@ public sealed class IdempotencySecretTests
     {
         var exception = Assert.Throws<InvalidOperationException>(() => IdempotencySecret.ReadSecret(Configuration(null), environment, "test-service"));
 
-        Assert.Contains(IdempotencySecret.SecretKey, exception.Message);
+        Assert.Equal("Idempotency:Secret must be set outside Development.", exception.Message);
     }
 
     [Fact]
@@ -43,8 +43,7 @@ public sealed class IdempotencySecretTests
         var exception = Assert.Throws<InvalidOperationException>(() =>
             IdempotencySecret.ReadSecret(Configuration(value), "Production", "test-service"));
 
-        Assert.Contains(IdempotencySecret.SecretKey, exception.Message);
-        Assert.DoesNotContain(value, exception.Message);
+        Assert.Equal("Idempotency:Secret may not be the development secret outside Development.", exception.Message);
     }
 
     [Fact]
@@ -70,7 +69,7 @@ public sealed class IdempotencySecretTests
     {
         var exception = Assert.Throws<InvalidOperationException>(() => IdempotencySecret.ReadSecret(Configuration(value), environment, "test-service"));
 
-        Assert.Contains(IdempotencySecret.SecretKey, exception.Message);
+        Assert.Equal("Idempotency:Secret is not base64 of 32 bytes.", exception.Message);
         Assert.DoesNotContain(value, exception.ToString());
         Assert.Null(exception.InnerException);
     }
@@ -81,14 +80,21 @@ public sealed class IdempotencySecretTests
     [InlineData(" ")]
     public void ReadSecret_ABlankServiceName_Throws(string? serviceName)
     {
-        Assert.ThrowsAny<ArgumentException>(() => IdempotencySecret.ReadSecret(Configuration(Base64(Secret)), "Production", serviceName!));
+        var exception = Assert.ThrowsAny<ArgumentException>(
+            () => IdempotencySecret.ReadSecret(Configuration(Base64(Secret)), "Production", serviceName!));
+
+        Assert.Equal("serviceName", exception.ParamName);
     }
 
     [Fact]
     public void ReadSecret_NullArguments_Throw()
     {
-        Assert.Throws<ArgumentNullException>(() => IdempotencySecret.ReadSecret(null!, "Production", "test-service"));
-        Assert.Throws<ArgumentNullException>(() => IdempotencySecret.ReadSecret(Configuration(null), null!, "test-service"));
+        Assert.Equal(
+            "configuration",
+            Assert.Throws<ArgumentNullException>(() => IdempotencySecret.ReadSecret(null!, "Production", "test-service")).ParamName);
+        Assert.Equal(
+            "environmentName",
+            Assert.Throws<ArgumentNullException>(() => IdempotencySecret.ReadSecret(Configuration(null), null!, "test-service")).ParamName);
     }
 
     // Only ReadSecret, which checks the secret, makes one.

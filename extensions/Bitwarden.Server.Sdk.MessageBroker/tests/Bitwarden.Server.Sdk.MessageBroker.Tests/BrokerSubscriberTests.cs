@@ -182,12 +182,12 @@ public sealed class BrokerSubscriberTests : IDisposable
     }
 
     [Fact]
-    public async Task TheReceiversSubscribedSignal_ReachesTheConsumerEvenWithNoMessages()
+    public async Task SubscribingSignalsWhenTheReceiverIsInPlace_BeforeAnyMessage()
     {
         var subscribed = false;
+        var subscriber = Subscriber<SendMailPayload, SendMail>();
 
-        await foreach (var _ in Subscriber<SendMailPayload, SendMail>().SubscribeAsync(
-            () => subscribed = true, TestContext.Current.CancellationToken))
+        await foreach (var _ in subscriber.SubscribeAsync(() => subscribed = true, TestContext.Current.CancellationToken))
         {
         }
 
