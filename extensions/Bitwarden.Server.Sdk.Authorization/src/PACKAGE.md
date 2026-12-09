@@ -418,8 +418,11 @@ public sealed class PartnerTokens(IHttpClientFactory clients)
 - **Name every identity you put on a request yourself.** A principal your own code or another scheme sets proves nothing
   until its authentication type is in `CallerAuthorizationOptions.TrustedAuthenticationTypes`. Add only one your
   service checked itself.
-- **A token callback can't waive the person check.** On a product service, a token your own `OnTokenValidated`
-  accepts with `Success()` is still refused when it names no person; only your refusal ends the check.
+- **A token callback can't waive the person check.** On a product service, a principal your own `OnMessageReceived`,
+  `OnTokenValidated` or `OnAuthenticationFailed` accepts with `Success()` is still refused when it names no person; only
+  your refusal ends the check. A `Success()` in `OnMessageReceived` or `OnAuthenticationFailed` also skips or overrides
+  the scheme's own token validation, so set `Token` in `OnMessageReceived` instead unless you validate the credential
+  yourself.
 - **A proxy setting that fails trusts nobody.** A host name in `KnownProxies` that can't be looked up trusts nobody,
   and a network that doesn't parse is ignored.
 - **Not AOT-compatible.**

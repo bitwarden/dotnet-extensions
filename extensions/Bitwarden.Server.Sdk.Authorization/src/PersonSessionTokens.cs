@@ -1,6 +1,9 @@
 using System.Reflection;
+using System.Security.Claims;
 using Bitwarden.Server.Sdk.Context;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Options;
 
 namespace Bitwarden.Server.Sdk.Authorization;
@@ -30,11 +33,15 @@ namespace Bitwarden.Server.Sdk.Authorization;
 /// <para>
 /// Applied after every other configuration of the scheme, including a test host's, and wrapping
 /// whatever <see cref="JwtBearerEvents.OnTokenValidated"/> was already there rather than
-/// replacing it. A refusal that callback gave stands. A token it accepted is still checked here. The scheme calls
-/// that callback only through <see cref="JwtBearerEvents.TokenValidated"/>, and never when its events come from
+/// replacing it. A refusal that callback gave stands. A token it accepted is still checked here. The same check wraps
+/// <see cref="JwtBearerEvents.OnMessageReceived"/> and <see cref="JwtBearerEvents.OnAuthenticationFailed"/>: a
+/// callback there that calls <c>Success()</c> ends authentication without a validated token, so the principal it set is
+/// checked there instead. The scheme calls those callbacks only through <see cref="JwtBearerEvents.MessageReceived"/>,
+/// <see cref="JwtBearerEvents.TokenValidated"/> and <see cref="JwtBearerEvents.AuthenticationFailed"/>, and never when
+/// its events come from
 /// <see cref="Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions.EventsType"/> or from a subclass that
-/// overrides <see cref="JwtBearerEvents.TokenValidated"/>. The check could never run there, so such a product service
-/// is stopped as the host starts (<see cref="PersonSessionTokensCheck"/>).
+/// overrides any of them. The check could never run there, so such a product service is stopped as the host starts
+/// (<see cref="PersonSessionTokensCheck"/>).
 /// </para>
 /// </remarks>
 /// <param name="identity">Which service this is: only a product service is called with a person's session.</param>
@@ -49,14 +56,16 @@ internal sealed class PersonSessionTokens(IServiceIdentity identity) : IPostConf
     /// Why a product service's Bearer scheme was refused.
     /// </summary>
     internal const string EventsRefused =
-        "A product service's Bearer scheme refuses a token that names no person in JwtBearerOptions.Events.OnTokenValidated. "
-        + "The scheme skips that check when JwtBearerOptions.EventsType is set, or when Events is a subclass that "
-        + "overrides TokenValidated. Leave EventsType unset, don't override TokenValidated, and put your own token "
-        + "handling in Events.OnTokenValidated: the check runs after it.";
+        "A product service's Bearer scheme refuses a token that names no person in JwtBearerOptions.Events.OnMessageReceived, "
+        + "OnTokenValidated and OnAuthenticationFailed. The scheme skips that check when JwtBearerOptions.EventsType is set, "
+        + "or when Events is a subclass that overrides MessageReceived, TokenValidated or AuthenticationFailed. Leave "
+        + "EventsType unset, override none of them, and put your own token handling in those callbacks on Events: the "
+        + "check runs after them.";
 
     /// <inheritdoc />
     /// <exception cref="InvalidOperationException">
-    /// A product service's Bearer scheme sets <c>EventsType</c>, or its <c>Events</c> overrides <c>TokenValidated</c>.
+    /// A product service's Bearer scheme sets <c>EventsType</c>, or its <c>Events</c> overrides <c>MessageReceived</c>,
+    /// <c>TokenValidated</c> or <c>AuthenticationFailed</c>.
     /// </exception>
     public void PostConfigure(string? name, JwtBearerOptions options)
     {
@@ -65,68 +74,109 @@ internal sealed class PersonSessionTokens(IServiceIdentity identity) : IPostConf
             return;
         }
 
-        if (options.EventsType is not null || (options.Events is { } events && OverridesTokenValidated(events)))
+        if (options.EventsType is not null
+            || (options.Events is { } events
+                && (Overrides<MessageReceivedContext>(events, nameof(JwtBearerEvents.MessageReceived))
+                    || Overrides<TokenValidatedContext>(events, nameof(JwtBearerEvents.TokenValidated))
+                    || Overrides<AuthenticationFailedContext>(events, nameof(JwtBearerEvents.AuthenticationFailed)))))
         {
             throw new InvalidOperationException(EventsRefused);
         }
 
         options.Events ??= new JwtBearerEvents();
-        var previous = options.Events.OnTokenValidated;
+        var received = options.Events.OnMessageReceived;
 
-        options.Events.OnTokenValidated = async validated =>
+        options.Events.OnMessageReceived = async message =>
         {
-            await previous(validated);
+            await received(message);
+
+            // Success() here ends authentication before the token is validated, so OnTokenValidated never runs: the
+            // principal the callback set is checked now. Any other answer, or none, leaves the check to that callback.
+            RefuseAcceptedNonPerson(message);
+        };
+
+        var failed = options.Events.OnAuthenticationFailed;
+
+        options.Events.OnAuthenticationFailed = async failure =>
+        {
+            await failed(failure);
+
+            // Success() here turns a token that failed validation into an authenticated principal, and OnTokenValidated
+            // never ran for it: that principal is checked now.
+            RefuseAcceptedNonPerson(failure);
+        };
+
+        var validated = options.Events.OnTokenValidated;
+
+        options.Events.OnTokenValidated = async token =>
+        {
+            await validated(token);
 
             // Success() is what the bearer handler itself calls when no callback answers, so an earlier one waives
             // nothing here. Only an earlier refusal ends the check.
-            if (validated.Result is { Succeeded: false })
+            if (token.Result is { Succeeded: false })
             {
                 return;
             }
 
-            if (validated.Principal is not { } principal)
+            if (!Accepts(token.HttpContext, token.Principal))
             {
-                validated.Fail(Failure);
-                return;
+                token.Fail(Failure);
             }
-
-            if (TokenClients.PersonOf(principal) is not null)
-            {
-                return;
-            }
-
-            if (OrganizationCredential.Of(principal) is not null
-                && OrganizationCredential.DeclaredBy(validated.HttpContext) is not null)
-            {
-                return;
-            }
-
-            if (TokenClients.KindOf(principal) == TokenClientKind.Send
-                && SendCredential.SendId(principal) is not null
-                && SendCredential.DeclaredBy(validated.HttpContext))
-            {
-                return;
-            }
-
-            validated.Fail(Failure);
         };
     }
 
     /// <summary>
-    /// Whether the scheme's events override <see cref="JwtBearerEvents.TokenValidated"/>, which alone calls
-    /// <see cref="JwtBearerEvents.OnTokenValidated"/>. A method that only hides it with <c>new</c> is not called by the
-    /// scheme, so it doesn't count.
+    /// Fails a callback's <c>Success()</c> whose principal a product service doesn't accept. Any other answer stands.
     /// </summary>
-    private static bool OverridesTokenValidated(JwtBearerEvents events)
+    private static void RefuseAcceptedNonPerson(ResultContext<JwtBearerOptions> context)
+    {
+        if (context.Result is { Succeeded: true } && !Accepts(context.HttpContext, context.Result.Principal))
+        {
+            context.Fail(Failure);
+        }
+    }
+
+    /// <summary>
+    /// Whether a product service accepts a principal: one naming a person, or a credential the operation declares it
+    /// accepts.
+    /// </summary>
+    private static bool Accepts(HttpContext http, ClaimsPrincipal? principal)
+    {
+        if (principal is null)
+        {
+            return false;
+        }
+
+        if (TokenClients.PersonOf(principal) is not null)
+        {
+            return true;
+        }
+
+        if (OrganizationCredential.Of(principal) is not null && OrganizationCredential.DeclaredBy(http) is not null)
+        {
+            return true;
+        }
+
+        return TokenClients.KindOf(principal) == TokenClientKind.Send
+            && SendCredential.SendId(principal) is not null
+            && SendCredential.DeclaredBy(http);
+    }
+
+    /// <summary>
+    /// Whether the scheme's events override the named event method, which alone calls the matching <c>On…</c>
+    /// callback. A method that only hides it with <c>new</c> is not called by the scheme, so it doesn't count.
+    /// </summary>
+    private static bool Overrides<TContext>(JwtBearerEvents events, string method)
     {
         for (var type = events.GetType(); type is not null && type != typeof(JwtBearerEvents); type = type.BaseType)
         {
-            var method = type.GetMethod(
-                nameof(JwtBearerEvents.TokenValidated),
+            var declared = type.GetMethod(
+                method,
                 BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly,
-                [typeof(TokenValidatedContext)]);
+                [typeof(TContext)]);
 
-            if (method is not null && method.GetBaseDefinition().DeclaringType == typeof(JwtBearerEvents))
+            if (declared is not null && declared.GetBaseDefinition().DeclaringType == typeof(JwtBearerEvents))
             {
                 return true;
             }

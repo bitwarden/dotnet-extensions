@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Security.Claims;
 using System.Text.Json;
 using Bitwarden.Server.Sdk.Context;
 using Bitwarden.Server.Sdk.Errors;
@@ -278,6 +279,72 @@ public sealed class ComposedHostTests : IAsyncLifetime
         }
     }
 
+    // A Success() in OnMessageReceived skips validation and OnTokenValidated, so the person check runs there too: a
+    // principal naming no person is refused with the scheme's own 401.
+    [Fact]
+    public async Task ASuccessOnMessageReceived_NamingNoPerson_401()
+    {
+        var (app, client) = await StartAsync(_standing, configure: options => options.Events.OnMessageReceived = received =>
+        {
+            received.Principal = new ClaimsPrincipal(new ClaimsIdentity(
+                [new Claim("client_id", "organization.0c000000-0000-4000-8000-00000000000c")], "Bearer"));
+            received.Success();
+            return Task.CompletedTask;
+        });
+
+        await using (app)
+        using (client)
+        {
+            using var response = await Get(client, "/admins", "not-a-token");
+
+            Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+            Assert.Equal(ErrorDetails.Unauthenticated, await Detail(response));
+        }
+    }
+
+    // A Success() in OnAuthenticationFailed authenticates a token that failed validation without OnTokenValidated, so
+    // the person check runs there too: a principal naming no person is refused with the scheme's own 401.
+    [Fact]
+    public async Task ASuccessOnAuthenticationFailed_NamingNoPerson_401()
+    {
+        var (app, client) = await StartAsync(_standing, configure: options => options.Events.OnAuthenticationFailed = failed =>
+        {
+            failed.Principal = new ClaimsPrincipal(new ClaimsIdentity(
+                [new Claim("client_id", "organization.0c000000-0000-4000-8000-00000000000c")], "Bearer"));
+            failed.Success();
+            return Task.CompletedTask;
+        });
+
+        await using (app)
+        using (client)
+        {
+            using var response = await Get(client, "/admins", "not-a-token");
+
+            Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+            Assert.Equal(ErrorDetails.Unauthenticated, await Detail(response));
+        }
+    }
+
+    // Nor would events overriding AuthenticationFailed, which alone calls OnAuthenticationFailed.
+    [Fact]
+    public async Task EventsOverridingAuthenticationFailed_ServiceStops()
+    {
+        var failure = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            StartAsync(_standing, configure: options => options.Events = new AcceptsEveryFailedToken()));
+
+        Assert.Equal(PersonSessionTokens.EventsRefused, failure.Message);
+    }
+
+    // Nor would events overriding MessageReceived, which alone calls OnMessageReceived.
+    [Fact]
+    public async Task EventsOverridingMessageReceived_ServiceStops()
+    {
+        var failure = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            StartAsync(_standing, configure: options => options.Events = new AcceptsEveryMessage()));
+
+        Assert.Equal(PersonSessionTokens.EventsRefused, failure.Message);
+    }
+
     // A Bearer scheme taking its events from EventsType would never run the person check, so the service doesn't start.
     [Fact]
     public async Task EventsType_ServiceStops()
@@ -363,6 +430,30 @@ public sealed class ComposedHostTests : IAsyncLifetime
     {
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         return Assert.Single(document.RootElement.GetProperty("errors").EnumerateArray()).GetProperty("detail").GetString();
+    }
+
+    /// <summary>
+    /// Events accepting every token that fails validation.
+    /// </summary>
+    private sealed class AcceptsEveryFailedToken : JwtBearerEvents
+    {
+        public override Task AuthenticationFailed(AuthenticationFailedContext context)
+        {
+            context.Success();
+            return Task.CompletedTask;
+        }
+    }
+
+    /// <summary>
+    /// Events accepting every request before its token is read.
+    /// </summary>
+    private sealed class AcceptsEveryMessage : JwtBearerEvents
+    {
+        public override Task MessageReceived(MessageReceivedContext context)
+        {
+            context.Success();
+            return Task.CompletedTask;
+        }
     }
 
     /// <summary>

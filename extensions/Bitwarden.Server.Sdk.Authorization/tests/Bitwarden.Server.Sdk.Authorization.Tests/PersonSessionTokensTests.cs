@@ -17,10 +17,11 @@ public sealed class PersonSessionTokensTests
     private const string NamesNoPerson = "The token names no person, and this is a product service, called by people.";
 
     private const string EventsRefused =
-        "A product service's Bearer scheme refuses a token that names no person in JwtBearerOptions.Events.OnTokenValidated. "
-        + "The scheme skips that check when JwtBearerOptions.EventsType is set, or when Events is a subclass that "
-        + "overrides TokenValidated. Leave EventsType unset, don't override TokenValidated, and put your own token "
-        + "handling in Events.OnTokenValidated: the check runs after it.";
+        "A product service's Bearer scheme refuses a token that names no person in JwtBearerOptions.Events.OnMessageReceived, "
+        + "OnTokenValidated and OnAuthenticationFailed. The scheme skips that check when JwtBearerOptions.EventsType is set, "
+        + "or when Events is a subclass that overrides MessageReceived, TokenValidated or AuthenticationFailed. Leave "
+        + "EventsType unset, override none of them, and put your own token handling in those callbacks on Events: the "
+        + "check runs after them.";
 
     private static JwtBearerOptions Configured(JwtBearerEvents? events = null)
     {
@@ -43,6 +44,64 @@ public sealed class PersonSessionTokensTests
         await options.Events.TokenValidated(validated);
         return validated;
     }
+
+    /// <summary>
+    /// Raises MessageReceived as the bearer handler does, with the given claims as the principal a callback may accept.
+    /// </summary>
+    private static async Task<MessageReceivedContext> Receive(
+        JwtBearerOptions options, IEnumerable<Claim> claims, params object[] metadata)
+    {
+        var http = new DefaultHttpContext();
+        http.SetEndpoint(new Endpoint(_ => Task.CompletedTask, new EndpointMetadataCollection(metadata), "operation"));
+        var received = new MessageReceivedContext(http, Scheme, options)
+        {
+            Principal = new ClaimsPrincipal(new ClaimsIdentity(claims, "Bearer")),
+        };
+
+        await options.Events.MessageReceived(received);
+        return received;
+    }
+
+    /// <summary>
+    /// Raises AuthenticationFailed as the bearer handler does when a token fails validation, with the given claims as
+    /// the principal a callback may accept.
+    /// </summary>
+    private static async Task<AuthenticationFailedContext> FailValidation(
+        JwtBearerOptions options, IEnumerable<Claim> claims, params object[] metadata)
+    {
+        var http = new DefaultHttpContext();
+        http.SetEndpoint(new Endpoint(_ => Task.CompletedTask, new EndpointMetadataCollection(metadata), "operation"));
+        var failed = new AuthenticationFailedContext(http, Scheme, options)
+        {
+            Exception = new InvalidOperationException("The token failed validation."),
+            Principal = new ClaimsPrincipal(new ClaimsIdentity(claims, "Bearer")),
+        };
+
+        await options.Events.AuthenticationFailed(failed);
+        return failed;
+    }
+
+    private static JwtBearerOptions AcceptingOnAuthenticationFailed() => Configured(new JwtBearerEvents
+    {
+        OnAuthenticationFailed = failed =>
+        {
+            failed.Success();
+            return Task.CompletedTask;
+        },
+    });
+
+    /// <summary>
+    /// Options whose OnMessageReceived accepts whatever principal it is given with Success(), which ends
+    /// authentication before any token is read.
+    /// </summary>
+    private static JwtBearerOptions AcceptingOnMessageReceived() => Configured(new JwtBearerEvents
+    {
+        OnMessageReceived = received =>
+        {
+            received.Success();
+            return Task.CompletedTask;
+        },
+    });
 
     private static Claim Subject(string value) => new("sub", value);
 
@@ -96,6 +155,26 @@ public sealed class PersonSessionTokensTests
     public void EventsOverridingTokenValidatedFurtherDown_AtAProductService_Refused()
     {
         var refusal = Assert.Throws<InvalidOperationException>(() => Configured(new ChallengesTooAndAcceptsEveryToken()));
+
+        Assert.Equal(EventsRefused, refusal.Message);
+    }
+
+    // The scheme calls OnMessageReceived only from JwtBearerEvents.MessageReceived, so events overriding it could accept
+    // a principal with Success() where the check never sees it: they are refused rather than skipped.
+    [Fact]
+    public void EventsOverridingMessageReceived_AtAProductService_Refused()
+    {
+        var refusal = Assert.Throws<InvalidOperationException>(() => Configured(new AcceptsEveryMessage()));
+
+        Assert.Equal(EventsRefused, refusal.Message);
+    }
+
+    // The scheme calls OnAuthenticationFailed only from JwtBearerEvents.AuthenticationFailed, so events overriding it
+    // could accept a failed token's principal with Success() where the check never sees it: they are refused.
+    [Fact]
+    public void EventsOverridingAuthenticationFailed_AtAProductService_Refused()
+    {
+        var refusal = Assert.Throws<InvalidOperationException>(() => Configured(new AcceptsEveryFailedToken()));
 
         Assert.Equal(EventsRefused, refusal.Message);
     }
@@ -335,6 +414,107 @@ public sealed class PersonSessionTokensTests
         Assert.True(validated.Result!.Succeeded);
     }
 
+    // Success() in OnMessageReceived ends authentication before the token is validated, so OnTokenValidated never
+    // runs: the principal that callback set is checked there instead.
+    [Fact]
+    public async Task ASuccessOnMessageReceived_OfAPrincipalNamingNoPerson_Failed()
+    {
+        var received = await Receive(AcceptingOnMessageReceived(), OrganizationKey());
+
+        Assert.False(received.Result!.Succeeded);
+        Assert.Equal(NamesNoPerson, received.Result.Failure!.Message);
+    }
+
+    [Fact]
+    public async Task ASuccessOnMessageReceived_OfAPrincipalNamingAPerson_Stands()
+    {
+        var received = await Receive(AcceptingOnMessageReceived(), [Subject(Guid.NewGuid().ToString())]);
+
+        Assert.True(received.Result!.Succeeded);
+    }
+
+    [Fact]
+    public async Task ASuccessOnMessageReceived_OfAnOrganizationCredentialTheOperationAccepts_Stands()
+    {
+        var received = await Receive(
+            AcceptingOnMessageReceived(), OrganizationKey(), new AcceptsOrganizationCredentialAttribute("api.organization"));
+
+        Assert.True(received.Result!.Succeeded);
+    }
+
+    [Fact]
+    public async Task ASuccessOnMessageReceived_OfASendTheOperationAccepts_Stands()
+    {
+        var received = await Receive(AcceptingOnMessageReceived(), SendToken(), new AcceptsSendCredentialAttribute());
+
+        Assert.True(received.Result!.Succeeded);
+    }
+
+    // A callback that only finds the token leaves the answer to validation, where the check runs as usual.
+    [Fact]
+    public async Task OnMessageReceivedWithoutAnAnswer_LeftAlone()
+    {
+        var options = Configured(new JwtBearerEvents
+        {
+            OnMessageReceived = received =>
+            {
+                received.Token = "from-elsewhere";
+                return Task.CompletedTask;
+            },
+        });
+
+        var received = await Receive(options, OrganizationKey());
+
+        Assert.Null(received.Result);
+        Assert.Equal("from-elsewhere", received.Token);
+    }
+
+    [Fact]
+    public async Task ARefusalOnMessageReceived_Stands()
+    {
+        var options = Configured(new JwtBearerEvents
+        {
+            OnMessageReceived = received =>
+            {
+                received.Fail("Refused earlier.");
+                return Task.CompletedTask;
+            },
+        });
+
+        var received = await Receive(options, [Subject(Guid.NewGuid().ToString())]);
+
+        Assert.False(received.Result!.Succeeded);
+        Assert.Equal("Refused earlier.", received.Result.Failure!.Message);
+    }
+
+    // Success() in OnAuthenticationFailed authenticates a token that failed validation, and OnTokenValidated never ran
+    // for it: the principal that callback set is checked there instead.
+    [Fact]
+    public async Task ASuccessOnAuthenticationFailed_OfAPrincipalNamingNoPerson_Failed()
+    {
+        var failed = await FailValidation(AcceptingOnAuthenticationFailed(), OrganizationKey());
+
+        Assert.False(failed.Result!.Succeeded);
+        Assert.Equal(NamesNoPerson, failed.Result.Failure!.Message);
+    }
+
+    [Fact]
+    public async Task ASuccessOnAuthenticationFailed_OfAPrincipalNamingAPerson_Stands()
+    {
+        var failed = await FailValidation(AcceptingOnAuthenticationFailed(), [Subject(Guid.NewGuid().ToString())]);
+
+        Assert.True(failed.Result!.Succeeded);
+    }
+
+    // A callback that leaves the failure alone gets the handler's own failure, untouched.
+    [Fact]
+    public async Task OnAuthenticationFailedWithoutAnAnswer_LeftAlone()
+    {
+        var failed = await FailValidation(Configured(), OrganizationKey());
+
+        Assert.Null(failed.Result);
+    }
+
     [Fact]
     public async Task NoEventsConfigured_AddsItsOwn()
     {
@@ -372,6 +552,24 @@ public sealed class PersonSessionTokensTests
     private class AcceptsEveryToken : JwtBearerEvents
     {
         public override Task TokenValidated(TokenValidatedContext context)
+        {
+            context.Success();
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class AcceptsEveryMessage : JwtBearerEvents
+    {
+        public override Task MessageReceived(MessageReceivedContext context)
+        {
+            context.Success();
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class AcceptsEveryFailedToken : JwtBearerEvents
+    {
+        public override Task AuthenticationFailed(AuthenticationFailedContext context)
         {
             context.Success();
             return Task.CompletedTask;

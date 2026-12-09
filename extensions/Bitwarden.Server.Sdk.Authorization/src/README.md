@@ -65,10 +65,12 @@ error document is Bitwarden.Server.Sdk.Errors'. Which rows a caller reaches is t
   The middleware is constructed when the pipeline is built, so a product service without an `ICurrentStanding` fails
   at startup. `ContextRequirementsHandler` and `AnyScopeHandler` refuse a person's session naming an organization or
   provider whose standing wasn't resolved, such as one authenticated by a scheme the middleware didn't see.
-  `PersonSessionTokens` hooks the Bearer scheme's `Events.OnTokenValidated`, which the scheme calls only through
-  `JwtBearerEvents.TokenValidated`. So a product service whose scheme sets `EventsType`, or whose `Events` is a subclass
-  that overrides `TokenValidated`, stops once the host has started (`PersonSessionTokensCheck`): after the hosted
-  services, which a scheme's settings may depend on.
+  `PersonSessionTokens` hooks the Bearer scheme's `Events.OnTokenValidated`, and `Events.OnMessageReceived` and
+  `Events.OnAuthenticationFailed` too, because a `Success()` in either ends authentication without a validated token.
+  The scheme calls those callbacks only through `JwtBearerEvents.MessageReceived`, `TokenValidated` and
+  `AuthenticationFailed`. So a product service whose scheme sets `EventsType`, or whose `Events` is a subclass that
+  overrides any of them, stops once the host has started
+  (`PersonSessionTokensCheck`): after the hosted services, which a scheme's settings may depend on.
 - **Refusal reasons.** `AuthorizationResultHandler` returns a reason only from this package's own handlers; another
   handler's could name a resource.
 - **Refusals.** `ErrorDocument` writes the standard error document for `AuthorizationResultHandler`,
