@@ -60,11 +60,13 @@ internal sealed class AzureServiceBusReceiver : IMessageReceiver
             && _connection.IsClosing
             && !cancellationToken.IsCancellationRequested)
         {
+            // The connection closed while the link was opening: a shutdown.
         }
         catch (ServiceBusException ex)
         {
             throw new BrokerDisconnectedException(_entityName, ex);
         }
+
         if (!subscribed)
         {
             yield break;
