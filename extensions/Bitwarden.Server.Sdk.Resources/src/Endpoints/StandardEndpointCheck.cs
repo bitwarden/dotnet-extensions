@@ -42,6 +42,15 @@ internal static class StandardEndpointCheck
 
     public static void Require(IEndpointRouteBuilder app)
     {
+        // A group's data sources build its endpoints without the group's conventions and filters, so nothing they
+        // refuse would be found and the check would pass. Fail closed instead.
+        if (app is RouteGroupBuilder)
+        {
+            throw new InvalidOperationException(
+                "RequireStandards was called on a route group, whose endpoints it would read without the group's "
+                + "conventions. Call it on the application, or on a branch's endpoint route builder.");
+        }
+
         var endpoints = app.DataSources
             .SelectMany(source => source.Endpoints)
             .OfType<RouteEndpoint>()
