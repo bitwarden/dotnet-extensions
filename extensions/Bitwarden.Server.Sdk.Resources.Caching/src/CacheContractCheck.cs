@@ -34,7 +34,7 @@ internal sealed class CacheContractCheck(
             operations.Add(new CacheOperation(
                 $"{method.DeclaringType?.Name}.{method.Name}",
                 method,
-                metadata.OfType<AuthorizationAttribute>().LastOrDefault(attribute => attribute.Settled),
+                OperationAuthorization.SettledIn(metadata).LastOrDefault(),
                 Filters(method, metadata),
                 [.. metadata]));
         }
