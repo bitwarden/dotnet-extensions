@@ -128,9 +128,19 @@ public sealed class CallerDelegationTests
     [Theory]
     [InlineData("none")]
     [InlineData("text")]
+    [InlineData("ending-in-text")]
     public async Task Verify_NoActorChain_CountsAsOneHop(string kind)
     {
-        object? actor = kind == "none" ? null : "not-an-object";
+        object? actor = kind switch
+        {
+            "none" => null,
+            "text" => "not-an-object",
+            _ => new Dictionary<string, object>
+            {
+                ["sub"] = "internal.first-service",
+                [ContextToken.ActorClaim] = "internal.earlier-service",
+            },
+        };
         var token = ContextTokens.Sign(
             user: User,
             claims: new Dictionary<string, object?> { [ContextToken.ActorClaim] = actor });

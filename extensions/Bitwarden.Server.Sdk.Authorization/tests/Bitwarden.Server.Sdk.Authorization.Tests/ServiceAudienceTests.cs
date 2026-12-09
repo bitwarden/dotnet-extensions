@@ -49,9 +49,12 @@ public sealed class ServiceAudienceTests
     [InlineData(null)]
     public void PostConfigure_AnotherScheme_Untouched(string? name)
     {
-        var parameters = PostConfigured(new TokenValidationParameters { ValidateAudience = false }, name).TokenValidationParameters;
+        var parameters = PostConfigured(
+            new TokenValidationParameters { ValidAudience = "gadget-service", ValidateAudience = false },
+            name).TokenValidationParameters;
 
         Assert.False(parameters.ValidateAudience);
+        Assert.Equal("gadget-service", parameters.ValidAudience);
         Assert.Null(parameters.ValidAudiences);
     }
 

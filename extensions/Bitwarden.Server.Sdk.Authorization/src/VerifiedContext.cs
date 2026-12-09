@@ -15,7 +15,7 @@ namespace Bitwarden.Server.Sdk.Authorization;
 /// How many services the call passed through, its <c>act</c> chain's length: 1 for a call straight from the service that
 /// asserted or first delegated the context.
 /// </param>
-internal sealed record VerifiedContext(
+public sealed record VerifiedContext(
     Guid? Organization,
     Guid? User,
     Guid? Provider,
