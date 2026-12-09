@@ -72,7 +72,7 @@ internal static class StandardEndpointFilter
                 throw new InvalidOperationException(problem);
             }
 
-            problems.Add(problem);
+            problems.Add(method, problem);
         }
 
         // Innermost first, so the extensions run in registration order around the handler.
