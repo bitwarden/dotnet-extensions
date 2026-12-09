@@ -76,6 +76,12 @@ based on `MessagingOptions`:
 
 Setting both raises `OptionsValidationException` at startup via `MessagingOptionsValidator`.
 
+### What the outbox sender uses
+
+`Bitwarden.Server.Sdk.MessageBroker.Sender` sees this package's internals and depends on some of them;
+the comment on its `InternalsVisibleTo` in the csproj lists which. Change one only with the Sender in
+the same pull request.
+
 ## RabbitMQ topology
 
 A service creates its RabbitMQ topology as it starts when `AutoProvisionTopology` is on (unset, when it is
