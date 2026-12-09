@@ -31,6 +31,54 @@ public sealed class VerifiedContextTests
         Assert.NotEqual(Verified(), Verified() with { Mode = ContextToken.Asserted });
     }
 
+    [Theory]
+    [InlineData("delegated")]
+    [InlineData("")]
+    [InlineData("SIGNED")]
+    public void New_AModeThatIsNeitherDelegatedNorAsserted_Refused(string mode)
+    {
+        var refusal = Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new VerifiedContext(Organization, User, null, new ContextValue(), "a-context-token", mode));
+
+        Assert.Equal("Mode", refusal.ParamName);
+        Assert.Equal(mode, refusal.ActualValue);
+        Assert.StartsWith("A verified context's mode is DELEGATED or ASSERTED.", refusal.Message);
+    }
+
+    [Fact]
+    public void With_AModeThatIsNeitherDelegatedNorAsserted_Refused()
+    {
+        var refusal = Assert.Throws<ArgumentOutOfRangeException>(() => Verified() with { Mode = "delegated" });
+
+        Assert.Equal("Mode", refusal.ParamName);
+        Assert.Equal("delegated", refusal.ActualValue);
+        Assert.StartsWith("A verified context's mode is DELEGATED or ASSERTED.", refusal.Message);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void New_FewerThanOneHop_Refused(int hops)
+    {
+        var refusal = Assert.Throws<ArgumentOutOfRangeException>(() => Verified(hops));
+
+        Assert.Equal("Hops", refusal.ParamName);
+        Assert.Equal(hops, refusal.ActualValue);
+        Assert.StartsWith(
+            "A verified context passed through at least one service, so its hops are 1 or more.", refusal.Message);
+    }
+
+    [Fact]
+    public void With_FewerThanOneHop_Refused()
+    {
+        var refusal = Assert.Throws<ArgumentOutOfRangeException>(() => Verified() with { Hops = 0 });
+
+        Assert.Equal("Hops", refusal.ParamName);
+        Assert.Equal(0, refusal.ActualValue);
+        Assert.StartsWith(
+            "A verified context passed through at least one service, so its hops are 1 or more.", refusal.Message);
+    }
+
     [Fact]
     public void ToString_LeavesTheTokenOut()
     {
