@@ -29,20 +29,6 @@ internal sealed class StandardEndpointProblems
     }
 
     /// <summary>
-    /// Every problem found, on any handler, in the order found.
-    /// </summary>
-    public IReadOnlyList<string> All
-    {
-        get
-        {
-            lock (_problems)
-            {
-                return [.. _ordered.Select(each => each.Problem).Distinct()];
-            }
-        }
-    }
-
-    /// <summary>
     /// The problems found on <paramref name="handlers"/>, in the order they were found.
     /// </summary>
     public IReadOnlyList<string> Of(IReadOnlySet<MethodInfo> handlers)
