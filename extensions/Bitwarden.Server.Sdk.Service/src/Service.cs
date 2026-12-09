@@ -468,6 +468,12 @@ public abstract class Service
         // makes that true by default rather than by each author remembering, so a new endpoint is
         // closed until someone opens it.
         builder.Services.AddBitwardenAuthentication();
+
+        // No scheme is the default unless it is configured as one. A service that verifies no token clears its default
+        // scheme, which ASP.NET Core would otherwise fill with the only scheme registered; its own way to stop that is a
+        // process-wide switch, which would change every other host in the process too.
+        builder.Services.Replace(
+            ServiceDescriptor.Singleton<Microsoft.AspNetCore.Authentication.IAuthenticationSchemeProvider, ConfiguredDefaultSchemeProvider>());
         var isProductService = _isProductService;
         builder.Services.AddCallerAuthorization();
 
@@ -597,8 +603,8 @@ public abstract class Service
     /// translated. This is the right place for something that must wrap everything, and the wrong
     /// place for almost anything else.
     /// </remarks>
-    /// <param name="app">The application, acting as the middleware pipeline.</param>
-    protected virtual void OnConfiguringPipeline(WebApplication app)
+    /// <param name="app">The middleware pipeline.</param>
+    protected virtual void OnConfiguringPipeline(IApplicationBuilder app)
     {
     }
 
@@ -684,8 +690,8 @@ public abstract class Service
     /// add middleware on either side of it.
     /// </para>
     /// </remarks>
-    /// <param name="app">The application, acting as the middleware pipeline.</param>
-    protected virtual void UsePlatformMiddleware(WebApplication app)
+    /// <param name="app">The middleware pipeline.</param>
+    protected virtual void UsePlatformMiddleware(IApplicationBuilder app)
     {
         // Before anything takes the request's cancellation: a write runs to the end once sent.
         app.UseMiddleware<FinishedWrites>();
@@ -803,8 +809,8 @@ public abstract class Service
     /// guarantees already in place: an exception thrown from it is translated rather than escaping
     /// the process. This is the usual place for a service's own middleware.
     /// </remarks>
-    /// <param name="app">The application, acting as the middleware pipeline.</param>
-    protected virtual void OnPipelineConfigured(WebApplication app)
+    /// <param name="app">The middleware pipeline.</param>
+    protected virtual void OnPipelineConfigured(IApplicationBuilder app)
     {
     }
 
@@ -839,19 +845,19 @@ public abstract class Service
     ///   </description></item>
     /// </list>
     /// </remarks>
-    /// <param name="app">The application, acting as the endpoint route builder.</param>
-    protected virtual void MapPlatformEndpoints(WebApplication app)
+    /// <param name="endpoints">The endpoint route builder.</param>
+    protected virtual void MapPlatformEndpoints(IEndpointRouteBuilder endpoints)
     {
-        app.MapOpenApi(DocumentPath).AllowAnonymous();
-        app.MapDocumentationAssets();
-        app.MapSystemEndpoints();
+        endpoints.MapOpenApi(DocumentPath).AllowAnonymous();
+        endpoints.MapDocumentationAssets();
+        endpoints.MapSystemEndpoints();
 
         // The bare address answers with the documentation rather than the fallback policy's 401.
         // Relative, so the client stays on the scheme, host and port it used. Behind a proxy the
         // service does not know the public address, and an absolute URL built from the request
         // would name the internal one. Temporary, because nothing promises the documentation
         // stays there, and a cached permanent redirect outlives the promise.
-        app.MapMethods("/", [HttpMethods.Get, HttpMethods.Head], () => Results.Redirect(DocumentationIndexPath))
+        endpoints.MapMethods("/", [HttpMethods.Get, HttpMethods.Head], () => Results.Redirect(DocumentationIndexPath))
             .ExcludeFromDescription()
             .AllowAnonymous();
 
@@ -859,7 +865,7 @@ public abstract class Service
         // signs in, and a browser never reaches a domain service.
         if (_isProductService)
         {
-            Features.ConfigEndpoints.Map(app);
+            Features.ConfigEndpoints.Map(endpoints);
         }
 
     }

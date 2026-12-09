@@ -2,6 +2,7 @@ using Bitwarden.Server.Sdk.Authorization;
 using Bitwarden.Server.Sdk.Resources.Endpoints;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
 
 namespace Bitwarden.Server.Sdk.Resources;
 
@@ -66,8 +67,13 @@ public static class StandardEndpointExtensions
     /// </summary>
     /// <remarks>
     /// Call it once every endpoint is mapped. Reading the endpoints builds them, which runs every convention and
-    /// filter factory, so what they found is reported here too.
+    /// filter factory, so what they found is reported here too. Only the endpoints <paramref name="endpoints"/> holds
+    /// are checked: given an application, every endpoint it maps; given a branch's own route builder, that branch's.
+    /// A route group is refused: its own builder reads its endpoints without the group's conventions.
     /// </remarks>
-    /// <param name="app">The application, with every endpoint mapped.</param>
-    public static void RequireStandards(this WebApplication app) => StandardEndpointCheck.Require(app);
+    /// <param name="endpoints">The application or a branch's route builder, with every endpoint mapped.</param>
+    /// <exception cref="InvalidOperationException">
+    /// <paramref name="endpoints"/> is a route group, or an endpoint breaks a rule.
+    /// </exception>
+    public static void RequireStandards(this IEndpointRouteBuilder endpoints) => StandardEndpointCheck.Require(endpoints);
 }

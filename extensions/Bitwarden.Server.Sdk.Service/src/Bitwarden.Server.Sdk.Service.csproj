@@ -36,7 +36,7 @@
     <PackageReference Include="Bitwarden.Server.Sdk.Http" Version="0.1.0" />
     <ProjectReference Include="..\..\Bitwarden.Server.Sdk.Idempotency\src\Bitwarden.Server.Sdk.Idempotency.csproj" />
     <PackageReference Include="Bitwarden.Server.Sdk.Idempotency.Abstractions" Version="0.1.0" />
-    <ProjectReference Include="..\..\Bitwarden.Server.Sdk.RateLimiting\src\Bitwarden.Server.Sdk.RateLimiting.csproj" />
+    <PackageReference Include="Bitwarden.Server.Sdk.RateLimiting" Version="0.1.0" />
     <ProjectReference Include="..\..\Bitwarden.Server.Sdk.Resources\src\Bitwarden.Server.Sdk.Resources.csproj" />
     <PackageReference Include="Bitwarden.Server.Sdk.Resources.Caching.Abstractions" Version="0.2.0" />
     <PackageReference Include="Bitwarden.Server.Sdk.Sagas" Version="0.1.0" />
