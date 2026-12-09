@@ -6,8 +6,9 @@ service.
 ## About
 
 This package provides a transport-agnostic publish/subscribe API for sending and receiving messages
-between Bitwarden services. A single programming model works across three backends — Azure Service
-Bus, RabbitMQ, and an in-memory channel — selected at runtime through configuration. Messages are
+between Bitwarden services. A single programming model works across Azure Service Bus, RabbitMQ and
+an in-memory channel, chosen through configuration, and, for services that run in one process,
+in-process messaging, which the host chooses. Messages are
 modeled as versioned **payload families**: publishers send every known variant of a payload in a
 single message, and each subscriber picks the highest variant it can decode.
 
@@ -97,6 +98,46 @@ If no backend is set the package falls back to an in-memory channel, which is us
 development and testing but loses all messages on process restart. Only one backend may be
 configured at a time, and Azure Service Bus by connection string or by namespace, not both; anything
 else raises a validation error at startup.
+
+### Services in one process
+
+A host that runs several services in one process can have them send to each other without a broker.
+It creates one `InProcessMessaging` and gives it to every service, after each service's own
+registrations; configuration can't choose it, and a broker configured beside it is refused:
+
+```csharp
+var messaging = new InProcessMessaging();
+services.AddInProcessMessaging(messaging);
+```
+
+A send returns once every receiving service's consumer has settled the message, so send through an
+outbox (`Bitwarden.Server.Sdk.MessageBroker.Sender`), which keeps the message until then: a process
+that stops or fails sends it again when it starts. A consumer that throws leaves the message for the
+outbox to send again after its own backoff, rather than waiting out the consumer's retry delay; one
+that dead-letters it has the outbox set it aside. A receiver that already handled the message isn't
+sent it again while the process runs. A receiver that hasn't settled the message within
+`InProcessMessaging.SendTimeout` (five seconds) leaves it for the outbox to send later, so it doesn't
+hold the messages behind it. Delivery is at least once.
+
+```mermaid
+sequenceDiagram
+    participant Outbox as Sending service's outbox
+    participant Messaging as In-process messaging
+    participant A as Receiving service A
+    participant B as Receiving service B
+    Outbox->>Messaging: Send the message
+    Messaging->>A: Hand it to A's consumer
+    Messaging->>B: Hand it to B's consumer
+    A-->>Messaging: Completed
+    B-->>Messaging: Asked to try again
+    Messaging-->>Outbox: Not handled everywhere
+    Note over Outbox: Keeps the message, and tries again after its backoff
+    Outbox->>Messaging: Send it again
+    Messaging->>B: Hand it to B's consumer only
+    B-->>Messaging: Completed
+    Messaging-->>Outbox: Handled everywhere
+    Note over Outbox: Removes the message
+```
 
 ## Broker setup
 

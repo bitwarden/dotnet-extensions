@@ -53,6 +53,10 @@ public static class MessageBrokerServiceCollectionExtensions
             var options = sp.GetRequiredService<IOptions<MessagingOptions>>().Value;
             var serializer = sp.GetRequiredKeyedService<IMessageSerializer>(publisherKey);
             var metrics = sp.GetRequiredService<MessageBrokerMetrics>();
+            if (sp.GetService<InProcessMessaging>() is { } inProcess)
+            {
+                return new InProcessPublisher<TPayload, TCeiling>(inProcess, name, command: false, serializer, metrics);
+            }
             if (options.UsesAzureServiceBus)
             {
                 return new AzureServiceBusPublisher<TPayload, TCeiling>(sp.GetRequiredService<AzureServiceBusConnection>().Client, name, serializer, metrics);
@@ -120,6 +124,10 @@ public static class MessageBrokerServiceCollectionExtensions
             var options = sp.GetRequiredService<IOptions<MessagingOptions>>().Value;
             var serializer = sp.GetRequiredKeyedService<IMessageSerializer>(publisherKey);
             var metrics = sp.GetRequiredService<MessageBrokerMetrics>();
+            if (sp.GetService<InProcessMessaging>() is { } inProcess)
+            {
+                return new BrokerSubscriber<TPayload, TCeiling>(inProcess.Subscription(name, subscriptionName, TPayload.WireName), name, serializer, metrics);
+            }
             if (options.UsesAzureServiceBus)
             {
                 return new BrokerSubscriber<TPayload, TCeiling>(
@@ -287,6 +295,10 @@ public static class MessageBrokerServiceCollectionExtensions
             var options = sp.GetRequiredService<IOptions<MessagingOptions>>().Value;
             var serializer = sp.GetRequiredKeyedService<IMessageSerializer>(key);
             var metrics = sp.GetRequiredService<MessageBrokerMetrics>();
+            if (sp.GetService<InProcessMessaging>() is { } inProcess)
+            {
+                return new InProcessPublisher<TPayload, TCeiling>(inProcess, queueName, command: true, serializer, metrics);
+            }
             if (options.UsesAzureServiceBus)
             {
                 // A ServiceBusSender sends to a queue exactly as to a topic.
@@ -358,7 +370,11 @@ public static class MessageBrokerServiceCollectionExtensions
             {
                 var options = sp.GetRequiredService<IOptions<MessagingOptions>>().Value;
                 IMessageReceiver receiver;
-                if (options.UsesAzureServiceBus)
+                if (sp.GetService<InProcessMessaging>() is { } inProcess)
+                {
+                    receiver = inProcess.CommandQueue(queueName);
+                }
+                else if (options.UsesAzureServiceBus)
                 {
                     receiver = new AzureServiceBusReceiver(
                         sp.GetRequiredService<AzureServiceBusConnection>(), queueName, subscriptionName: null, options.MaxLockRenewalDuration);

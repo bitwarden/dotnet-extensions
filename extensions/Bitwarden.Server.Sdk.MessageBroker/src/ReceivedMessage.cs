@@ -31,6 +31,12 @@ internal sealed class ReceivedMessage
     public required int DeliveryCount { get; init; }
 
     /// <summary>
+    /// Whether the sender, not the consumer, decides when a requeued message comes again: true for a message sent in
+    /// process, whose sender is waiting for it to be settled, so a consumer's retry delay would hold the sender too.
+    /// </summary>
+    public bool RedeliveredBySender { get; init; }
+
+    /// <summary>
     /// Acknowledges the message, removing it from the queue.
     /// </summary>
     public required Func<CancellationToken, Task> CompleteAsync { get; init; }
