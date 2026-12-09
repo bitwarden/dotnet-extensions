@@ -91,11 +91,21 @@ See the [README.md](README.md) for detailed information about each package. Main
 
 ## Development Guidelines
 
+-   Once a change to a package's code is complete and its tests pass, and never partway through, read the package's `src/PACKAGE.md`, `src/README.md` and any other Markdown docs it has, diagrams included, against the change and correct anything it made untrue, before the change is committed.
+
 ### When Adding New Features
 
 1. **Add XML documentation**: All public APIs require XML docs (`<GenerateDocumentationFile>true</GenerateDocumentationFile>`)
 2. **Write tests**: Unit tests required, integration tests for complex features
-3. **Update PACKAGE**: Each package has its own PACKAGE.md
+3. **Update PACKAGE**: Update the package's consumer docs: its `src/PACKAGE.md`, or for Bitwarden.Core and Bitwarden.Extensions.Configuration, which pack `src/README.md` as their NuGet readme, that file
+
+### XML docs and code comments
+
+-   An XML doc says what the member does for its caller: what it returns, what it refuses and when. Keep it accurate and short. A doc that is wrong, or longer than a caller needs, is a defect.
+-   Describe each type in a short XML `<summary>`, not in a table in a README. (#493)
+-   Prefer code that needs no `//` comment: a clearer name, a smaller method, a well-named constant.
+-   Behavior a consumer relies on goes in PACKAGE.md, and design a maintainer needs goes in README.md, not in a comment.
+-   When to write a comment at all, and keeping comments and XML docs true after a change, are under Lessons from Code Review.
 
 ### When Working with Configuration
 
@@ -160,8 +170,6 @@ Reviewers raised each of these on a pull request. Check every change against the
 
 ### Documentation and pull requests
 
--   Don't add file-by-file tables to a README. Describe each type in a short XML `<summary>` instead. (#493)
--   Where a document describes a flow or a topology, add a Mermaid diagram. Name participants by their role in a service-oriented architecture (sending service, message broker, receiving service), not only by type name. (#514, #493)
 -   Write messages, diagnostics and summaries in short, plain sentences that name the exact operation and object and say how to fix the problem. Spell out abbreviations and units: "s (seconds)", not "s". (#514, #413)
 -   Every pull request has a Jira work item saying, in a human voice, why the change is needed and which problems it prevents. Automated dependency updates, such as Renovate's, don't need one. (#514, #526)
 -   Keep the pull request description short at first glance, with detail in `<details>` blocks. Keep any AI-assisted review section to a line or two: it distracts the reviewer agents that read the description later. (#514, #493)
