@@ -165,10 +165,10 @@ guidance.
 
 ## Observability
 
-All three backends emit the same `ActivitySource` spans and `IMeterFactory` metrics. The publish
+Every backend emits the same `ActivitySource` spans and `IMeterFactory` metrics. The publish
 span's `Activity.Id` (W3C traceparent) is propagated as a message property — `traceparent` header
 in RabbitMQ, `ApplicationProperties["traceparent"]` in Azure Service Bus, `TraceId` field in
-`ChannelEnvelope`. The consumer span is started with this context as the parent so publish and
+`ChannelEnvelope`, `ReceivedMessage.TraceParent` in process. The consumer span is started with this context as the parent so publish and
 consume spans share a trace.
 
 Every publish counter, consume counter, queue-depth gauge, and activity tag carries
@@ -224,8 +224,9 @@ containers. Use `dotnet run` rather than `dotnet test`; this is an xUnit v3 proj
    dotnet run
    ```
 
-The test suite covers all three backends via the shared `BehaviorTests` base class, and command
-queues via `CommandBehaviorTests`.
+The test suite covers the three configured backends via the shared `BehaviorTests` base class, and
+command queues via `CommandBehaviorTests`. In-process messaging needs an outbox, so its delivery is
+tested in `Bitwarden.Server.Sdk.MessageBroker.Sender.Tests` (`InProcessDeliveryTests`).
 Channel-specific tests (drain on shutdown, queue depth gauge) live in `ChannelBehaviorTests`.
 
 The RabbitMQ tests run against RabbitMQ 4.3.6, the version the self-hosted install ships, pinned by digest in `AmqpTestBroker`.
