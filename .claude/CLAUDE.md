@@ -91,7 +91,7 @@ See the [README.md](README.md) for detailed information about each package. Main
 
 ## Development Guidelines
 
--   Once a change to a package's code is complete and its tests pass, and never partway through, read the package's `src/PACKAGE.md` and `src/README.md`, diagrams included, against the change and correct anything it made untrue, before the change is committed.
+-   Once a change to a package's code is complete and its tests pass, and never partway through, read the package's `src/PACKAGE.md`, `src/README.md` and any other Markdown docs it has, diagrams included, against the change and correct anything it made untrue, before the change is committed.
 
 ### When Adding New Features
 
