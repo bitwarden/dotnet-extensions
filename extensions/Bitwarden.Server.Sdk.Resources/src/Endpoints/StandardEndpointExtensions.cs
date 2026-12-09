@@ -69,7 +69,11 @@ public static class StandardEndpointExtensions
     /// Call it once every endpoint is mapped. Reading the endpoints builds them, which runs every convention and
     /// filter factory, so what they found is reported here too. Only the endpoints <paramref name="endpoints"/> holds
     /// are checked: given an application, every endpoint it maps; given a branch's own route builder, that branch's.
+    /// A route group is refused: its own builder reads its endpoints without the group's conventions.
     /// </remarks>
-    /// <param name="endpoints">The route builder, with every endpoint mapped.</param>
+    /// <param name="endpoints">The application or a branch's route builder, with every endpoint mapped.</param>
+    /// <exception cref="InvalidOperationException">
+    /// <paramref name="endpoints"/> is a route group, or an endpoint breaks a rule.
+    /// </exception>
     public static void RequireStandards(this IEndpointRouteBuilder endpoints) => StandardEndpointCheck.Require(endpoints);
 }
