@@ -256,9 +256,10 @@ flowchart LR
     X -->|"user.deleted"| Q2[["Quorum queue<br/>user-events.organizations"]]
     Q1 --> A[Subscribing service A]
     Q2 --> B[Subscribing service B]
-    Q1 -.->|"past delivery-limit"| DX{{"Fanout exchange<br/>dead-letter.user-events"}}
-    Q2 -.->|"past delivery-limit"| DX
-    DX -.-> DQ[["Quorum queue<br/>dead-letter.user-events"]]
+    Q1 -.->|"past delivery-limit"| DX1{{"Fanout exchange<br/>dead-letter.user-events.vault"}}
+    DX1 -.-> DQ1[["Quorum queue<br/>dead-letter.user-events.vault"]]
+    Q2 -.->|"past delivery-limit"| DX2{{"Fanout exchange<br/>dead-letter.user-events.organizations"}}
+    DX2 -.-> DQ2[["Quorum queue<br/>dead-letter.user-events.organizations"]]
 ```
 
 ### Example: a user service

@@ -3,6 +3,8 @@ using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using static Bitwarden.Server.Sdk.MessageBroker.Sender.Tests.OutboxTestHost;
 
 namespace Bitwarden.Server.Sdk.MessageBroker.Sender.Tests;
@@ -105,6 +107,78 @@ public sealed class OutboxDispatcherTests : IAsyncDisposable
 
         var row = Assert.Single(await RowsAsync(host));
         Assert.Equal((0, (long?)null, (Guid?)null), (row.Attempts, row.SetAsideAt, row.LeaseToken));
+    }
+
+    [Fact(Timeout = 60 * 1000)]
+    public async Task AMessageNoBuildRoutesAnyMoreIsLoggedByDestinationAndType()
+    {
+        var logs = new WarningLog();
+        var host = await _outbox.BuildAsync(services =>
+        {
+            services.Configure<MessageOutboxOptions>(o => o.BacklogSampleInterval = TimeSpan.Zero);
+            services.AddLogging(logging => logging.AddProvider(logs));
+        });
+        await InsertAsync(host, new OutboxMessage
+        {
+            MessageId = "stranded",
+            Destination = MessageOutbox.Local,
+            MessageType = "retired.reported",
+            Body = "[]"u8.ToArray(),
+            DueAt = DateTimeOffset.UtcNow.AddDays(-5).ToUnixTimeMilliseconds(),
+        });
+
+        await host.StartAsync(Token);
+        await WaitUntilAsync(() => Task.FromResult(!logs.Messages.IsEmpty));
+
+        Assert.Equal(
+            "1 due message(s) in ShopContext's outbox have a destination and type this build has no route for " +
+            "(local retired.reported), so it won't send them; the oldest is 5.00:00:00 late. Register a route for " +
+            "them, or delete them if no build sends that type any more.",
+            OutboxHealthCheckTests.ToTheMinute(logs.Messages.First()));
+        var row = Assert.Single(await RowsAsync(host));
+        Assert.Equal((0, (long?)null), (row.Attempts, row.SetAsideAt));
+
+        // Sampled every poll, but said once each BacklogDegradedAge (ten minutes).
+        await Task.Delay(TimeSpan.FromMilliseconds(500), Token);
+        Assert.Single(logs.Messages);
+    }
+
+    /// <summary>
+    /// The dispatcher's warnings about messages it has no route for.
+    /// </summary>
+    private sealed class WarningLog : ILoggerProvider
+    {
+        public ConcurrentQueue<string> Messages { get; } = new();
+
+        public ILogger CreateLogger(string categoryName) =>
+            categoryName.StartsWith("Bitwarden.Server.Sdk.MessageBroker.Sender.OutboxDispatcher", StringComparison.Ordinal)
+                ? new Logger(Messages)
+                : NullLogger.Instance;
+
+        public void Dispose()
+        {
+        }
+
+        private sealed class Logger(ConcurrentQueue<string> messages) : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+            public bool IsEnabled(LogLevel logLevel) => true;
+
+            public void Log<TState>(
+                LogLevel logLevel,
+                EventId eventId,
+                TState state,
+                Exception? exception,
+                Func<TState, Exception?, string> formatter)
+            {
+                var message = formatter(state, exception);
+                if (logLevel == LogLevel.Warning && message.Contains("no route for", StringComparison.Ordinal))
+                {
+                    messages.Enqueue(message);
+                }
+            }
+        }
     }
 
     [Fact(Timeout = 60 * 1000)]

@@ -210,6 +210,45 @@ public abstract class OutboxEngineTests(OutboxEngineFixture fixture) : IAsyncLif
         Assert.Equal(0, sample.SetAside);
     }
 
+    [Fact]
+    public async Task TheBacklogCountsAndNamesWhatThisBuildHasNoRouteFor()
+    {
+        var host = Instance();
+        var due = DateTimeOffset.UtcNow.AddHours(-3).ToUnixTimeMilliseconds();
+        await using (var database = fixture.Database())
+        {
+            for (var i = 0; i < 3; i++)
+            {
+                database.Set<OutboxMessage>().Add(new OutboxMessage
+                {
+                    MessageId = $"stranded-{i:D2}",
+                    Destination = i == 0 ? Topic : MessageOutbox.Local,
+                    MessageType = i == 0 ? ReserveStockPayload.WireName : "retired.reported",
+                    Body = "[]"u8.ToArray(),
+                    DueAt = due,
+                });
+            }
+            // A newer build's, still young: due, but neither counted as unrouted nor named.
+            database.Set<OutboxMessage>().Add(new OutboxMessage
+            {
+                MessageId = "newer",
+                Destination = Topic,
+                MessageType = "newer.type",
+                Body = "[]"u8.ToArray(),
+                DueAt = DateTimeOffset.UtcNow.AddSeconds(-5).ToUnixTimeMilliseconds(),
+            });
+            await database.SaveChangesAsync(Token);
+        }
+        await SendAsync(host, 1);
+
+        var sample = await host.Services.GetRequiredService<OutboxBacklog<ShopContext>>().SampleAsync(Token);
+
+        Assert.Equal((5L, 3L), (sample.Due, sample.Unrouted));
+        Assert.InRange(sample.UnroutedOldestLateness!.Value.TotalHours, 2.9, 3.1);
+        Assert.InRange(sample.RoutedOldestLateness!.Value.TotalMinutes, 0, 1);
+        Assert.Equal(["local retired.reported", $"{Topic} {ReserveStockPayload.WireName}"], sample.UnroutedKinds);
+    }
+
     // Both are registered on their own: the topic with OrderPlaced, and the service's own handler
     // with ReserveStock. Paired the other way round, they are no route of this build's.
     [Fact]

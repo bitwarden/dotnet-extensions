@@ -29,6 +29,7 @@ on:
           - Bitwarden.Server.Sdk.MessageBroker.Sender
           - Bitwarden.Server.Sdk.MessageBroker.Topology
           - Bitwarden.Server.Sdk.PasswordHashing
+          - Bitwarden.Server.Sdk.Resources.Caching.Abstractions
           - Bitwarden.Server.Sdk.RestrictedDependencies
           - Bitwarden.Server.Sdk.Sagas
           - Bitwarden.Server.Sdk.Service.Abstractions

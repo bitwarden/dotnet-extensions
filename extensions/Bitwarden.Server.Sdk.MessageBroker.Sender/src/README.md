@@ -47,6 +47,8 @@ MariaDB and SQLite.
   read or a handler that dead-lettered, reading the outcome `OutboxEnvelope` recorded.
 - **The backlog.** `OutboxBacklog<TContext>` caches its last count for `BacklogSampleInterval`; the
   dispatcher refreshes it after each poll, and `OutboxMetrics` and `OutboxHealthCheck` read it.
+  It counts due rows with no route apart, using the same filter as the claim (`OutboxRoutes`), so a
+  row the claim will never take is named by destination and type rather than only aging.
 - **Send on commit.** `OutboxWake<TContext>` and `OutboxSendOnCommitInterceptor<TContext>` are
   registered once per outbox context, the interceptor through `ConfigureDbContext`. The interceptor
   reads the option at run time and tracks pending contexts in a weak table.
