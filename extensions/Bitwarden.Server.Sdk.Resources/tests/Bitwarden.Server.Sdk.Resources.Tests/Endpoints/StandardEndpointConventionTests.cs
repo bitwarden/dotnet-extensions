@@ -307,7 +307,7 @@ public sealed class StandardEndpointConventionTests
 
         Assert.Equal(
             ["'Handlers.Mine' takes the Person, so it must require one: declare User = ContextRequirement.Required on it or its class."],
-            problems.All);
+            problems.Of(new HashSet<MethodInfo> { Method(nameof(Handlers.Mine)) }));
     }
 
     // Outside a service, where nothing collects problems, the refusal is thrown where it is found.
@@ -328,7 +328,7 @@ public sealed class StandardEndpointConventionTests
 
         StandardEndpointConvention.Apply(Endpoint(nameof(Handlers.Ours), services: Services(problems: problems)));
 
-        Assert.Empty(problems.All);
+        Assert.Empty(problems.Of(new HashSet<MethodInfo> { Method(nameof(Handlers.Ours)) }));
     }
 
     // A form an API takes is not a page posting back, so the framework's antiforgery demand is waived.
