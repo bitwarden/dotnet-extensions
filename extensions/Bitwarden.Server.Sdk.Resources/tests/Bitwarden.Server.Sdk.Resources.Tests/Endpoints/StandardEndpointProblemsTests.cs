@@ -1,4 +1,5 @@
 
+using System.Reflection;
 using Bitwarden.Server.Sdk.Resources.Endpoints;
 
 namespace Bitwarden.Server.Sdk.Resources.Tests.Endpoints;
@@ -9,6 +10,9 @@ namespace Bitwarden.Server.Sdk.Resources.Tests.Endpoints;
 /// </summary>
 public sealed class StandardEndpointProblemsTests
 {
+    private static readonly MethodInfo Handler = typeof(StandardEndpointProblemsTests).GetMethod(nameof(All_Nothing_Empty))!;
+    private static readonly MethodInfo Other = typeof(StandardEndpointProblemsTests).GetMethod(nameof(All_IsASnapshot))!;
+
     [Fact]
     public void All_Nothing_Empty()
     {
@@ -20,9 +24,9 @@ public sealed class StandardEndpointProblemsTests
     {
         var problems = new StandardEndpointProblems();
 
-        problems.Add("second");
-        problems.Add("first");
-        problems.Add("second");
+        problems.Add(Handler, "second");
+        problems.Add(Handler, "first");
+        problems.Add(Handler, "second");
 
         Assert.Equal(["second", "first"], problems.All);
     }
@@ -33,8 +37,8 @@ public sealed class StandardEndpointProblemsTests
     {
         var problems = new StandardEndpointProblems();
 
-        problems.Add("Problem");
-        problems.Add("problem");
+        problems.Add(Handler, "Problem");
+        problems.Add(Handler, "problem");
 
         Assert.Equal(2, problems.All.Count);
     }
@@ -43,10 +47,10 @@ public sealed class StandardEndpointProblemsTests
     public void All_IsASnapshot()
     {
         var problems = new StandardEndpointProblems();
-        problems.Add("one");
+        problems.Add(Handler, "one");
 
         var snapshot = problems.All;
-        problems.Add("two");
+        problems.Add(Handler, "two");
 
         Assert.Equal(["one"], snapshot);
     }
@@ -61,12 +65,36 @@ public sealed class StandardEndpointProblemsTests
             {
                 for (var i = 0; i < 200; i++)
                 {
-                    problems.Add($"problem {i}");
+                    problems.Add(Handler, $"problem {i}");
                 }
             },
             TestContext.Current.CancellationToken)));
 
         Assert.Equal(200, problems.All.Count);
         Assert.Equal(200, problems.All.Distinct().Count());
+    }
+
+    // Route builders that share a service provider share the problems: each check asks only for its own handlers'.
+    [Fact]
+    public void Of_OnlyTheNamedHandlersProblems()
+    {
+        var problems = new StandardEndpointProblems();
+        problems.Add(Handler, "mine");
+        problems.Add(Other, "theirs");
+
+        Assert.Equal(["mine"], problems.Of(new HashSet<MethodInfo> { Handler }));
+        Assert.Equal(["theirs"], problems.Of(new HashSet<MethodInfo> { Other }));
+        Assert.Equal(["mine", "theirs"], problems.All);
+    }
+
+    // One problem found on two handlers, as when a shared rule refuses both, is reported once.
+    [Fact]
+    public void Of_SameProblemOnTwoHandlers_Once()
+    {
+        var problems = new StandardEndpointProblems();
+        problems.Add(Handler, "shared");
+        problems.Add(Other, "shared");
+
+        Assert.Equal(["shared"], problems.Of(new HashSet<MethodInfo> { Handler, Other }));
     }
 }
