@@ -41,6 +41,63 @@ public sealed class StandardEndpointCheckTests
             actual.Message);
     }
 
+    // A branch of an application keeps its own endpoints, in a route builder of its own; checking that builder checks
+    // the branch's endpoints, and only those. The application and the branch each map a wrong verb, which the check
+    // finds itself, and a handler that building its endpoint refuses, which is collected in the one service provider
+    // they share. Each check, in either order, names only its own builder's.
+    [Fact]
+    public void RequireStandards_OnABranchsRouteBuilder_ChecksOnlyTheBranchsEndpoints()
+    {
+        var app = new Published(hidden: false).Build();
+        app.MapGroup("api/v1/gadgets").WithStandards()
+            .MapMethods("{id}", [HttpMethods.Put], PublishedEndpoints.GetWidget);
+        app.MapGroup("api/v1/my-widgets").WithStandards().MapGet("", PersonalEndpoints.MyWidgets);
+        var branch = new ApplicationBuilder(app.Services);
+        IEndpointRouteBuilder? endpoints = null;
+        branch.UseRouting();
+        branch.UseEndpoints(builder =>
+        {
+            builder.MapGroup("api/v1/widgets").WithStandards()
+                .MapMethods("{id}", [HttpMethods.Post], PublishedEndpoints.GetWidget);
+            builder.MapGroup("api/v1/their-widgets").WithStandards().MapGet("", PersonalEndpoints.TheirWidgets);
+            endpoints = builder;
+        });
+
+        var appFirst = Assert.Throws<InvalidOperationException>(() => app.RequireStandards());
+        var branchFailure = Assert.Throws<InvalidOperationException>(() => endpoints!.RequireStandards());
+        var appAgain = Assert.Throws<InvalidOperationException>(() => app.RequireStandards());
+
+        var appExpected = "The service's endpoints do not meet the standards:" + System.Environment.NewLine
+            + "  - 'PersonalEndpoints.MyWidgets' takes the Person, so it must require one: declare User = "
+            + "ContextRequirement.Required on it or its class." + System.Environment.NewLine
+            + "  - 'PublishedEndpoints.GetWidget' is [StandardReadOne], which is GET, but is mapped with PUT.";
+        Assert.Equal(appExpected, appFirst.Message);
+        Assert.Equal(appExpected, appAgain.Message);
+        Assert.Equal(
+            "The service's endpoints do not meet the standards:" + System.Environment.NewLine
+            + "  - 'PersonalEndpoints.TheirWidgets' takes the Person, so it must require one: declare User = "
+            + "ContextRequirement.Required on it or its class." + System.Environment.NewLine
+            + "  - 'PublishedEndpoints.GetWidget' is [StandardReadOne], which is GET, but is mapped with POST.",
+            branchFailure.Message);
+    }
+
+    // A route group's own builder reads its endpoints without the group's conventions, WithStandards among them, so a
+    // check there would see none of what they refuse and let the service start. It is refused instead.
+    [Fact]
+    public void RequireStandards_OnARouteGroup_Refuses()
+    {
+        var app = new Published(hidden: false).Build();
+        var group = app.MapGroup("api/v1/my-widgets").WithStandards();
+        group.MapGet("", PersonalEndpoints.MyWidgets);
+
+        var refused = Assert.Throws<InvalidOperationException>(() => group.RequireStandards());
+
+        Assert.Equal(
+            "RequireStandards was called on a route group, whose endpoints it would read without the group's conventions. "
+            + "Call it on the application, or on a branch's endpoint route builder.",
+            refused.Message);
+    }
+
     // Only a standard search or bulk operation has its expression checked against the resource's
     // filterable fields; anywhere else the expression would reach the entity unchecked.
     [Theory]
