@@ -32,7 +32,7 @@ internal static class StandardEndpointConvention
         }
         catch (InvalidOperationException refused) when (problems is not null)
         {
-            problems.Add(refused.Message);
+            problems.Add(method, refused.Message);
         }
     }
 
