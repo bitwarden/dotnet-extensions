@@ -95,6 +95,28 @@ public sealed class FlagSubjectTests
         Assert.Equal(new FlagSubject(FlagSubjectKind.ServiceAccount, Machine, null), subject);
     }
 
+    // The server's Identity names the machine account in sub.
+    [Fact]
+    public void Of_AMachineAccountsTokenNamingItInSub_IsTheMachineAccount()
+    {
+        var subject = FlagSubject.Of(Token(
+            ("sub", Machine.ToString()), ("type", "ServiceAccount"), ("organization", OrganizationA.ToString())));
+
+        Assert.Equal(new FlagSubject(FlagSubjectKind.ServiceAccount, Machine, null), subject);
+    }
+
+    [Fact]
+    public void Of_AMachineAccountsTokenNamingTwoAccounts_IsTheOneInSub()
+    {
+        var subject = FlagSubject.Of(Token(
+            ("sub", Machine.ToString()),
+            ("type", "ServiceAccount"),
+            ("service_account", Connector.ToString()),
+            ("organization", OrganizationA.ToString())));
+
+        Assert.Equal(new FlagSubject(FlagSubjectKind.ServiceAccount, Machine, null), subject);
+    }
+
     [Fact]
     public void Of_AMachineAccountsTokenNamingNoAccount_IsItsOrganization()
     {
@@ -108,6 +130,28 @@ public sealed class FlagSubjectTests
     {
         var subject = FlagSubject.Of(Token(
             ("type", "AccessConnector"), ("access_connector", Connector.ToString()), ("organization", OrganizationA.ToString())));
+
+        Assert.Equal(new FlagSubject(FlagSubjectKind.AccessConnector, Connector, [OrganizationA]), subject);
+    }
+
+    // The server's Identity names the access connector in sub.
+    [Fact]
+    public void Of_AnAccessConnectorsTokenNamingItInSub_IsTheConnectorWithItsOrganization()
+    {
+        var subject = FlagSubject.Of(Token(
+            ("sub", Connector.ToString()), ("type", "AccessConnector"), ("organization", OrganizationA.ToString())));
+
+        Assert.Equal(new FlagSubject(FlagSubjectKind.AccessConnector, Connector, [OrganizationA]), subject);
+    }
+
+    [Fact]
+    public void Of_AnAccessConnectorsTokenNamingTwoConnectors_IsTheOneInSub()
+    {
+        var subject = FlagSubject.Of(Token(
+            ("sub", Connector.ToString()),
+            ("type", "AccessConnector"),
+            ("access_connector", Machine.ToString()),
+            ("organization", OrganizationA.ToString())));
 
         Assert.Equal(new FlagSubject(FlagSubjectKind.AccessConnector, Connector, [OrganizationA]), subject);
     }

@@ -29,11 +29,12 @@ namespace Bitwarden.Server.Sdk.Authorization;
 ///     with no key when it is not one.
 ///   </description></item>
 ///   <item><description>
-///     <c>ServiceAccount</c>: keyed by the machine account (<c>service_account</c>), else by its
-///     organization.
+///     <c>ServiceAccount</c>: keyed by the machine account (<c>sub</c>, else <c>service_account</c>), else
+///     by its organization.
 ///   </description></item>
 ///   <item><description>
-///     <c>AccessConnector</c>: keyed by the connector (<c>access_connector</c>), its organization listed.
+///     <c>AccessConnector</c>: keyed by the connector (<c>sub</c>, else <c>access_connector</c>), its
+///     organization listed.
 ///   </description></item>
 ///   <item><description>
 ///     <c>Send</c>: anonymous, with no organizations.
@@ -108,12 +109,14 @@ public sealed record FlagSubject(FlagSubjectKind Kind, Guid? Key, IReadOnlyList<
 
             ServiceAccountType => new FlagSubject(
                 FlagSubjectKind.ServiceAccount,
-                Identifier(token, CurrentContext.ServiceAccountClaim) ?? organization,
+                Identifier(token, CurrentContext.SubjectClaim)
+                    ?? Identifier(token, CurrentContext.ServiceAccountClaim)
+                    ?? organization,
                 null),
 
             AccessConnectorType => new FlagSubject(
                 FlagSubjectKind.AccessConnector,
-                Identifier(token, AccessConnectorClaim),
+                Identifier(token, CurrentContext.SubjectClaim) ?? Identifier(token, AccessConnectorClaim),
                 organization is { } connectorOrganization ? [connectorOrganization] : null),
 
             _ => new FlagSubject(
