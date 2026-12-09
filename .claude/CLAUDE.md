@@ -91,13 +91,20 @@ See the [README.md](README.md) for detailed information about each package. Main
 
 ## Development Guidelines
 
--   When you change a package, check its `src/PACKAGE.md`, `src/README.md` and XML docs against the change, as `.claude/rules/package-docs.md` says.
+-   Once a change to a package's code is complete and its tests pass, and never partway through, read the package's `src/PACKAGE.md` and `src/README.md`, diagrams included, against the change and correct anything it made untrue, before the change is committed. Reading those files loads `.claude/rules/package-docs.md`, which says how they are written.
 
 ### When Adding New Features
 
 1. **Add XML documentation**: All public APIs require XML docs (`<GenerateDocumentationFile>true</GenerateDocumentationFile>`)
 2. **Write tests**: Unit tests required, integration tests for complex features
-3. **Update PACKAGE**: Each package has its own PACKAGE.md
+3. **Update PACKAGE**: Update the package's consumer docs: its `src/PACKAGE.md`, or for Bitwarden.Core and Bitwarden.Extensions.Configuration, which pack `src/README.md` as their NuGet readme, that file
+
+### XML docs and code comments
+
+-   An XML doc says what the member does for its caller: what it returns, what it refuses and when. Keep it accurate and short. A doc that is wrong, or longer than a caller needs, is a defect.
+-   Prefer code that needs no `//` comment: a clearer name, a smaller method, a well-named constant.
+-   Behavior a consumer relies on goes in PACKAGE.md, and design a maintainer needs goes in README.md, not in a comment.
+-   When to write a comment at all, and keeping comments and XML docs true after a change, are under Lessons from Code Review.
 
 ### When Working with Configuration
 
