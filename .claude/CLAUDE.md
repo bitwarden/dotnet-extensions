@@ -91,7 +91,7 @@ See the [README.md](README.md) for detailed information about each package. Main
 
 ## Development Guidelines
 
--   Once a change to a package's code is complete and its tests pass, and never partway through, read the package's `src/PACKAGE.md` and `src/README.md`, diagrams included, against the change and correct anything it made untrue, before the change is committed. Reading those files loads `.claude/rules/package-docs.md`, which says how they are written.
+-   Once a change to a package's code is complete and its tests pass, and never partway through, read the package's `src/PACKAGE.md` and `src/README.md`, diagrams included, against the change and correct anything it made untrue, before the change is committed.
 
 ### When Adding New Features
 
@@ -102,6 +102,7 @@ See the [README.md](README.md) for detailed information about each package. Main
 ### XML docs and code comments
 
 -   An XML doc says what the member does for its caller: what it returns, what it refuses and when. Keep it accurate and short. A doc that is wrong, or longer than a caller needs, is a defect.
+-   Describe each type in a short XML `<summary>`, not in a table in a README. (#493)
 -   Prefer code that needs no `//` comment: a clearer name, a smaller method, a well-named constant.
 -   Behavior a consumer relies on goes in PACKAGE.md, and design a maintainer needs goes in README.md, not in a comment.
 -   When to write a comment at all, and keeping comments and XML docs true after a change, are under Lessons from Code Review.
@@ -162,8 +163,6 @@ Reviewers raised each of these on a pull request. Check every change against the
 
 ### Documentation and pull requests
 
--   Don't add file-by-file tables to a README. Describe each type in a short XML `<summary>` instead. (#493)
--   Where a document describes a flow or a topology, add a Mermaid diagram. Name participants by their role in a service-oriented architecture (sending service, message broker, receiving service), not only by type name. (#514, #493)
 -   Write messages, diagnostics and summaries in short, plain sentences that name the exact operation and object and say how to fix the problem. (#514)
 -   Every pull request has a Jira work item saying, in a human voice, why the change is needed and which problems it prevents. Automated dependency updates, such as Renovate's, don't need one. (#514, #526)
 -   Keep the pull request description short at first glance, with detail in `<details>` blocks. Keep any AI-assisted review section to a line or two: it distracts the reviewer agents that read the description later. (#514, #493)

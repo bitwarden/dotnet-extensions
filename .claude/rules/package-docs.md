@@ -57,6 +57,7 @@ Include, in this order:
 5. **Testing:** where the tests are, the command to run them, and anything a change must keep passing.
 
 Leave out installing, usage, sample code (test commands are fine) and the meaning of settings; those are PACKAGE.md's.
+Leave out file-by-file tables too: each type's XML `<summary>` describes it (#493).
 
 ## Packages that predate this layout
 
@@ -67,8 +68,8 @@ Don't add a PACKAGE.md to either without moving `PackageReadmeFile` with it.
 ## Mermaid diagrams
 
 - **When:** add a diagram where the reader must follow something that moves between parties or changes state: a request
-  or message flow across services, a broker topology, a retry or saga sequence, a lifecycle. Don't draw a single call,
-  a list of types or a class hierarchy; a sentence or a table says those better.
+  or message flow across services, a broker topology, a retry or saga sequence, a lifecycle (#514, #493). Don't draw a
+  single call, a list of types or a class hierarchy; a sentence or a table says those better.
 - **Where:** a flow a consumer takes part in, or must configure, goes in PACKAGE.md beside the task it explains. A flow
   inside the package, such as a pipeline or middleware order, goes in README.md under "How it works".
 - **How much:** one diagram per flow, small enough to read without scrolling, about a dozen nodes or messages at most.
