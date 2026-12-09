@@ -1,6 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 
-namespace Bitwarden.Server.Sdk.Data;
+namespace Bitwarden.Server.Sdk.Resources;
 
 /// <summary>
 /// Declares that a string member holds Protected Data, ciphertext that only a client can read, and
@@ -13,13 +13,13 @@ namespace Bitwarden.Server.Sdk.Data;
 /// replaces that limit with an explicit bound, which only the author of the resource can choose.
 /// </para>
 /// <para>
-/// Nothing is decrypted. The length is checked, and, with <see cref="WellFormed"/>, the shape: an
-/// encrypted string's type, pieces and base64 (<see cref="EncryptedStringFormat"/>).
+/// Nothing is decrypted. The length is checked, and, with <see cref="WellFormed"/>, the shape, through the
+/// <see cref="IEncryptedStringFormat"/> the request's services hold.
 /// </para>
 /// </remarks>
 /// <example>
 /// <code>
-/// [Encrypted(MaxLength = 1_000_000)]
+/// [Encrypted(1_000_000)]
 /// public required string Data { get; init; }
 /// </code>
 /// </example>
@@ -27,30 +27,46 @@ namespace Bitwarden.Server.Sdk.Data;
 public sealed class EncryptedAttribute : ValidationAttribute
 {
     /// <summary>
-    /// The longest value accepted, in characters. Must be positive.
+    /// Declares a member that holds Protected Data of at most <paramref name="maxLength"/> characters.
     /// </summary>
-    public int MaxLength { get; set; }
+    /// <param name="maxLength">The longest value accepted, in characters.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxLength"/> is not positive.</exception>
+    public EncryptedAttribute(int maxLength)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxLength);
+        MaxLength = maxLength;
+    }
 
     /// <summary>
-    /// Whether the value must also be shaped like an encrypted string (<see cref="EncryptedStringFormat"/>).
+    /// The longest value accepted, in characters.
+    /// </summary>
+    public int MaxLength { get; }
+
+    /// <summary>
+    /// Whether the value must also be shaped like an encrypted string (<see cref="IEncryptedStringFormat"/>).
     /// A malformed value is refused with the message <c>{name} is not a valid encrypted string.</c>
     /// </summary>
     public bool WellFormed { get; set; }
 
     /// <inheritdoc />
     /// <remarks>
-    /// A null value is valid. Whether a member may be absent is left to its nullability.
+    /// A null value is valid. Whether a member may be absent is left to its nullability. Only the length is checked
+    /// here: the shape needs the request's services, which only the overload taking a <see cref="ValidationContext"/>
+    /// has.
     /// </remarks>
-    /// <exception cref="InvalidOperationException"><see cref="MaxLength"/> is not positive.</exception>
+    /// <exception cref="InvalidOperationException"><see cref="WellFormed"/> is set.</exception>
     public override bool IsValid(object? value)
     {
-        EnsureBounded();
+        if (WellFormed)
+        {
+            throw new InvalidOperationException(
+                "[Encrypted(WellFormed = true)] checks the shape with the request's services. Validate with a ValidationContext.");
+        }
 
         return value switch
         {
             null => true,
-            string text => text.Length <= MaxLength
-                && (!WellFormed || EncryptedStringFormat.IsWellFormed(text)),
+            string text => text.Length <= MaxLength,
             _ => false,
         };
     }
@@ -61,10 +77,13 @@ public sealed class EncryptedAttribute : ValidationAttribute
     /// string at all, is refused as malformed, even when it is also too long. Otherwise a refused value
     /// is refused for its length.
     /// </remarks>
+    /// <exception cref="InvalidOperationException">
+    /// <see cref="WellFormed"/> is set and <paramref name="validationContext"/>'s services hold no
+    /// <see cref="IEncryptedStringFormat"/>.
+    /// </exception>
     protected override ValidationResult? IsValid(object? value, ValidationContext validationContext)
     {
         ArgumentNullException.ThrowIfNull(validationContext);
-        EnsureBounded();
 
         if (value is null)
         {
@@ -74,7 +93,7 @@ public sealed class EncryptedAttribute : ValidationAttribute
         var text = value as string;
         string[]? members = validationContext.MemberName is { } member ? [member] : null;
 
-        if (WellFormed && (text is null || !EncryptedStringFormat.IsWellFormed(text)))
+        if (WellFormed && (text is null || !FormatOf(validationContext).IsWellFormed(text)))
         {
             return new ValidationResult(FormatMalformedMessage(validationContext.DisplayName), members);
         }
@@ -94,16 +113,9 @@ public sealed class EncryptedAttribute : ValidationAttribute
     /// <param name="name">The member's name.</param>
     public static string FormatMalformedMessage(string name) => $"{name} is not a valid encrypted string.";
 
-    /// <summary>
-    /// Refuses a declaration that states no bound.
-    /// </summary>
-    /// <exception cref="InvalidOperationException"><see cref="MaxLength"/> is not positive.</exception>
-    public void EnsureBounded()
-    {
-        if (MaxLength <= 0)
-        {
-            throw new InvalidOperationException(
-                $"[Encrypted] needs an explicit, positive {nameof(MaxLength)}; {MaxLength} is not one.");
-        }
-    }
+    private static IEncryptedStringFormat FormatOf(ValidationContext validationContext) =>
+        validationContext.GetService(typeof(IEncryptedStringFormat)) as IEncryptedStringFormat
+        ?? throw new InvalidOperationException(
+            $"[Encrypted(WellFormed = true)] needs an {nameof(IEncryptedStringFormat)} in the service's services. "
+            + "Bitwarden.Server.Sdk.Service registers one; a host built without it calls AddEncryptedStringFormat().");
 }
