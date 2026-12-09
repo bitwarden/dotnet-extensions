@@ -40,6 +40,7 @@ internal sealed class OutboxDispatcher<TContext> : BackgroundService
     private readonly Expression<Func<OutboxMessage, bool>> _routed;
     private readonly OutboxWake<TContext> _wake;
     private readonly IOutboxSendObserver[] _observers;
+    private DateTimeOffset? _warnedAt;
 
     public OutboxDispatcher(
         IServiceProvider services,
@@ -60,12 +61,8 @@ internal sealed class OutboxDispatcher<TContext> : BackgroundService
         _options = options;
         _time = time;
         _logger = logger;
-        _routes = registrations
-            .Where(r => r.Context == typeof(TContext))
-            .Select(r => r.Route)
-            .DistinctBy(r => (r.Destination, r.MessageType))
-            .ToDictionary(r => (r.Destination, r.MessageType));
-        _routed = Routed(_routes.Keys);
+        _routes = OutboxRoutes.Of<TContext>(registrations);
+        _routed = OutboxRoutes.Routed(_routes.Keys);
     }
 
     /// <summary>
@@ -74,30 +71,6 @@ internal sealed class OutboxDispatcher<TContext> : BackgroundService
     /// instance never claims a row this one is still sending.
     /// </summary>
     private TimeSpan LeaseMargin => Options.Lease / 4;
-
-    /// <summary>
-    /// <c>row =&gt; (row.Destination == d1 &amp;&amp; row.MessageType == t1) || ...</c>, one term per
-    /// route: only a registered pairing of destination and type, never another destination's type.
-    /// Built as an expression, so it becomes SQL on every engine.
-    /// </summary>
-    private static Expression<Func<OutboxMessage, bool>> Routed(IEnumerable<(string Destination, string MessageType)> routes)
-    {
-        // The members come from lambdas, not looked up by name, so trimming keeps them.
-        Expression<Func<OutboxMessage, string>> destinationOf = row => row.Destination;
-        Expression<Func<OutboxMessage, string>> messageTypeOf = row => row.MessageType;
-        var row = destinationOf.Parameters[0];
-        var destination = destinationOf.Body;
-        var messageType = Expression.MakeMemberAccess(row, ((MemberExpression)messageTypeOf.Body).Member);
-        Expression? body = null;
-        foreach (var (d, t) in routes)
-        {
-            var route = Expression.AndAlso(
-                Expression.Equal(destination, Expression.Constant(d)),
-                Expression.Equal(messageType, Expression.Constant(t)));
-            body = body is null ? route : Expression.OrElse(body, route);
-        }
-        return Expression.Lambda<Func<OutboxMessage, bool>>(body ?? Expression.Constant(false), row);
-    }
 
     private MessageOutboxOptions Options => _options.Value;
 
@@ -129,7 +102,7 @@ internal sealed class OutboxDispatcher<TContext> : BackgroundService
 
             try
             {
-                await _backlog.SampleAsync(stoppingToken);
+                WarnOfUnrouted(await _backlog.SampleAsync(stoppingToken));
             }
             catch (Exception) when (stoppingToken.IsCancellationRequested)
             {
@@ -154,6 +127,28 @@ internal sealed class OutboxDispatcher<TContext> : BackgroundService
                 return;
             }
         }
+    }
+
+    /// <summary>
+    /// Says which due messages this build will never claim, once one is
+    /// <see cref="MessageOutboxOptions.BacklogDegradedAge"/> late and at most once each
+    /// <see cref="MessageOutboxOptions.BacklogDegradedAge"/> after: the claim skips a destination and
+    /// type it has no route for, so nothing else in the log names them.
+    /// </summary>
+    private void WarnOfUnrouted(OutboxBacklogSample sample)
+    {
+        if (sample.UnroutedOldestLateness is not { } late || late < Options.BacklogDegradedAge
+            || (_warnedAt is { } warned && sample.TakenAt - warned < Options.BacklogDegradedAge))
+        {
+            return;
+        }
+
+        _warnedAt = sample.TakenAt;
+        _logger.LogWarning(
+            "{Count} due message(s) in {Context}'s outbox have a destination and type this build has no route for " +
+            "({Kinds}), so it won't send them; the oldest is {Late} late. Register a route for them, or delete them " +
+            "if no build sends that type any more.",
+            sample.Unrouted, typeof(TContext).Name, string.Join(", ", sample.UnroutedKinds), late);
     }
 
     /// <summary>

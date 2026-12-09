@@ -281,6 +281,16 @@ reports it without taking instances out of rotation. It is:
 Lateness counts from when a message was due: when it was written, or the time given to
 `SendLaterAsync`. A message waiting for a later time isn't late, and retries don't reset it.
 
+A late message whose destination and type this build has no route for is reported apart, by
+destination and type, in the check and in a warning from the dispatcher: no instance of this build
+will ever claim it. This happens when a message type is removed, or moved to another outbox, while
+messages of it are still waiting. Register a route for them, or delete them if no build sends that
+type any more:
+
+```sql
+DELETE FROM MessageOutbox WHERE Destination = '…' AND MessageType = '…';
+```
+
 A set-aside message stays in the table, and the check unhealthy, until someone decides what to do
 with it. Its `LastError` names the failure's type, never its message, which could carry the
 message's contents. To send it again once the cause is fixed, clear `SetAsideAt` and make it due; to
@@ -314,7 +324,8 @@ Every instance counts the same table, so aggregate the gauges with `max`, not `s
 - A failure is retried until it clears. Only a message Azure Service Bus reports as too large, or a
   local message its handler dead-lettered or can't read, is set aside.
 - During a rolling deploy an instance leaves alone any row of a type it doesn't send, for an
-  instance that does.
+  instance that does. Before removing a message type, let its waiting messages drain: once no build
+  sends it, the rest wait until deleted.
 - With `Dispatch` off, an instance writes to the outbox but sends nothing; another instance must
   dispatch.
 - Keep each send and local handler well inside `Lease`: one that runs past it can be sent again by
