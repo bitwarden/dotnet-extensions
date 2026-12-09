@@ -1,6 +1,6 @@
 using System.Reflection;
 
-namespace Bitwarden.Server.Sdk.Data.Abstractions.Tests;
+namespace Bitwarden.Server.Sdk.Common.Tests;
 
 public sealed class PersonalDataAttributeTests
 {
