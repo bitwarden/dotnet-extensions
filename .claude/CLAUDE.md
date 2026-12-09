@@ -124,6 +124,13 @@ Reviewers raised each of these on a pull request. Check every change against the
 -   A parser that claims to be strict refuses everything the underlying BCL parser also accepts: whitespace, sign and hex prefixes, braces, leading zeros, legacy forms. When a reviewer finds one parser too loose, check every parser in the change for the same thing, not only the one named. (#380)
 -   After moving or deleting code, remove any `PackageReference` that is no longer used, in src and tests, and commit the updated lock files. (#380)
 -   Keep state that belongs to one async flow in an `AsyncLocal`, never in a field of an object that flows share. A task started inside a scope holds the same object as its parent, so a write on one flow moves them all. Hold an immutable value and replace `.Value`: mutating an object the `AsyncLocal` points at shares it just as widely. (#380)
+-   Order a type's members by kind, then access: constants, fields, constructors, properties, then methods, each group public before internal before private. (#413)
+-   Name every variable for what it holds, loop indexes and lambda parameters included: `patternIndex`, not `p`. (#413)
+-   Read whether a host is self-hosted, and anything else `IBitwardenEnvironment` answers, from `IBitwardenEnvironment`, never from a raw configuration key, so one host can't hold two answers. (#413)
+-   Put every error code and title a package writes in `Bitwarden.Server.Sdk.Errors`' `ErrorCodes` and `ErrorTitles` catalog, not in a constant of its own. (#413)
+-   Put a type in the package that reads it, not in a shared package where it might be useful. Leave out a type nothing reads yet. Once a package is published, its types and their namespace are public API, and moving or removing one is a breaking change. (#403)
+-   Make a value every use must supply a constructor argument, so the compiler requires it, and refuse a value that is out of range in the constructor. A declaration checked only when a request first uses it fails in production instead of at build time. (#403)
+-   Keep a default implementation `internal`, and register it from an `Add*()` method with `TryAdd`, so a service can still supply its own. Then a change to the default's constructor stays inside its package. Make public only the interface that services implement or call. (#403)
 
 ### Tests
 
@@ -155,7 +162,7 @@ Reviewers raised each of these on a pull request. Check every change against the
 
 -   Don't add file-by-file tables to a README. Describe each type in a short XML `<summary>` instead. (#493)
 -   Where a document describes a flow or a topology, add a Mermaid diagram. Name participants by their role in a service-oriented architecture (sending service, message broker, receiving service), not only by type name. (#514, #493)
--   Write messages, diagnostics and summaries in short, plain sentences that name the exact operation and object and say how to fix the problem. (#514)
+-   Write messages, diagnostics and summaries in short, plain sentences that name the exact operation and object and say how to fix the problem. Spell out abbreviations and units: "s (seconds)", not "s". (#514, #413)
 -   Every pull request has a Jira work item saying, in a human voice, why the change is needed and which problems it prevents. Automated dependency updates, such as Renovate's, don't need one. (#514, #526)
 -   Keep the pull request description short at first glance, with detail in `<details>` blocks. Keep any AI-assisted review section to a line or two: it distracts the reviewer agents that read the description later. (#514, #493)
 
