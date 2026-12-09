@@ -10,17 +10,18 @@ namespace Bitwarden.Server.Sdk.Resources.Tests.Endpoints;
 /// </summary>
 public sealed class StandardEndpointProblemsTests
 {
-    private static readonly MethodInfo Handler = typeof(StandardEndpointProblemsTests).GetMethod(nameof(All_Nothing_Empty))!;
-    private static readonly MethodInfo Other = typeof(StandardEndpointProblemsTests).GetMethod(nameof(All_IsASnapshot))!;
+    private static readonly MethodInfo Handler = typeof(StandardEndpointProblemsTests).GetMethod(nameof(Of_Nothing_Empty))!;
+    private static readonly IReadOnlySet<MethodInfo> Mine = new HashSet<MethodInfo> { Handler };
+    private static readonly MethodInfo Other = typeof(StandardEndpointProblemsTests).GetMethod(nameof(Of_IsASnapshot))!;
 
     [Fact]
-    public void All_Nothing_Empty()
+    public void Of_Nothing_Empty()
     {
-        Assert.Empty(new StandardEndpointProblems().All);
+        Assert.Empty(new StandardEndpointProblems().Of(Mine));
     }
 
     [Fact]
-    public void All_SameProblemTwice_OnceInTheOrderFound()
+    public void Of_SameProblemTwice_OnceInTheOrderFound()
     {
         var problems = new StandardEndpointProblems();
 
@@ -28,28 +29,28 @@ public sealed class StandardEndpointProblemsTests
         problems.Add(Handler, "first");
         problems.Add(Handler, "second");
 
-        Assert.Equal(["second", "first"], problems.All);
+        Assert.Equal(["second", "first"], problems.Of(Mine));
     }
 
     // Ordinal, so problems differing only in case are both reported.
     [Fact]
-    public void All_DifferingInCase_Both()
+    public void Of_DifferingInCase_Both()
     {
         var problems = new StandardEndpointProblems();
 
         problems.Add(Handler, "Problem");
         problems.Add(Handler, "problem");
 
-        Assert.Equal(2, problems.All.Count);
+        Assert.Equal(2, problems.Of(Mine).Count);
     }
 
     [Fact]
-    public void All_IsASnapshot()
+    public void Of_IsASnapshot()
     {
         var problems = new StandardEndpointProblems();
         problems.Add(Handler, "one");
 
-        var snapshot = problems.All;
+        var snapshot = problems.Of(Mine);
         problems.Add(Handler, "two");
 
         Assert.Equal(["one"], snapshot);
@@ -70,8 +71,8 @@ public sealed class StandardEndpointProblemsTests
             },
             TestContext.Current.CancellationToken)));
 
-        Assert.Equal(200, problems.All.Count);
-        Assert.Equal(200, problems.All.Distinct().Count());
+        Assert.Equal(200, problems.Of(Mine).Count);
+        Assert.Equal(200, problems.Of(Mine).Distinct().Count());
     }
 
     // Route builders that share a service provider share the problems: each check asks only for its own handlers'.
@@ -84,7 +85,7 @@ public sealed class StandardEndpointProblemsTests
 
         Assert.Equal(["mine"], problems.Of(new HashSet<MethodInfo> { Handler }));
         Assert.Equal(["theirs"], problems.Of(new HashSet<MethodInfo> { Other }));
-        Assert.Equal(["mine", "theirs"], problems.All);
+        Assert.Equal(["mine", "theirs"], problems.Of(new HashSet<MethodInfo> { Handler, Other }));
     }
 
     // One problem found on two handlers, as when a shared rule refuses both, is reported once.
