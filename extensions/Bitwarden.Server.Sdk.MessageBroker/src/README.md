@@ -3,9 +3,10 @@
 **Audience:** Maintainers of this package. Application developers consuming the package should read
 [PACKAGE.md](PACKAGE.md) instead.
 
-Transport-agnostic publish/subscribe messaging for Bitwarden services. Three backends share one API:
-Azure Service Bus, RabbitMQ, and an in-memory `System.Threading.Channels` fallback. Which brokers
-are supported for which deployment is in [BROKER-TOPOLOGY.md](BROKER-TOPOLOGY.md#supported-brokers).
+Transport-agnostic publish/subscribe messaging for Bitwarden services. Four backends share one API:
+Azure Service Bus, RabbitMQ, an in-memory `System.Threading.Channels`
+fallback, and in-process messaging between the services of one process. Which brokers are supported for which deployment is in
+[BROKER-TOPOLOGY.md](BROKER-TOPOLOGY.md#supported-brokers).
 
 A topic is a service's outbound event stream, so one topic can carry many payload families (for
 example, a user service might publish `user.created` and `user.deleted` through one
@@ -67,8 +68,13 @@ uniquely names the receiver.
 
 `MessageBrokerServiceCollectionExtensions` (`AddPublisher<TPayload, TCeiling>` /
 `AddSubscriber<TPayload, TCeiling>`, and for command queues `AddCommandSender<TPayload, TCeiling>` /
-`AddCommandConsumer<TPayload, TCeiling, TConsumer>`) registers the appropriate backend at service-resolution time
-based on `MessagingOptions`:
+`AddCommandConsumer<TPayload, TCeiling, TConsumer>`) registers the appropriate backend at service-resolution time:
+
+0. An `InProcessMessaging` registered by the host through `AddInProcessMessaging` → in-process
+   messaging, whatever the configuration. `AddInProcessMessaging`'s `NoBrokerBeside` validator refuses
+   a broker configured beside it.
+
+Otherwise, based on `MessagingOptions`:
 
 1. `AzureServiceBusConnectionString` or `AzureServiceBusFullyQualifiedNamespace` set → Azure Service Bus
 2. `RabbitUri` set → RabbitMQ
