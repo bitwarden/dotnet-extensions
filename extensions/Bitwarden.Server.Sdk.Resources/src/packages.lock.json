@@ -120,13 +120,6 @@
           "Microsoft.IdentityModel.Protocols.OpenIdConnect": "[8.23.0, )",
           "System.IdentityModel.Tokens.Jwt": "[8.23.0, )"
         }
-      },
-      "bitwarden.server.sdk.data.abstractions": {
-        "type": "Project",
-        "dependencies": {
-          "Bitwarden.Server.Sdk.Context": "[0.1.0, )",
-          "Bitwarden.Server.Sdk.Errors": "[0.1.0, )"
-        }
       }
     }
   }

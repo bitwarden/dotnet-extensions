@@ -1,7 +1,6 @@
 using System.Reflection;
 using System.Text.RegularExpressions;
 using Bitwarden.Server.Sdk.Resources.Querying;
-using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Mvc.Routing;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -41,14 +40,17 @@ internal static class StandardEndpointCheck
 {
     private static readonly Regex Constraint = new(@"\{(\*{0,2})([^}:=?]+)[^}]*\}", RegexOptions.Compiled);
 
-    public static void Require(WebApplication app)
+    public static void Require(IEndpointRouteBuilder app)
     {
-        var endpoints = ((IEndpointRouteBuilder)app).DataSources
+        var endpoints = app.DataSources
             .SelectMany(source => source.Endpoints)
             .OfType<RouteEndpoint>()
             .ToList();
 
-        var problems = new List<string>(app.Services.GetRequiredService<StandardEndpointProblems>().All);
+        // Only this builder's handlers: route builders that share a service provider share the problems found while
+        // their endpoints were built.
+        var handlers = endpoints.Select(endpoint => endpoint.Metadata.GetMetadata<MethodInfo>()).OfType<MethodInfo>().ToHashSet();
+        var problems = new List<string>(app.ServiceProvider.GetRequiredService<StandardEndpointProblems>().Of(handlers));
         var named = new Dictionary<string, string>(StringComparer.Ordinal);
 
         foreach (var endpoint in endpoints)
@@ -107,7 +109,7 @@ internal static class StandardEndpointCheck
             }
         }
 
-        foreach (var check in app.Services.GetServices<IStandardEndpointCheck>())
+        foreach (var check in app.ServiceProvider.GetServices<IStandardEndpointCheck>())
         {
             check.Check(endpoints, problems);
         }
