@@ -14,7 +14,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\Bitwarden.Server.Sdk.Data.Abstractions.csproj" />
+    <ProjectReference Include="..\..\src\Bitwarden.Server.Sdk.Common.csproj" />
   </ItemGroup>
 
 </Project>
