@@ -20,6 +20,13 @@ callers both need go in an abstractions package (Context, Data.Abstractions,
 Resources.Caching.Abstractions, Idempotency.Abstractions, Service.Abstractions). Calling another
 service belongs in Client.
 
+One authentication rule lives here rather than in Authentication: `ConfiguredDefaultSchemeProvider`,
+which `AddPlatformServices` puts in place of ASP.NET Core's scheme provider so a service has only the
+default schemes it configures, never one chosen because it is the only scheme registered. It replaces a
+process-wide switch, so each service decides in its own container when several run in one process. It
+belongs in Authentication, beside `AddBitwardenAuthentication`, and moves there in a release of that
+package.
+
 ## How it works
 
 - **Registration order lives here.** The composed packages offer their own entry points
