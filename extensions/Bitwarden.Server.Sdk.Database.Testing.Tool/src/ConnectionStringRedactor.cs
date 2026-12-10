@@ -14,11 +14,19 @@ internal static class ConnectionStringRedactor
     private static readonly string[] s_secretKeys = ["Password", "Pwd"];
 
     /// <summary>
-    /// Replaces <paramref name="connectionString"/>, and its password on its own, wherever they appear
-    /// in <paramref name="text"/>. The password is replaced separately because an error may echo only
-    /// part of the connection string, or the driver's own rewrite of it.
+    /// Replaces <paramref name="connectionString"/> wherever it appears in <paramref name="text"/>, and,
+    /// when <paramref name="includePassword"/> is set, its password on its own too. The password is
+    /// replaced separately because an error may echo only part of the connection string, or the
+    /// driver's own rewrite of it.
     /// </summary>
-    public static string Redact(string text, string connectionString)
+    /// <param name="text">The text to publish.</param>
+    /// <param name="connectionString">The connection string to remove.</param>
+    /// <param name="includePassword">
+    /// Whether to replace the password wherever it appears. Leave it off for a database created for
+    /// the run: its password is a container default such as <c>postgres</c>, which is common in
+    /// output, and isn't a secret.
+    /// </param>
+    public static string Redact(string text, string connectionString, bool includePassword)
     {
         if (string.IsNullOrEmpty(text) || string.IsNullOrEmpty(connectionString))
         {
@@ -26,6 +34,10 @@ internal static class ConnectionStringRedactor
         }
 
         var redacted = text.Replace(connectionString, Placeholder, StringComparison.Ordinal);
+        if (!includePassword)
+        {
+            return redacted;
+        }
 
         foreach (var secret in Secrets(connectionString))
         {

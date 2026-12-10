@@ -260,9 +260,11 @@ both:
 
 - **Who can trigger it.** Only comments from owners, members and collaborators run anything. Anyone else
   could otherwise run code in your CI by commenting.
-- **What the comment shows.** `run` replaces the database's connection string, and its password on its
-  own, with `***` in everything it puts in the comment, so an exception that echoes them can't publish
-  credentials. Each code block's fence is longer than any run of backticks in its content, so output
+- **What the comment shows.** `run` replaces the database's connection string with `***` in everything
+  it puts in the comment, and, for a configured database, its password on its own as well, so an
+  exception that echoes them can't publish credentials. A database created for the run keeps its
+  password: it's a container default such as `postgres`, which isn't a secret and would otherwise turn
+  every `postgres` in the output into `***`. Each code block's fence is longer than any run of backticks in its content, so output
   can't close it early and inject Markdown into the comment.
 - **Which code runs.** The head checkout is the pull request's head when the job starts. For a pull
   request from a fork, whoever comments is vouching for that code, so read it first. A push between the

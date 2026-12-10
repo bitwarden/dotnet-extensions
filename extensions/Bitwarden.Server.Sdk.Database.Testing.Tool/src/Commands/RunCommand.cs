@@ -34,7 +34,8 @@ internal static class RunCommand
         var database = await target.GetDatabaseAsync();
 
         // Everything published in the comment, so no output can carry the database's credentials.
-        string Redact(string text) => ConnectionStringRedactor.Redact(text, database.ConnectionString);
+        string Redact(string text) => ConnectionStringRedactor.Redact(
+            text, database.ConnectionString, includePassword: !target.CreatedForTests);
 
         // A fresh file each run, so head can't read what an earlier run's base wrote.
         var dataFile = Path.Combine(tempDir, "migration-test-data.json");

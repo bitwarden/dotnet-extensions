@@ -48,7 +48,11 @@ public sealed class TestDatabaseTarget
     /// </summary>
     public string? SkipReason { get; }
 
-    private bool CreatedForTests => string.IsNullOrEmpty(_connectionString);
+    /// <summary>
+    /// Whether the database is created for the tests rather than configured, which also means its
+    /// credentials are throwaway defaults.
+    /// </summary>
+    internal bool CreatedForTests => string.IsNullOrEmpty(_connectionString);
 
     /// <summary>
     /// The configured database, or the one created for this provider when it has no connection string.

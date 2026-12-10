@@ -29,7 +29,8 @@ environment variable names and the `BW_TEST_` prefix are shared through `Interna
      wherever their checkouts really live. In CI the checkouts are plain directories, and could be links.
    - Snippets get an empty stdin. The tool's stdout carries only the comment.
    - Everything put in the comment goes through `ConnectionStringRedactor`, which replaces the database's
-     connection string, and its password on its own, with `***`. Each block is fenced one backtick longer
+     connection string with `***`, and for a configured database its password on its own too. A created
+     database's password is a throwaway container default, common in output, so it's left alone. Each block is fenced one backtick longer
      than the longest run in its content.
 5. `cleanup` removes both worktrees through git, then the working directory.
 
