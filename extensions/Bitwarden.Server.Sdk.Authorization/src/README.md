@@ -17,8 +17,11 @@ error document is Bitwarden.Server.Sdk.Errors'. Which rows a caller reaches is t
 
 - **Product or domain.** `IServiceIdentity.IsProductService` picks where the context comes from, read when each
   registration is first resolved.
-  `CurrentContext` reads the session at a product service and the verified context (`VerifiedContext`, put on the
-  request by `ContextHeaders`) at a domain service. `CallerDelegation` verifies the context token. Every service
+  `CurrentContext` reads the session at a product service and the verified context at a domain service: the
+  `VerifiedContext` that `ContextHeaders` puts in the request's features as an `IVerifiedContextFeature`. The feature
+  is public so a test can stand in for the middleware, as it sets `HttpContext.User`. `ContextHeaders` clears it before
+  anything else, and `CurrentContext` and `CallerProof` read it only for an internal service's call, so in a host only
+  a verified context token is believed. `CallerDelegation` verifies the context token. Every service
   registers `PersonSessionTokens`, which at a product service fails a token that isn't a person's at authentication,
   and `RequestNamedOwner`, which answers only on an operation that names an owner.
 - **Believed identities and kinds of token.** Every reader of identity, scope or context in this package goes through
@@ -71,6 +74,9 @@ error document is Bitwarden.Server.Sdk.Errors'. Which rows a caller reaches is t
   `AuthenticationFailed`. So a product service whose scheme sets `EventsType`, or whose `Events` is a subclass that
   overrides any of them, stops once the host has started
   (`PersonSessionTokensCheck`): after the hosted services, which a scheme's settings may depend on.
+- **No internals for other packages.** Other packages are released apart from this one, so they use only its public
+  API: `OperationAuthorization.SettledIn` to find an endpoint's settled requirement, and `IVerifiedContextFeature` to
+  set a verified context in a test. `InternalsVisibleTo` names only this package's own tests.
 - **Refusal reasons.** `AuthorizationResultHandler` returns a reason only from this package's own handlers; another
   handler's could name a resource.
 - **Refusals.** `ErrorDocument` writes the standard error document for `AuthorizationResultHandler`,

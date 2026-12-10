@@ -24,6 +24,7 @@ public sealed class CallerProofTests
         "machine" => [new("type", "ServiceAccount"), new("organization", Organization.ToString())],
         "connector" => [new("type", "AccessConnector"), new("organization", Organization.ToString())],
         "send" => [new("type", "Send"), new("sub", "send:a-send"), new("send_id", "a-send")],
+        "service" => [new(InternalCaller.ClientClaim, "internal.gadget-service")],
         _ => [new("sub", "not-a-person")],
     };
 
@@ -99,10 +100,23 @@ public sealed class CallerProofTests
     [Fact]
     public void DomainService_AVerifiedContextToken_IsThatToken()
     {
-        var http = Request();
+        var http = Request(kind: "service");
         ContextHeaders.Keep(http, Verified("a-context-token"));
 
         Assert.Equal("a-context-token", Proof(http, productService: false).SubjectToken);
+    }
+
+    // Only another service's call carries a context token a domain service believes, as IContext reads it.
+    [Theory]
+    [InlineData("person", true)]
+    [InlineData("send", true)]
+    [InlineData("service", false)]
+    public void DomainService_AKeptContextTokenFromAnybodyButAService_IsNone(string kind, bool authenticated)
+    {
+        var http = Request(authenticated: authenticated, kind: kind);
+        ContextHeaders.Keep(http, Verified("a-context-token"));
+
+        Assert.Null(Proof(http, productService: false).SubjectToken);
     }
 
     // Its caller's own bearer token is a service's credential, not proof of whom the call is for.

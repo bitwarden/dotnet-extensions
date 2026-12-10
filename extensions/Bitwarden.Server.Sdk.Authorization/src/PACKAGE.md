@@ -373,6 +373,50 @@ public sealed class PartnerTokens(IHttpClientFactory clients)
 }
 ```
 
+### Test a handler without the pipeline
+
+A test that calls a domain service's handler directly, with no host to verify a context token, sets what that check
+would have left on the request: an `IVerifiedContextFeature` holding the `VerifiedContext`, as a test sets
+`HttpContext.User`. `IContext` reads it only from another service, so the request's user is an internal service's
+token. In `WidgetRequests.cs`, in the test project:
+
+```csharp
+using System.Security.Claims;
+using Bitwarden.Server.Sdk.Authorization;
+using Bitwarden.Server.Sdk.Context;
+using Microsoft.AspNetCore.Http;
+
+public static class WidgetRequests
+{
+    // A call from another service, as the domain service sees it once the context token is verified.
+    public static HttpContext From(Guid organizationId, Guid userId)
+    {
+        var http = new DefaultHttpContext
+        {
+            User = new ClaimsPrincipal(new ClaimsIdentity(
+                [new Claim(InternalCaller.ClientClaim, "internal.gadget-service")],
+                "Bearer")),
+        };
+
+        http.Features.Set<IVerifiedContextFeature>(new VerifiedContextFeature
+        {
+            Context = new VerifiedContext(
+                organizationId,
+                userId,
+                null,
+                new ContextValue(),
+                "a-context-token",
+                ContextToken.Delegated),
+        });
+
+        return http;
+    }
+}
+```
+
+An endpoint's settled `[Authorization]`, the one that demands anything, is what `OperationAuthorization.SettledIn` finds
+in its metadata.
+
 ## Gotchas and constraints
 
 - **Strip the headers only services send at the proxy.** Every proxy must remove `BitwardenHeaders.ServiceOnly` (the
@@ -425,6 +469,9 @@ public sealed class PartnerTokens(IHttpClientFactory clients)
   yourself.
 - **A proxy setting that fails trusts nobody.** A host name in `KnownProxies` that can't be looked up trusts nobody,
   and a network that doesn't parse is ignored.
+- **Production code never sets `IVerifiedContextFeature`.** It is for a test that calls a handler without the pipeline.
+  In a host, the context-header middleware discards whatever an earlier step set, so only a verified context token is
+  believed.
 - **Not AOT-compatible.**
 
 ## Types
@@ -440,6 +487,7 @@ public sealed class PartnerTokens(IHttpClientFactory clients)
 | `NamesOrganizationAttribute`, `NamesProviderAttribute`, `CreatesOrganizationAttribute`, `INamesOrganization`, `INamesProvider`, `RequestNamedOwners` | Owners an operation names that the session doesn't (product services)      |
 | `AcceptsAssertedContextAttribute`                                                                                                                    | Callers whose own word for a person an operation accepts (domain services) |
 | `InternalCaller`                                                                                                                                     | Whether the caller is another service                                      |
+| `IVerifiedContextFeature`, `VerifiedContextFeature`, `VerifiedContext`                                                                               | The verified context of a call from another service, kept on the request   |
 | `FlagSubject`, `ClientHeaders`                                                                                                                       | Whom a token's feature flags are for, and what a client says of itself     |
 | `DiscoveredIssuerTokens`                                                                                                                             | Verifies an access token another OpenID Connect issuer signed              |
 | `CallChainOptions`, `AcceptsReentryAttribute`, `CallReentryException`                                                                                | Calls back into a service while its own request waits                      |
