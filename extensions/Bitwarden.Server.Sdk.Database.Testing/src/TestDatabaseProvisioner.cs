@@ -32,7 +32,7 @@ internal static class TestDatabaseProvisioner
         .CreateLogger("Testcontainers");
 
     // Pinned by digest, so a moved tag can't change what tests run against.
-    private const string SqlServerImage = "mcr.microsoft.com/mssql/server@sha256:c1aa8afe9b06eab64c9774a4802dcd032205d1be785b1fd51e1c0151e7586b74"; // 2022-CU14 (16.0.4135.4)
+    private const string SqlServerImage = "mcr.microsoft.com/mssql/server@sha256:8b39805405ae65bd6342cc9e848ee8fe33f7af819b85899654610c368ebfb901"; // 2025-CU11-GDR1 (17.0.5075.4)
     private const string PostgreSqlImage = "postgres@sha256:02547253a07e6edd0c070caba1d2a019b7dc7df98b948dc9a909e1808eb77024"; // 15.1
     private const string MySqlImage = "mysql@sha256:18dee92bbc23147cf0917a26b079c7b659e1170bd03f2ccc42b91236a02fa34b"; // 8.0.43
 
