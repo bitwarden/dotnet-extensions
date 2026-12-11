@@ -44,7 +44,7 @@ sequenceDiagram
 
     Dev->>Tester: setup [head, default HEAD] [--base, default origin/HEAD]
     Tester->>Repo: Add base/ and head/ worktrees
-    Dev->>Tester: run --provider <provider>
+    Dev->>Tester: run --provider <provider> or --database <name>
     Tester->>Tester: Build both snippets, pick or create the database
     Tester->>Base: dotnet run, with the database and data file in its environment
     Base->>Base: Create migrates, then the snippet writes data and Output

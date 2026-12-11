@@ -30,6 +30,24 @@ public class DatabaseDataAttributeTests
     }
 
     [Fact]
+    public async Task GetDataAsync_SeveralEntriesForAProvider_GiveARowEach()
+    {
+        var configuration = Configuration(
+            ("Databases:0:Type", "Sqlite"),
+            ("Databases:0:ConnectionString", "Data Source=:memory:"),
+            ("Databases:1:Type", "Sqlite"),
+            ("Databases:1:Name", "SqliteOnDisk"),
+            ("Databases:1:ConnectionString", "Data Source=disk.db"));
+
+        var rows = await GetDataAsync(new DatabaseDataAttribute<ScopedServices>(), configuration, [DatabaseProvider.Sqlite]);
+
+        Assert.Equal(["Sqlite", "SqliteOnDisk"], rows.Select(row => row.Label));
+        Assert.Equal(
+            ["Data Source=:memory:", "Data Source=disk.db"],
+            rows.Select(row => Assert.IsType<TestDatabase>(row.GetData()[0]).ConnectionString));
+    }
+
+    [Fact]
     public async Task GetDataAsync_ResolvesParametersFromTheTargetsServices()
     {
         var configuration = Configuration(("Databases:0:Type", "Sqlite"), ("Databases:0:ConnectionString", "Data Source=:memory:"));

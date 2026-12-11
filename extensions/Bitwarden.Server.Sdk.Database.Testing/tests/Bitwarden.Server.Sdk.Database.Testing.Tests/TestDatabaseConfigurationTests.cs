@@ -17,8 +17,8 @@ public class TestDatabaseConfigurationTests
 
         Assert.Equal(
             [
-                new TestDatabaseSettings(DatabaseProvider.SqlServer, true, "Server=localhost"),
-                new TestDatabaseSettings(DatabaseProvider.Sqlite, false, null),
+                new TestDatabaseSettings(DatabaseProvider.SqlServer, "SqlServer", true, "Server=localhost"),
+                new TestDatabaseSettings(DatabaseProvider.Sqlite, "Sqlite", false, null),
             ],
             databases);
     }
@@ -53,14 +53,93 @@ public class TestDatabaseConfigurationTests
     }
 
     [Fact]
-    public void GetDatabases_ProviderListedTwice_Throws()
+    public void GetDatabases_ProviderListedTwiceWithoutNames_Throws()
     {
         var configuration = Configuration(
             ("Databases:0:Type", "MySql"),
-            ("Databases:1:Type", "MySql"));
+            ("Databases:0:ConnectionString", "Server=mysql"),
+            ("Databases:1:Type", "MySql"),
+            ("Databases:1:ConnectionString", "Server=mariadb"));
 
         var exception = Assert.Throws<InvalidOperationException>(() => TestDatabaseConfiguration.GetDatabases(configuration));
-        Assert.Contains("MySql", exception.Message);
+
+        Assert.Equal("MySql is configured more than once under Databases. Give each MySql entry a distinct Name.", exception.Message);
+    }
+
+    [Fact]
+    public void GetDatabases_ProviderListedTwiceWithDistinctNames_ReadsBoth()
+    {
+        var configuration = Configuration(
+            ("Databases:0:Type", "MySql"),
+            ("Databases:0:ConnectionString", "Server=mysql"),
+            ("Databases:1:Type", "MySql"),
+            ("Databases:1:Name", "MariaDb"),
+            ("Databases:1:ConnectionString", "Server=mariadb"));
+
+        var databases = TestDatabaseConfiguration.GetDatabases(configuration);
+
+        Assert.Equal(
+            [
+                new TestDatabaseSettings(DatabaseProvider.MySql, "MySql", true, "Server=mysql"),
+                new TestDatabaseSettings(DatabaseProvider.MySql, "MariaDb", true, "Server=mariadb"),
+            ],
+            databases);
+    }
+
+    [Fact]
+    public void GetDatabases_NameAlreadyUsed_Throws()
+    {
+        var configuration = Configuration(
+            ("Databases:0:Type", "PostgreSql"),
+            ("Databases:1:Type", "Sqlite"),
+            ("Databases:1:Name", "postgresql"));
+
+        var exception = Assert.Throws<InvalidOperationException>(() => TestDatabaseConfiguration.GetDatabases(configuration));
+
+        Assert.Equal("Databases:1:Name 'postgresql' is already used by another entry. Give each entry a distinct Name.", exception.Message);
+    }
+
+    [Fact]
+    public void GetDatabases_EmptyName_Throws()
+    {
+        var configuration = Configuration(
+            ("Databases:0:Type", "Sqlite"),
+            ("Databases:0:Name", " "));
+
+        var exception = Assert.Throws<InvalidOperationException>(() => TestDatabaseConfiguration.GetDatabases(configuration));
+
+        Assert.Equal("Databases:0:Name is empty. Give the entry a name, or leave Name out to use its provider's name.", exception.Message);
+    }
+
+    [Fact]
+    public void GetDatabases_TwoEntriesToCreateForOneProvider_Throws()
+    {
+        var configuration = Configuration(
+            ("Databases:0:Type", "MySql"),
+            ("Databases:1:Type", "MySql"),
+            ("Databases:1:Name", "MariaDb"));
+
+        var exception = Assert.Throws<InvalidOperationException>(() => TestDatabaseConfiguration.GetDatabases(configuration));
+
+        Assert.Equal(
+            "MySql has more than one enabled entry without a ConnectionString (MySql, MariaDb), but one created database " +
+            "is shared by every MySql entry. Give all but one of them a ConnectionString.",
+            exception.Message);
+    }
+
+    [Fact]
+    public void GetDatabases_OneEntryToCreateAndOneConfigured_ReadsBoth()
+    {
+        var configuration = Configuration(
+            ("Databases:0:Type", "MySql"),
+            ("Databases:1:Type", "MySql"),
+            ("Databases:1:Name", "MariaDb"),
+            ("Databases:1:ConnectionString", "Server=mariadb"),
+            ("Databases:2:Type", "MySql"),
+            ("Databases:2:Name", "Disabled"),
+            ("Databases:2:Enabled", "false"));
+
+        Assert.Equal(3, TestDatabaseConfiguration.GetDatabases(configuration).Count);
     }
 
     private static IConfiguration Configuration(params (string Key, string? Value)[] values)

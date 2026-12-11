@@ -23,7 +23,7 @@ internal sealed class IsolatedDatabases : IConfigureNamedOptions<DatabaseOptions
     public IsolatedDatabases(TestDatabase database)
     {
         _database = database;
-        Database = new TestDatabase(database.Provider, WithDatabase(database, TestDatabaseName));
+        Database = new TestDatabase(database.Provider, WithDatabase(database, TestDatabaseName), database.Name);
     }
 
     /// <summary>

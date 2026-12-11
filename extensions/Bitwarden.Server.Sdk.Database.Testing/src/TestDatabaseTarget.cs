@@ -26,12 +26,14 @@ public sealed class TestDatabaseTarget
 
     internal TestDatabaseTarget(
         DatabaseProvider provider,
+        string name,
         string? skipReason,
         string? connectionString,
         IConfiguration configuration,
         Func<DatabaseProvider, Task<string>> provision)
     {
         Provider = provider;
+        Name = name;
         SkipReason = skipReason;
         _connectionString = connectionString;
         _configuration = configuration;
@@ -44,7 +46,13 @@ public sealed class TestDatabaseTarget
     public DatabaseProvider Provider { get; }
 
     /// <summary>
-    /// Why tests shouldn't run against this provider, or <see langword="null"/> when they can.
+    /// The configuration entry's <c>Name</c>, or the provider's name when it has none. Distinct among
+    /// the targets <see cref="TestDatabases.Get(Microsoft.Extensions.Configuration.IConfiguration, IEnumerable{DatabaseProvider})"/> returns.
+    /// </summary>
+    public string Name { get; }
+
+    /// <summary>
+    /// Why tests shouldn't run against this database, or <see langword="null"/> when they can.
     /// </summary>
     public string? SkipReason { get; }
 
@@ -65,7 +73,7 @@ public sealed class TestDatabaseTarget
             throw new InvalidOperationException(SkipReason);
         }
 
-        return new TestDatabase(Provider, CreatedForTests ? await _provision(Provider) : _connectionString!);
+        return new TestDatabase(Provider, CreatedForTests ? await _provision(Provider) : _connectionString!, Name);
     }
 
     /// <summary>
@@ -189,7 +197,7 @@ public sealed class TestDatabaseTarget
     }
 
     /// <inheritdoc />
-    public override string ToString() => Provider.ToString();
+    public override string ToString() => Name;
 
     /// <summary>
     /// Migrates each schema in <paramref name="keys"/>. With a <paramref name="cacheKey"/>, each schema

@@ -16,15 +16,16 @@ Both read the databases to use from the same configuration.
 
 ## Configuring databases
 
-List the databases under `Databases`, one entry per provider:
+List the databases under `Databases`:
 
 ```json
 {
   "Databases": [
     { "Type": "SqlServer", "ConnectionString": "Server=localhost;User Id=sa;Password=…;TrustServerCertificate=true" },
     { "Type": "PostgreSql" },
-    { "Type": "MySql", "Enabled": false },
-    { "Type": "Sqlite" }
+    { "Type": "MySql", "ConnectionString": "Server=localhost;Uid=root;Pwd=…" },
+    { "Type": "MySql", "Name": "MariaDb", "ConnectionString": "Server=localhost;Port=4306;Uid=root;Pwd=…" },
+    { "Type": "Sqlite", "Enabled": false }
   ]
 }
 ```
@@ -32,8 +33,9 @@ List the databases under `Databases`, one entry per provider:
 | Key | Default | Description |
 |-----|---------|-------------|
 | `Type` | *(required)* | `SqlServer`, `PostgreSql` (or `Postgres`), `MySql` or `Sqlite` |
+| `Name` | the `Type` | Labels the entry's test rows. Needed to list a provider more than once, such as MySQL and MariaDB |
 | `ConnectionString` | *(none)* | The database to use. Leave it out to have one created for you |
-| `Enabled` | `true` | `false` skips the provider without removing its entry |
+| `Enabled` | `true` | `false` skips the entry without removing it |
 
 A provider with no `ConnectionString` gets a database of its own: a container for SQL Server,
 PostgreSQL and MySQL, which needs Docker, and a temporary file for SQLite. It is created the first time
@@ -42,7 +44,9 @@ something needs it, and shared for the rest of the process. A provider that isn'
 The connection string of a created database always names a database: `bwtest` for SQL Server, which is
 created in the container, and the image's own default for PostgreSQL (`postgres`) and MySQL (`test`).
 
-Listing a provider twice is an error.
+A provider may be listed more than once if each of its entries has a distinct `Name`. Names are compared
+without regard to case, and two entries sharing one is an error. Only one of a provider's enabled entries may
+leave out its `ConnectionString`, because the database created for it is shared by the whole provider.
 
 ## Running tests against every database
 
@@ -109,10 +113,11 @@ A project with more than one services type can give each its own alias, such as 
 
 ### What each row gets
 
-Each provider gives a row labelled with its name. A provider that isn't configured, or is disabled, gives
-a skipped row saying so. A provider whose services can't be built, because its container won't start, a
-migration fails, or `ConfigureServices` throws, fails its own row with that error; the other providers'
-rows still run.
+Each entry gives a row labelled with its `Name`, which a test reads from `TestDatabase.Name`. A provider
+that isn't configured gives one skipped row, and a disabled entry a skipped row, each saying so. An entry
+whose services can't be built, because its container won't start, a
+migration fails, or `ConfigureServices` throws, fails its own row with that error; the other rows still
+run.
 
 Every parameter is resolved from the row's services, inside a scope that lasts as long as the test, so
 scoped services such as a `DbContext` can be parameters. Before `ConfigureServices` runs, the services
@@ -129,7 +134,7 @@ Rows are built when the theory runs, not during discovery, because building one 
 
 ### Isolated databases
 
-By default every test in the process shares one database per provider, so tests see each other's data
+By default every test in the process shares each entry's database, so tests see each other's data
 and must not assume empty tables. Set `Isolated = true` on the attribute, or pass `isolated: true` to `CreateServicesAsync`, to give
 a test databases of its own instead:
 
@@ -153,7 +158,7 @@ Isolated and shared tests can be mixed freely; they never touch each other's dat
 ### Other test frameworks
 
 The attribute is a loop over two helpers, which you can use directly. `TestDatabases.Get` returns a
-`TestDatabaseTarget` per provider. One with a `SkipReason` is one the tests shouldn't run against; for
+`TestDatabaseTarget` per entry, plus a skipped one for each provider with no entry. One with a `SkipReason` is one the tests shouldn't run against; for
 any other, `CreateServicesAsync` builds the same services the attribute's rows get:
 
 ```csharp
