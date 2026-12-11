@@ -19,26 +19,40 @@ internal static class MigrationTestDatabase
             .Build();
 
     /// <summary>
-    /// The enabled database for <paramref name="provider"/>, or the only enabled database when no
-    /// provider is named.
+    /// The enabled database named <paramref name="name"/>, or else the only enabled database for
+    /// <paramref name="provider"/>, or else the only enabled database.
     /// </summary>
-    public static TestDatabaseTarget Select(IConfiguration configuration, DatabaseProvider? provider)
+    public static TestDatabaseTarget Select(IConfiguration configuration, DatabaseProvider? provider, string? name)
     {
-        if (provider is not null)
+        var targets = TestDatabases.Get(configuration, provider is null ? null : [provider.Value]);
+
+        if (name is not null)
         {
-            var target = TestDatabases.Get(configuration, [provider.Value])[0];
-            return target.SkipReason is null
-                ? target
-                : throw new InvalidOperationException($"{provider} is not an enabled database under Databases.");
+            var configured = TestDatabaseConfiguration.GetDatabases(configuration);
+            var setting = configured.FirstOrDefault(database => string.Equals(database.Name, name, StringComparison.OrdinalIgnoreCase))
+                ?? throw new InvalidOperationException(
+                    $"No database under Databases is named '{name}'. Use one of: {string.Join(", ", configured.Select(database => database.Name))}.");
+
+            if (provider is not null && setting.Provider != provider)
+            {
+                throw new InvalidOperationException($"{setting.Name} is a {setting.Provider} database, not {provider}. Leave out --provider, or pass {setting.Provider}.");
+            }
+
+            var named = targets.Single(target => target.Name == setting.Name);
+            return named.SkipReason is null
+                ? named
+                : throw new InvalidOperationException($"{named.SkipReason}. Enable it under Databases to run against it.");
         }
 
-        var enabled = TestDatabases.Get(configuration).Where(t => t.SkipReason is null).ToList();
+        var enabled = targets.Where(target => target.SkipReason is null).ToList();
         return enabled.Count switch
         {
             1 => enabled[0],
-            0 => throw new InvalidOperationException("No database is enabled under Databases."),
+            0 => throw new InvalidOperationException(provider is null
+                ? "No database is enabled under Databases."
+                : $"No {provider} database is enabled under Databases."),
             _ => throw new InvalidOperationException(
-                $"More than one database is enabled ({string.Join(", ", enabled)}); choose one with --provider."),
+                $"More than one database is enabled ({string.Join(", ", enabled)}); choose one with --database."),
         };
     }
 

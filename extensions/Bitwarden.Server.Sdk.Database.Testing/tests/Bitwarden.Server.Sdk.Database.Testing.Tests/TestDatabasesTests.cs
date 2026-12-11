@@ -61,6 +61,25 @@ public class TestDatabasesTests
         Assert.Throws<InvalidOperationException>(() => TestDatabases.Get(configuration));
     }
 
+    [Fact]
+    public void Get_SeveralEntriesForAProvider_ReturnsATargetForEach()
+    {
+        var configuration = Configuration(
+            ("Databases:0:Type", "MySql"),
+            ("Databases:0:ConnectionString", "Server=mysql"),
+            ("Databases:1:Type", "Sqlite"),
+            ("Databases:2:Type", "MySql"),
+            ("Databases:2:Name", "MariaDb"),
+            ("Databases:2:ConnectionString", "Server=mariadb"),
+            ("Databases:2:Enabled", "false"));
+
+        var targets = TestDatabases.Get(configuration, [DatabaseProvider.MySql, DatabaseProvider.Sqlite]);
+
+        Assert.Equal(["MySql", "MariaDb", "Sqlite"], targets.Select(target => target.Name));
+        Assert.All(targets.Take(2), target => Assert.Equal(DatabaseProvider.MySql, target.Provider));
+        Assert.Equal([null, "MariaDb is disabled", null], targets.Select(target => target.SkipReason));
+    }
+
     private static IConfiguration Configuration(params (string Key, string? Value)[] values)
         => new ConfigurationBuilder()
             .AddInMemoryCollection(values.Select(v => KeyValuePair.Create(v.Key, v.Value)))

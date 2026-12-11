@@ -24,7 +24,9 @@ internal static class TestDatabaseConfiguration
             .Build());
 
     /// <summary>
-    /// The entries under <c>Databases</c>, at most one per provider.
+    /// The entries under <c>Databases</c>. A provider may have several, each with a distinct name, but at
+    /// most one of a provider's enabled entries may leave out its connection string, because the
+    /// database created for it is shared by the whole provider.
     /// </summary>
     public static IReadOnlyList<TestDatabaseSettings> GetDatabases(IConfiguration configuration)
     {
@@ -40,15 +42,41 @@ internal static class TestDatabaseConfiguration
                     $"Use one of: {string.Join(", ", Enum.GetNames<DatabaseProvider>())}.");
             }
 
-            if (databases.Exists(d => d.Provider == provider))
+            var configuredName = section["Name"];
+            if (configuredName is not null && string.IsNullOrWhiteSpace(configuredName))
             {
-                throw new InvalidOperationException($"{provider} is configured more than once under Databases.");
+                throw new InvalidOperationException(
+                    $"Databases:{section.Key}:Name is empty. Give the entry a name, or leave Name out to use its provider's name.");
+            }
+
+            var name = configuredName ?? provider.ToString();
+            if (databases.Exists(database => string.Equals(database.Name, name, StringComparison.OrdinalIgnoreCase)))
+            {
+                throw new InvalidOperationException(configuredName is null
+                    ? $"{provider} is configured more than once under Databases. Give each {provider} entry a distinct Name."
+                    : $"Databases:{section.Key}:Name '{name}' is already used by another entry. Give each entry a distinct Name.");
             }
 
             databases.Add(new TestDatabaseSettings(
                 provider,
+                name,
                 section.GetValue("Enabled", defaultValue: true),
                 section["ConnectionString"]));
+        }
+
+        foreach (var provider in Enum.GetValues<DatabaseProvider>())
+        {
+            var created = databases
+                .Where(database => database.Provider == provider && database.Enabled && string.IsNullOrEmpty(database.ConnectionString))
+                .Select(database => database.Name)
+                .ToList();
+
+            if (created.Count > 1)
+            {
+                throw new InvalidOperationException(
+                    $"{provider} has more than one enabled entry without a ConnectionString ({string.Join(", ", created)}), " +
+                    $"but one created database is shared by every {provider} entry. Give all but one of them a ConnectionString.");
+            }
         }
 
         return databases;

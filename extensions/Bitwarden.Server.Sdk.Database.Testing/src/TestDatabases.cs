@@ -30,13 +30,15 @@ public static class TestDatabases
         => TestDatabaseConfiguration.ForTestAssembly(testAssembly);
 
     /// <summary>
-    /// One target per provider, in the order given. A provider that isn't configured, or is
-    /// disabled, gives a target with a <see cref="TestDatabaseTarget.SkipReason"/>.
+    /// One target per configured entry, grouped by provider in the order given, and in configuration
+    /// order within a provider. A provider with no entry gives one target, and an entry that is
+    /// disabled gives a target, with a <see cref="TestDatabaseTarget.SkipReason"/>.
     /// </summary>
     /// <param name="configuration">Configuration holding a <c>Databases</c> section.</param>
     /// <param name="providers">The providers to return targets for. Defaults to all of them.</param>
     /// <exception cref="InvalidOperationException">
-    /// An entry names an unknown provider, or a provider is listed more than once.
+    /// An entry names an unknown provider, two entries share a name, or a provider has more than one
+    /// enabled entry without a connection string.
     /// </exception>
     public static IReadOnlyList<TestDatabaseTarget> Get(
         IConfiguration configuration,
@@ -48,18 +50,23 @@ public static class TestDatabases
         IEnumerable<DatabaseProvider>? providers,
         Func<DatabaseProvider, Task<string>> provision)
     {
-        var settings = TestDatabaseConfiguration.GetDatabases(configuration).ToDictionary(d => d.Provider);
+        var settings = TestDatabaseConfiguration.GetDatabases(configuration);
 
         return (providers ?? Enum.GetValues<DatabaseProvider>())
             .Distinct()
-            .Select(provider => settings.TryGetValue(provider, out var setting)
-                ? new TestDatabaseTarget(
-                    provider,
-                    setting.Enabled ? null : $"{provider} is disabled",
-                    setting.ConnectionString,
-                    configuration,
-                    provision)
-                : new TestDatabaseTarget(provider, $"{provider} is not configured", null, configuration, provision))
+            .SelectMany(provider =>
+            {
+                var entries = settings.Where(setting => setting.Provider == provider).ToList();
+                return entries.Count == 0
+                    ? [new TestDatabaseTarget(provider, provider.ToString(), $"{provider} is not configured", null, configuration, provision)]
+                    : entries.Select(setting => new TestDatabaseTarget(
+                        provider,
+                        setting.Name,
+                        setting.Enabled ? null : $"{setting.Name} is disabled",
+                        setting.ConnectionString,
+                        configuration,
+                        provision));
+            })
             .ToList();
     }
 }

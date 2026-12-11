@@ -23,6 +23,21 @@ public class TestDatabaseTargetTests
     }
 
     [Fact]
+    public async Task GetDatabaseAsync_NamedEntry_CarriesItsName()
+    {
+        var target = Assert.Single(TestDatabases.Get(
+            Configuration(("Databases:0:Type", "MySql"), ("Databases:0:Name", "MariaDb"), ("Databases:0:ConnectionString", "Server=mariadb")),
+            [DatabaseProvider.MySql],
+            s_noProvisioning));
+
+        var database = await target.GetDatabaseAsync();
+
+        Assert.Equal("MariaDb", target.Name);
+        Assert.Equal("MariaDb", database.Name);
+        Assert.Equal(DatabaseProvider.MySql, database.Provider);
+    }
+
+    [Fact]
     public async Task GetDatabaseAsync_NoConnectionString_IsProvisioned()
     {
         var target = Target(
