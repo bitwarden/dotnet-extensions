@@ -11,7 +11,7 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" Version="[18.12.0]" />
     <PackageReference Include="xunit.v3.mtp-v2" Version="[3.2.2]" />
-    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" Version="[10.11.0]" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" Version="[11.0.1]" />
     <!-- A Redis of its own, for the per-address counts every instance of a service shares. -->
     <PackageReference Include="Testcontainers" Version="[4.16.0]" />
   </ItemGroup>
