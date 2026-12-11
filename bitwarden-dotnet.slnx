@@ -132,6 +132,13 @@
   <Folder Name="/extensions/Bitwarden.Server.Sdk.RateLimiting/tests/">
     <Project Path="extensions/Bitwarden.Server.Sdk.RateLimiting/tests/Bitwarden.Server.Sdk.RateLimiting.Tests/Bitwarden.Server.Sdk.RateLimiting.Tests.csproj" />
   </Folder>
+  <Folder Name="/extensions/Bitwarden.Server.Sdk.Resources.Caching/">
+    <Project Path="extensions/Bitwarden.Server.Sdk.Resources.Caching/src/Bitwarden.Server.Sdk.Resources.Caching.csproj" />
+  </Folder>
+  <Folder Name="/extensions/Bitwarden.Server.Sdk.Resources.Caching/tests/">
+    <Project Path="extensions/Bitwarden.Server.Sdk.Resources.Caching/tests/Bitwarden.Server.Sdk.Resources.Caching.Generated.Tests/Bitwarden.Server.Sdk.Resources.Caching.Generated.Tests.csproj" />
+    <Project Path="extensions/Bitwarden.Server.Sdk.Resources.Caching/tests/Bitwarden.Server.Sdk.Resources.Caching.Tests/Bitwarden.Server.Sdk.Resources.Caching.Tests.csproj" />
+  </Folder>
   <Folder Name="/extensions/Bitwarden.Server.Sdk.Resources.Caching.Abstractions/">
     <Project Path="extensions/Bitwarden.Server.Sdk.Resources.Caching.Abstractions/src/Bitwarden.Server.Sdk.Resources.Caching.Abstractions.csproj" />
   </Folder>
