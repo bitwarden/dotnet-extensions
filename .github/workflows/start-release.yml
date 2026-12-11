@@ -18,6 +18,8 @@ on:
           - Bitwarden.Server.Sdk.Context
           - Bitwarden.Server.Sdk.CryptoPrimitives
           - Bitwarden.Server.Sdk.Database
+          - Bitwarden.Server.Sdk.Database.Testing
+          - Bitwarden.Server.Sdk.Database.Testing.Tool
           - Bitwarden.Server.Sdk.Environment
           - Bitwarden.Server.Sdk.Errors
           - Bitwarden.Server.Sdk.Features
