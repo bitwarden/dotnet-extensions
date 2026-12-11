@@ -33,7 +33,7 @@ sequenceDiagram
         Receiver->>Handler: Hand over the raw command
         Handler->>Consumer: Decoded envelope, fresh scope
         Consumer-->>Handler: Returns or throws
-        Handler->>Broker: Complete, or return for redelivery
+        Handler->>Broker: Complete; after a throw, return for redelivery<br/>while MaxDeliveries allows, else dead-letter
     else No consumer for the family
         Receiver->>Broker: Dead-letter
     end
@@ -69,7 +69,7 @@ uniquely names the receiver.
 `AddCommandConsumer<TPayload, TCeiling, TConsumer>`) registers the appropriate backend at service-resolution time
 based on `MessagingOptions`:
 
-1. `AzureServiceBusConnectionString` set → Azure Service Bus
+1. `AzureServiceBusConnectionString` or `AzureServiceBusFullyQualifiedNamespace` set → Azure Service Bus
 2. `RabbitUri` set → RabbitMQ
 3. Neither set → in-memory `System.Threading.Channels`
 
@@ -97,6 +97,32 @@ expected shape is driven by two design choices:
   rather than senders using the default exchange, because RabbitMQ grants publishing per exchange:
   write on the default exchange reaches every queue. The family travels in the
   `x-bw-payload-family` header.
+
+## Azure Service Bus lock renewal
+
+`AzureServiceBusReceiver` starts an `AzureServiceBusLockRenewal` for each message it receives. It renews at
+half the remaining lock time until the message is settled or `MessagingOptions.MaxLockRenewalDuration`
+passes. Every settlement stops the renewal and waits for a renewal under way before it talks to the
+broker, so the two never overlap. RabbitMQ and the in-memory backend have no lock to renew.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Broker as Message broker
+    participant Receiver as Receiving service<br/>queue receiver
+    participant Renewal as Receiving service<br/>lock renewal
+    participant Consumer as Receiving service<br/>consumer
+    Broker->>Receiver: Deliver one message under a lock
+    Receiver->>Renewal: Start renewing
+    Receiver->>Consumer: Hand over the message
+    loop At half the remaining lock time, up to MaxLockRenewalDuration
+        Renewal->>Broker: Renew the lock
+    end
+    Consumer-->>Receiver: Handler returns or throws, then any retry wait
+    Receiver->>Renewal: Stop, and wait for a renewal under way
+    Receiver->>Broker: Complete, return, or dead-letter
+    Note over Renewal: A failed renewal stops the loop<br/>and logs nothing
+```
 
 ## Shutdown and escrow
 

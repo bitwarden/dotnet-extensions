@@ -98,4 +98,9 @@ public static class ErrorTitles
     /// Title for <see cref="ErrorCodes.Forbidden"/>.
     /// </summary>
     public const string Forbidden = "The caller is not permitted to do this.";
+
+    /// <summary>
+    /// Title for <see cref="ErrorCodes.TooManyRequests"/>.
+    /// </summary>
+    public const string TooManyRequests = "Too many requests.";
 }

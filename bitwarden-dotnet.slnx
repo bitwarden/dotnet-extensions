@@ -24,6 +24,12 @@
   <Folder Name="/extensions/Bitwarden.Server.Sdk.Authentication/tests/">
     <Project Path="extensions/Bitwarden.Server.Sdk.Authentication/tests/Bitwarden.Server.Sdk.Authentication.Tests/Bitwarden.Server.Sdk.Authentication.Tests.csproj" />
   </Folder>
+  <Folder Name="/extensions/Bitwarden.Server.Sdk.Authorization/">
+    <Project Path="extensions/Bitwarden.Server.Sdk.Authorization/src/Bitwarden.Server.Sdk.Authorization.csproj" />
+  </Folder>
+  <Folder Name="/extensions/Bitwarden.Server.Sdk.Authorization/tests/">
+    <Project Path="extensions/Bitwarden.Server.Sdk.Authorization/tests/Bitwarden.Server.Sdk.Authorization.Tests/Bitwarden.Server.Sdk.Authorization.Tests.csproj" />
+  </Folder>
   <Folder Name="/extensions/Bitwarden.Server.Sdk.Caching/">
     <Project Path="extensions/Bitwarden.Server.Sdk.Caching/src/Bitwarden.Server.Sdk.Caching.csproj" />
   </Folder>
@@ -119,6 +125,18 @@
   </Folder>
   <Folder Name="/extensions/Bitwarden.Server.Sdk.PasswordHashing/tests/">
     <Project Path="extensions/Bitwarden.Server.Sdk.PasswordHashing/tests/Bitwarden.Server.Sdk.PasswordHashing.Tests/Bitwarden.Server.Sdk.PasswordHashing.Tests.csproj" />
+  </Folder>
+  <Folder Name="/extensions/Bitwarden.Server.Sdk.RateLimiting/">
+    <Project Path="extensions/Bitwarden.Server.Sdk.RateLimiting/src/Bitwarden.Server.Sdk.RateLimiting.csproj" />
+  </Folder>
+  <Folder Name="/extensions/Bitwarden.Server.Sdk.RateLimiting/tests/">
+    <Project Path="extensions/Bitwarden.Server.Sdk.RateLimiting/tests/Bitwarden.Server.Sdk.RateLimiting.Tests/Bitwarden.Server.Sdk.RateLimiting.Tests.csproj" />
+  </Folder>
+  <Folder Name="/extensions/Bitwarden.Server.Sdk.Resources.Caching.Abstractions/">
+    <Project Path="extensions/Bitwarden.Server.Sdk.Resources.Caching.Abstractions/src/Bitwarden.Server.Sdk.Resources.Caching.Abstractions.csproj" />
+  </Folder>
+  <Folder Name="/extensions/Bitwarden.Server.Sdk.Resources.Caching.Abstractions/tests/">
+    <Project Path="extensions/Bitwarden.Server.Sdk.Resources.Caching.Abstractions/tests/Bitwarden.Server.Sdk.Resources.Caching.Abstractions.Tests/Bitwarden.Server.Sdk.Resources.Caching.Abstractions.Tests.csproj" />
   </Folder>
   <Folder Name="/extensions/Bitwarden.Server.Sdk.RestrictedDependencies/">
     <Project Path="extensions/Bitwarden.Server.Sdk.RestrictedDependencies/src/Bitwarden.Server.Sdk.RestrictedDependencies.csproj" />
