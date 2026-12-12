@@ -13,7 +13,11 @@ namespace Bitwarden.Server.Sdk.RateLimiting;
 /// </summary>
 internal sealed class IpRateLimiting
 {
-    private const string PeriodForm = "a whole number without a leading zero or spaces, then s (seconds), m (minutes), h (hours) or d (days), for example 1m";
+    private const string PeriodForm = "a whole number without a leading zero or spaces, then s (seconds), m (minutes), h (hours) or d (days) in lower case, for example 1m, for a period of at most 365 days";
+
+    // A fixed window longer than a year limits nothing a shorter one doesn't, and the bound keeps every period well
+    // within what a TimeSpan, a window's end and a Redis expiry can hold.
+    private static readonly TimeSpan LongestPeriod = TimeSpan.FromDays(365);
 
     private readonly IpRateLimitOptions _options;
     private readonly bool _enabled;
@@ -167,29 +171,29 @@ internal sealed class IpRateLimiting
     }
 
     /// <summary>
-    /// A rule's period text: <c>1s</c>, <c>1m</c>, <c>60m</c>, <c>1h</c>, <c>1d</c>. Strict: no spaces, sign or
-    /// leading zero.
+    /// A rule's period text: <c>1s</c>, <c>1m</c>, <c>60m</c>, <c>1h</c>, <c>1d</c>, at most 365 days. Strict: no
+    /// spaces, sign or leading zero, and the unit in lower case.
     /// </summary>
     internal static TimeSpan Period(string text)
     {
-        var value = text.ToLowerInvariant();
+        var unit = text.Length < 2 ? TimeSpan.Zero : text[^1] switch
+        {
+            's' => TimeSpan.FromSeconds(1),
+            'm' => TimeSpan.FromMinutes(1),
+            'h' => TimeSpan.FromHours(1),
+            'd' => TimeSpan.FromDays(1),
+            _ => TimeSpan.Zero,
+        };
 
-        if (value.Length < 2
-            || value[0] == '0'
-            || !int.TryParse(value[..^1], NumberStyles.None, CultureInfo.InvariantCulture, out var count)
-            || count <= 0)
+        if (unit == TimeSpan.Zero
+            || text[0] == '0'
+            || !int.TryParse(text.AsSpan(0, text.Length - 1), NumberStyles.None, CultureInfo.InvariantCulture, out var count)
+            || count > LongestPeriod.Ticks / unit.Ticks)
         {
             throw new InvalidOperationException($"'{text}' is not a rate limit period. Write {PeriodForm}.");
         }
 
-        return value[^1] switch
-        {
-            's' => TimeSpan.FromSeconds(count),
-            'm' => TimeSpan.FromMinutes(count),
-            'h' => TimeSpan.FromHours(count),
-            'd' => TimeSpan.FromDays(count),
-            _ => throw new InvalidOperationException($"'{text}' is not a rate limit period. Write {PeriodForm}."),
-        };
+        return TimeSpan.FromTicks(unit.Ticks * count);
     }
 
     /// <summary>
@@ -227,8 +231,9 @@ internal sealed class IpRateLimiting
 
     /// <summary>
     /// An <see cref="IpRateLimitOptions.IpWhitelist"/> entry: an address, or a network in CIDR (Classless Inter-Domain
-    /// Routing) notation. Strict: an IPv4 address is the four decimal octets it parses to, and a prefix length has no
-    /// sign, spaces or leading zero.
+    /// Routing) notation. Strict: an IPv4 address is the four decimal octets it parses to; an IPv6 address has no
+    /// brackets, port or zone, and doesn't carry an IPv4 address; a prefix length has no sign, spaces or leading zero;
+    /// and a network's address has no bits set past its prefix.
     /// </summary>
     private static IPNetwork Network(string text)
     {
@@ -237,8 +242,12 @@ internal sealed class IpRateLimiting
 
         // IPAddress.TryParse also reads legacy IPv4 forms ("10" as 0.0.0.10, "010.0.0.0" as 8.0.0.0), which would
         // whitelist an address the operator didn't write: an IPv4 entry must be the four decimal octets it parses to.
+        // It reads IPv6 loosely too: "[2001:db8::1]:443" drops the port, "2001:db8::1%eth0" the zone, and
+        // "::ffff:10.0.0.1" is an entry no client matches, as a client's IPv4 address carried in IPv6 is counted as IPv4.
         if (IPAddress.TryParse(addressText, out var address)
-            && (address.AddressFamily != AddressFamily.InterNetwork || address.ToString() == addressText))
+            && (address.AddressFamily == AddressFamily.InterNetwork
+                ? address.ToString() == addressText
+                : !address.IsIPv4MappedToIPv6 && addressText.AsSpan().IndexOfAny('[', '%') < 0))
         {
             if (slash < 0)
             {
@@ -249,7 +258,9 @@ internal sealed class IpRateLimiting
 
             if (int.TryParse(prefixText, NumberStyles.None, CultureInfo.InvariantCulture, out var prefixLength)
                 && prefixLength.ToString(CultureInfo.InvariantCulture) == prefixText
-                && IPNetwork.TryParse(text, out var network))
+                && IPNetwork.TryParse(text, out var network)
+                // IPNetwork.TryParse clears the bits past the prefix, so "10.0.0.1/8" would whitelist all of 10.0.0.0/8.
+                && network.BaseAddress.Equals(address))
             {
                 return network;
             }
@@ -257,7 +268,7 @@ internal sealed class IpRateLimiting
 
         throw new InvalidOperationException(
             $"'{text}' in IpRateLimitOptions:IpWhitelist is neither an IP address nor a network in CIDR (Classless Inter-Domain Routing) notation. "
-            + "Write an IPv4 address as four decimal numbers (10.0.0.1), an IPv6 address (2001:db8::1), or a network as an address, a slash "
-            + "and a prefix length (10.0.0.0/8).");
+            + "Write an IPv4 address as four decimal numbers (10.0.0.1), never mapped into IPv6; an IPv6 address without brackets, port or "
+            + "zone (2001:db8::1); or a network as its first address, a slash and a prefix length (10.0.0.0/8).");
     }
 }

@@ -39,7 +39,7 @@ dotnet add package Bitwarden.Server.Sdk.RateLimiting
   header and the standard error document.
 - **Matching.** `Endpoint` is `*` or `verb:path`, with `*` for any run of characters and `?` for any one. It is
   matched without case, against the path as sent and the path without a trailing slash and with repeated slashes
-  collapsed. `EndpointWhitelist` entries match only the normalized path, so write them without a trailing slash. `Period` is a number followed by `s`, `m`, `h` or `d`.
+  collapsed. `EndpointWhitelist` entries match only the normalized path, so write them without a trailing slash. `Period` is a whole number followed by `s`, `m`, `h` or `d` in lower case, at most 365 days.
 - **Counting.** Windows are fixed: one opens with a bucket's first request and lasts the period. Of the rules a request
   matches, the lowest limit for each period counts, shortest period first, and counting stops at the first over its
   limit, so a refused request doesn't spend the longer periods' allowances.
@@ -139,9 +139,10 @@ under Key concepts to rules you define.
 ## Gotchas and constraints
 
 - **Your service network.** List it in `IpWhitelist`: services call each other and fetch their own tokens.
-- **Bad settings stop the host.** A `Period` that doesn't parse, an `IpWhitelist` entry that is neither an address nor
-  a CIDR network, or a Redis connection string that doesn't parse throws when the middleware is built, so the host
-  doesn't start.
+- **Bad settings stop the host.** A `Period` that doesn't parse or is over 365 days, an `IpWhitelist` entry that is
+  neither an address nor a CIDR network (an IPv4 address as four decimal numbers and never mapped into IPv6, an IPv6
+  address without brackets, port or zone, a network as its first address), or a Redis connection string that doesn't
+  parse throws when the middleware is built, so the host doesn't start.
 - **Shared counts hold keyed digests of addresses.** Keys are `{service}:ip-rate-limit:{derived key}`, the bucket
   derived with `CacheKey.DeriveCacheKey` and `RateLimiting:Secret`, and expire with their window. Without the secret,
   reading the Redis doesn't reveal an address, though counts and their timing still show: keep the secret and the

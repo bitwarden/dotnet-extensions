@@ -216,6 +216,21 @@ public sealed class IpRateLimitingTests
         Assert.Equal("b", read);
     }
 
+    // Reading the form buffers the body, so the limiter reads it only for a rule that names grants.
+    [Fact]
+    public async Task ARuleWithoutGrants_LeavesTheFormUnread()
+    {
+        var limits = Limits(Rule("post:/connect/token", "1m", 5));
+        var http = Request("POST", "/connect/token", Browser, "grant_type=password&username=a");
+        var body = new FailingBody(new IOException("The limiter read the body."));
+        http.Request.Body = body;
+
+        await new IpRateLimitMiddleware(_ => Task.CompletedTask, limits).InvokeAsync(http);
+
+        Assert.Equal(200, http.Response.StatusCode);
+        Assert.Same(body, http.Request.Body);
+    }
+
     // Joined, a repeated grant_type reads as "password,password", which no rule lists, while the
     // endpoint binds the first value and serves a password sign-in. A form naming no single grant counts.
     [Theory]
@@ -442,6 +457,11 @@ public sealed class IpRateLimitingTests
     [InlineData("60m", 3600)]
     [InlineData("1h", 3600)]
     [InlineData("1d", 86400)]
+    // The longest period, in each unit.
+    [InlineData("31536000s", 31536000)]
+    [InlineData("525600m", 31536000)]
+    [InlineData("8760h", 31536000)]
+    [InlineData("365d", 31536000)]
     public void Periods_ReadInSeconds(string text, int seconds)
     {
         Assert.Equal(TimeSpan.FromSeconds(seconds), IpRateLimiting.Period(text));
@@ -460,17 +480,30 @@ public sealed class IpRateLimitingTests
     [InlineData("01m")]
     [InlineData(" 1m")]
     [InlineData("1m ")]
+    // AspNetCoreRateLimit, whose settings these are, refuses an upper-case unit.
+    [InlineData("1S")]
+    [InlineData("1M")]
+    [InlineData("1H")]
+    [InlineData("1D")]
+    // Longer than 365 days, in each unit, and too long for a TimeSpan.
+    [InlineData("31536001s")]
+    [InlineData("525601m")]
+    [InlineData("8761h")]
+    [InlineData("366d")]
+    [InlineData("2147483647d")]
     public void Periods_NotANumberAndAUnit_Throw(string text)
     {
         var exception = Assert.Throws<InvalidOperationException>(() => IpRateLimiting.Period(text));
 
         Assert.Equal(
-            $"'{text}' is not a rate limit period. Write a whole number without a leading zero or spaces, then s (seconds), m (minutes), h (hours) or d (days), for example 1m.",
+            $"'{text}' is not a rate limit period. Write a whole number without a leading zero or spaces, then s (seconds), m (minutes), h (hours) or d (days) in lower case, for example 1m, for a period of at most 365 days.",
             exception.Message);
     }
 
     // Strict: IPAddress.TryParse's legacy IPv4 forms ("10" as 0.0.0.10, "010.0.0.0" as 8.0.0.0) would whitelist an
-    // address the operator didn't write, and a prefix length takes no sign, spaces or leading zero.
+    // address the operator didn't write, and a prefix length takes no sign, spaces or leading zero. An IPv6 entry takes no
+    // brackets, port or zone, an IPv4 address mapped into IPv6 never matches (a client's is counted as IPv4), and a
+    // network with bits set past its prefix would whitelist more than the address written.
     [Theory]
     [InlineData("not-an-address")]
     [InlineData("10")]
@@ -484,6 +517,15 @@ public sealed class IpRateLimitingTests
     [InlineData("10.0.0.0/+8")]
     [InlineData("10.0.0.0/ 8")]
     [InlineData("10.0.0.0/")]
+    [InlineData("10.0.0.1/8")]
+    [InlineData("2001:db8::1/32")]
+    [InlineData("[2001:db8::1]")]
+    [InlineData("[2001:db8::1]:443")]
+    [InlineData("[2001:db8::]/32")]
+    [InlineData("2001:db8::1%5")]
+    [InlineData("2001:db8::1%eth0")]
+    [InlineData("::ffff:10.0.0.1")]
+    [InlineData("::ffff:10.0.0.0/104")]
     public void AWhitelistEntry_NeitherAddressNorNetwork_Throws(string entry)
     {
         var exception = Assert.Throws<InvalidOperationException>(
@@ -491,8 +533,8 @@ public sealed class IpRateLimitingTests
 
         Assert.Equal(
             $"'{entry}' in IpRateLimitOptions:IpWhitelist is neither an IP address nor a network in CIDR (Classless Inter-Domain Routing) notation. "
-            + "Write an IPv4 address as four decimal numbers (10.0.0.1), an IPv6 address (2001:db8::1), or a network as an address, a slash "
-            + "and a prefix length (10.0.0.0/8).",
+            + "Write an IPv4 address as four decimal numbers (10.0.0.1), never mapped into IPv6; an IPv6 address without brackets, port or "
+            + "zone (2001:db8::1); or a network as its first address, a slash and a prefix length (10.0.0.0/8).",
             exception.Message);
     }
 
@@ -517,6 +559,20 @@ public sealed class IpRateLimitingTests
 
         Assert.Equal(200, await Send(limits, "POST", "/connect/token"));
         Assert.Equal(429, await Send(limits, "POST", "/connect/token"));
+    }
+
+    // Existing settings spell a whitelisted endpoint in any case, and with stray spaces.
+    [Fact]
+    public async Task AWhitelistedEndpoint_IsMatchedWithoutCase()
+    {
+        var limits = Limits(new IpRateLimitOptions
+        {
+            EndpointWhitelist = [" POST:/Connect/Token "],
+            GeneralRules = [Rule("*", "1m", 1)],
+        });
+
+        Assert.Equal(200, await Send(limits, "POST", "/connect/token"));
+        Assert.Equal(200, await Send(limits, "POST", "/connect/token"));
     }
 
     // A '*' in the path where the rule has its own '*' is still matched by the wildcard, so the request counts.
