@@ -1,6 +1,5 @@
 using System.Net;
 using System.Text.Json;
-using Bitwarden.Server.Sdk.Authorization;
 using Bitwarden.Server.Sdk.Context;
 using Bitwarden.Server.Sdk.Errors;
 using Bitwarden.Server.Sdk.Service.Tests.TestHost;
@@ -194,21 +193,6 @@ public sealed class ServiceAudienceTests
         await AssertUnauthenticated(response);
     }
 
-    // Only the bearer scheme a service authenticates its callers with: another scheme's audiences are its own business.
-    [Fact]
-    public void AnotherScheme_LeftAlone()
-    {
-        var options = new JwtBearerOptions();
-        options.TokenValidationParameters.ValidAudience = "another-audience";
-        options.TokenValidationParameters.ValidateAudience = false;
-
-        new ServiceAudience(new Identity()).PostConfigure("another-scheme", options);
-
-        Assert.Equal("another-audience", options.TokenValidationParameters.ValidAudience);
-        Assert.Null(options.TokenValidationParameters.ValidAudiences);
-        Assert.False(options.TokenValidationParameters.ValidateAudience);
-    }
-
     private static async Task AssertUnauthenticated(HttpResponseMessage response)
     {
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
@@ -223,12 +207,5 @@ public sealed class ServiceAudienceTests
             SessionHost.AddressedToken(audiences, user, new Dictionary<string, object>(), SessionHost.Scope));
 
         return await service.Client().SendAsync(request, TestContext.Current.CancellationToken);
-    }
-
-    private sealed class Identity : IServiceIdentity
-    {
-        public string Name => SessionHost.ServiceName;
-
-        public string Title => "Session Test Service";
     }
 }

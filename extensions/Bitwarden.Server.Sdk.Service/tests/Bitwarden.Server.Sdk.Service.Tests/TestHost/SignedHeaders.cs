@@ -25,13 +25,16 @@ internal static class SignedHeaders
             return;
         }
 
-        ContextHeaders.Keep(http, new VerifiedContext(
-            Owner(headers, BitwardenHeaders.Organization),
-            Owner(headers, BitwardenHeaders.User),
-            Owner(headers, BitwardenHeaders.Provider),
-            context,
-            "a-context-token",
-            ContextToken.Asserted));
+        http.Features.Set<IVerifiedContextFeature>(new VerifiedContextFeature
+        {
+            Context = new VerifiedContext(
+                Owner(headers, BitwardenHeaders.Organization),
+                Owner(headers, BitwardenHeaders.User),
+                Owner(headers, BitwardenHeaders.Provider),
+                context,
+                "a-context-token",
+                ContextToken.Asserted),
+        });
     }
 
     private static Guid? Owner(IHeaderDictionary headers, string name) =>

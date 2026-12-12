@@ -1,5 +1,4 @@
 using System.Security.Claims;
-using Bitwarden.Server.Sdk.Authorization;
 using Bitwarden.Server.Sdk.Context;
 using Bitwarden.Server.Sdk.Service.Features;
 using Bitwarden.Server.Sdk.Service.Tests.TestHost;
@@ -114,7 +113,7 @@ public sealed class ServiceContextBuilderTests
         SignedHeaders.Keep(http);
         var accessor = new HttpContextAccessor { HttpContext = http };
 
-        var context = new ServiceContextBuilder(accessor, new CurrentContext(accessor)).Build();
+        var context = new ServiceContextBuilder(accessor, CallerContexts.For(accessor)).Build();
 
         var user = Kind(context, ContextKind.Default);
         Assert.Equal(Person.ToString(), user.Key);
@@ -128,7 +127,7 @@ public sealed class ServiceContextBuilderTests
         var http = Authenticated(new Claim("sub", Person.ToString()), new Claim("organizations", organization.ToString()));
         var accessor = new HttpContextAccessor { HttpContext = http };
 
-        var context = new ServiceContextBuilder(accessor, new CurrentContext(accessor, isProductService: true)).Build();
+        var context = new ServiceContextBuilder(accessor, CallerContexts.For(accessor, isProductService: true)).Build();
 
         Assert.Equal(
             [organization.ToString()],
@@ -273,7 +272,7 @@ public sealed class ServiceContextBuilderTests
         http.Request.Headers["Bitwarden-Client-Version"] = "2026.9.1";
         var accessor = new HttpContextAccessor { HttpContext = http };
 
-        var context = new ServiceContextBuilder(accessor, new CurrentContext(accessor)).Build();
+        var context = new ServiceContextBuilder(accessor, CallerContexts.For(accessor)).Build();
 
         var user = Kind(context, ContextKind.Default);
         Assert.True(user.Anonymous);

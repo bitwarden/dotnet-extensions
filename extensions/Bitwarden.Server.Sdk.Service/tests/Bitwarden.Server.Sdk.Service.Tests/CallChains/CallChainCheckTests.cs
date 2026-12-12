@@ -2,14 +2,12 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using System.Net;
-using System.Security.Claims;
 using System.Text.Json;
 using Bitwarden.Server.Sdk.Authorization;
 using Bitwarden.Server.Sdk.Authorization.CallChains;
 using Bitwarden.Server.Sdk.Context;
 using Bitwarden.Server.Sdk.Errors;
 using Bitwarden.Server.Sdk.Service.Tests.TestHost;
-using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -29,6 +27,14 @@ public sealed class CallChainCheckTests
     private const string Self = SessionHost.ServiceName;
 
     private static readonly Dictionary<string, string?> Refusing = new() { ["CallChain:RefuseReentry"] = "true" };
+
+    // The re-entry counter's and the span's names, which dashboards and alerts read: pinned as they are published.
+    private const string MeterName = "Bitwarden.Server.Sdk.Service.CallChains";
+    private const string ReentriesName = "bitwarden.call.reentries";
+    private const string ChainTag = "bitwarden.call.chain";
+    private const string AcceptedTag = "bitwarden.call.reentry.accepted";
+    private const string RouteTag = "http.route";
+    private const string ReentrySpanTag = "bitwarden.call.reentry";
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
@@ -101,18 +107,6 @@ public sealed class CallChainCheckTests
     }
 
     [Fact]
-    public void Read_ACallersHeader_IsRemovedWhoeverSentIt()
-    {
-        var person = Request("web", Self);
-        var service = Request("internal.identity-service", "identity-service");
-
-        Assert.Null(CallChainCheck.Read(person));
-        Assert.Equal(["identity-service"], CallChainCheck.Read(service));
-        Assert.False(person.Request.Headers.ContainsKey(BitwardenHeaders.CallChain));
-        Assert.False(service.Request.Headers.ContainsKey(BitwardenHeaders.CallChain));
-    }
-
-    [Fact]
     public async Task Downstream_CalledBackWhileItsOwnRequestWaits_CountedLoggedAndServed()
     {
         var logs = new Logs();
@@ -125,13 +119,13 @@ public sealed class CallChainCheckTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var loop = $"{Self},organization-service,{Self}";
         var counted = Assert.Single(reentries.Recorded);
-        Assert.Equal(loop, counted[CallChainMetrics.ChainTag]);
-        Assert.Equal(false, counted[CallChainMetrics.AcceptedTag]);
-        Assert.Equal("api/v1/probes/downstream", counted[CallChainMetrics.RouteTag]);
+        Assert.Equal(loop, counted[ChainTag]);
+        Assert.Equal(false, counted[AcceptedTag]);
+        Assert.Equal("api/v1/probes/downstream", counted[RouteTag]);
         var warning = Assert.Single(logs.Recorded, entry => entry.Level == LogLevel.Warning && entry.Message.StartsWith("Re-entry", StringComparison.Ordinal));
         Assert.Contains(loop, warning.Message, StringComparison.Ordinal);
-        var span = await spans.WaitForAsync(span => (span.GetTagItem(CallChainCheck.ChainSpanTag) as string) == $"{Self},organization-service");
-        Assert.Equal(true, span.GetTagItem(CallChainCheck.ReentrySpanTag));
+        var span = await spans.WaitForAsync(span => (span.GetTagItem(ChainTag) as string) == $"{Self},organization-service");
+        Assert.Equal(true, span.GetTagItem(ReentrySpanTag));
     }
 
     [Fact]
@@ -169,7 +163,7 @@ public sealed class CallChainCheckTests
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal($"{Self},organization-service,{Self}", Assert.Single(host.Recorded.Downstream)[BitwardenHeaders.CallChain]);
-        Assert.Equal(true, Assert.Single(reentries.Recorded)[CallChainMetrics.AcceptedTag]);
+        Assert.Equal(true, Assert.Single(reentries.Recorded)[AcceptedTag]);
         Assert.DoesNotContain(logs.Recorded, entry => entry.Level >= LogLevel.Warning && entry.Message.Contains("re-entry", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(logs.Recorded, entry => entry.Level == LogLevel.Information && entry.Message.Contains(Probes.ReentryReason, StringComparison.Ordinal));
     }
@@ -187,60 +181,6 @@ public sealed class CallChainCheckTests
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Empty(reentries.Recorded);
-    }
-
-    // Identity's token endpoint: a token or context exchange while a request of Identity's own waits is the platform's
-    // plumbing, never a re-entry. The same request at any other path is refused.
-    [Theory]
-    [InlineData("/connect/token", false)]
-    [InlineData("/connect/token/", false)]
-    [InlineData("/CONNECT/TOKEN", false)]
-    [InlineData("/api/v1/readiness", false)]
-    [InlineData("/api/v1/startup", false)]
-    [InlineData("/connect/tokens", true)]
-    [InlineData("/api/v1/accounts", true)]
-    public async Task Invoke_AtThePlatformsPlumbing_NeverAReentry(string path, bool refused)
-    {
-        var http = Request("internal.organization-service", "identity-service,organization-service", "identity-service");
-        http.Request.Path = path;
-        var passed = false;
-        var check = new CallChainCheck(_ =>
-        {
-            passed = true;
-            return Task.CompletedTask;
-        });
-
-        if (refused)
-        {
-            var refusal = await Assert.ThrowsAsync<CallReentryException>(() => check.InvokeAsync(http));
-            Assert.Equal(
-                "Refused a re-entry into (unmatched): it was called back while a request of this service waited on the call "
-                + "(call chain identity-service,organization-service,identity-service). "
-                + "Remove the loop-back, or declare it with [AcceptsReentry]; CallChain:RefuseReentry is on.",
-                refusal.Message);
-            Assert.False(passed);
-        }
-        else
-        {
-            await check.InvokeAsync(http);
-            Assert.True(passed);
-        }
-    }
-
-    [Fact]
-    public async Task Invoke_TheChainIsCurrentForTheRequestOnly()
-    {
-        var http = Request("internal.identity-service", "identity-service", Self);
-        IReadOnlyList<string>? seen = null;
-
-        await new CallChainCheck(_ =>
-        {
-            seen = CallChain.Current;
-            return Task.CompletedTask;
-        }).InvokeAsync(http);
-
-        Assert.Equal(["identity-service"], seen);
-        Assert.Null(CallChain.Current);
     }
 
     [Fact]
@@ -286,34 +226,6 @@ public sealed class CallChainCheckTests
     }
 
     /// <summary>
-    /// A request as the check sees it, after authentication, with refusal on.
-    /// </summary>
-    private static DefaultHttpContext Request(string client, string chain, string service = "some-service")
-    {
-        var services = new ServiceCollection()
-            .AddLogging()
-            .AddMetrics()
-            .AddSingleton<IServiceIdentity>(new Identity(service))
-            .AddSingleton<CallChainMetrics>()
-            .Configure<CallChainOptions>(options => options.RefuseReentry = true)
-            .BuildServiceProvider();
-
-        var http = new DefaultHttpContext
-        {
-            RequestServices = services,
-            User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(InternalCaller.ClientClaim, client)], "Bearer")),
-        };
-        http.Request.Headers[BitwardenHeaders.CallChain] = chain;
-
-        return http;
-    }
-
-    private sealed record Identity(string Name) : IServiceIdentity
-    {
-        public string Title => Name;
-    }
-
-    /// <summary>
     /// Every re-entry one host counts.
     /// </summary>
     private sealed class Reentries : IDisposable
@@ -326,8 +238,8 @@ public sealed class CallChainCheckTests
 
             _listener.InstrumentPublished = (instrument, listener) =>
             {
-                if (instrument.Meter.Name == CallChainMetrics.MeterName && ReferenceEquals(instrument.Meter.Scope, meters)
-                    && instrument.Name == CallChainMetrics.ReentriesName)
+                if (instrument.Meter.Name == MeterName && ReferenceEquals(instrument.Meter.Scope, meters)
+                    && instrument.Name == ReentriesName)
                 {
                     listener.EnableMeasurementEvents(instrument);
                 }

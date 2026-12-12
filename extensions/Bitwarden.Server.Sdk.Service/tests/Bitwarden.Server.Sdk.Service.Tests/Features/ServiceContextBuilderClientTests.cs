@@ -1,5 +1,4 @@
 using System.Security.Claims;
-using Bitwarden.Server.Sdk.Authorization;
 using Bitwarden.Server.Sdk.Context;
 using Bitwarden.Server.Sdk.Service.Features;
 using Bitwarden.Server.Sdk.Service.Tests.TestHost;
@@ -34,7 +33,7 @@ public sealed class ServiceContextBuilderClientTests
         ["nobody"] = [new("client_id", "installation.x"), new("client_sub", Guid.NewGuid().ToString())],
         ["scim"] = [new("client_id", $"organization.{Organization}"), new("client_sub", Organization.ToString()), new("organization", Organization.ToString())],
         ["organization-api-key"] = [new("client_id", $"organization.{Organization}"), new("client_sub", Organization.ToString()), new("client_type", "Organization")],
-        ["organization"] = [new("type", "Organization"), new("organization", Organization.ToString())],
+        ["organization"] = [new("type", "Organization"), new("client_id", $"organization.{Organization}"), new("client_sub", Organization.ToString())],
         ["service-account"] = [new("type", "ServiceAccount"), new("service_account", ServiceAccount.ToString()), new("organization", Organization.ToString())],
         ["service-account-without-account"] = [new("type", "ServiceAccount"), new("organization", Organization.ToString())],
         ["access-connector"] = [new("type", "AccessConnector"), new("client_id", $"access-connector.{Guid.NewGuid()}"), new("access_connector", Connector.ToString()), new("organization", Organization.ToString())],
@@ -131,7 +130,7 @@ public sealed class ServiceContextBuilderClientTests
         var http = Authenticated(new Claim("type", "AccessConnector"), new Claim("organization", Organization.ToString()));
         var accessor = new HttpContextAccessor { HttpContext = http };
 
-        var context = new ServiceContextBuilder(accessor, new CurrentContext(accessor, isProductService: true)).Build();
+        var context = new ServiceContextBuilder(accessor, CallerContexts.For(accessor, isProductService: true)).Build();
 
         Assert.False(context.TryGetContextByKind(AccessConnectorKind, out _));
         Assert.False(context.TryGetContextByKind(ContextKind.Default, out _));
@@ -172,7 +171,7 @@ public sealed class ServiceContextBuilderClientTests
         }
 
         var productAccessor = new HttpContextAccessor { HttpContext = productHttp };
-        var product = new CurrentContext(productAccessor, isProductService: true);
+        var product = CallerContexts.For(productAccessor, isProductService: true);
         var expected = new ServiceContextBuilder(productAccessor, product).Build();
 
         var carried = ContextHeader.Write(new ContextValue
@@ -191,7 +190,7 @@ public sealed class ServiceContextBuilderClientTests
         SignedHeaders.Keep(domainHttp);
         var domainAccessor = new HttpContextAccessor { HttpContext = domainHttp };
 
-        var actual = new ServiceContextBuilder(domainAccessor, new CurrentContext(domainAccessor)).Build();
+        var actual = new ServiceContextBuilder(domainAccessor, CallerContexts.For(domainAccessor)).Build();
 
         Assert.Equal(expected, actual);
         Assert.Equal(0, Single(actual, ContextKind.Of("device")).GetValue("device-type").AsInt);
@@ -201,7 +200,7 @@ public sealed class ServiceContextBuilderClientTests
     {
         var accessor = new HttpContextAccessor { HttpContext = Authenticated(Shapes[token]) };
 
-        return new ServiceContextBuilder(accessor, new CurrentContext(accessor, isProductService: true)).Build();
+        return new ServiceContextBuilder(accessor, CallerContexts.For(accessor, isProductService: true)).Build();
     }
 
     private static DefaultHttpContext Authenticated(params Claim[] claims) =>
