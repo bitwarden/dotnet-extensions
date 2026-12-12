@@ -187,6 +187,15 @@ public sealed class RedisRateLimitCountersTests(RateLimitRedisFixture redis) : I
         Assert.InRange(ttl.Value, TimeSpan.FromMinutes(59), TimeSpan.FromHours(1));
     }
 
+    // A connection that failed for good would be kept, and shared limits would stay off until the host restarts.
+    [Fact]
+    public async Task Connect_DoesNotFailWhenRedisIsAway()
+    {
+        await using var connection = await RedisRateLimitCounters.Connect("127.0.0.1:1,connectTimeout=200")();
+
+        Assert.False(connection.IsConnected);
+    }
+
     [Fact]
     public async Task RedisAway_SkipsLimiting()
     {
