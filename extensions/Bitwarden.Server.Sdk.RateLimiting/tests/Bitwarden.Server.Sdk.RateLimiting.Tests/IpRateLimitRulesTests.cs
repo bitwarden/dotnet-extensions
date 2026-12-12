@@ -54,7 +54,7 @@ public sealed class IpRateLimitRulesTests
             () => new IpRateLimitRules([Rule("*", "a minute", 1)], enableEndpointRateLimiting: true));
 
         Assert.Equal(
-            "'a minute' is not a rate limit period. Write a whole number without a leading zero or spaces, then s (seconds), m (minutes), h (hours) or d (days), for example 1m.",
+            "'a minute' is not a rate limit period. Write a whole number without a leading zero or spaces, then s (seconds), m (minutes), h (hours) or d (days) in lower case, for example 1m, for a period of at most 365 days.",
             exception.Message);
     }
 
@@ -115,6 +115,9 @@ public sealed class IpRateLimitRulesTests
     [Theory]
     [InlineData("post:/a//b", "/a//b")]
     [InlineData("post:/a/b", "/a//b/")]
+    // A '?' method reaches only Applies' two '*:' arms, as sent and normalized: a '*' method also matches the 'verb:' arms.
+    [InlineData("?:/a//b", "/a//b")]
+    [InlineData("?:/a/b", "/a//b/")]
     public void ARule_MatchesThePathAsSentOrNormalized(string endpoint, string path)
     {
         var rules = new IpRateLimitRules([Rule(endpoint, "1m", 1)], enableEndpointRateLimiting: true);

@@ -40,4 +40,22 @@
   <ItemGroup Condition="'$(IsTestProject)' != 'true'">
     <None Condition="'$(PackageReadmeFile)' == './PACKAGE.md'" Include="PACKAGE.md" Pack="true" PackagePath="/" />
   </ItemGroup>
+
+  <!--
+    NuGet audit fails the build on these advisories, all fixed in 10.0.16, which developer machines can't restore
+    until it clears the 7-day minimum package age on 2026-12-15. The suppressions lapse on their own from
+    2026-12-16 (UTC), so the build fails again until the packages are raised to 10.0.16 and this block is removed.
+      GHSA-jhxf-6qff-p2jg (high): Microsoft.Bcl.Cryptography up to 10.0.15, which Microsoft.IdentityModel.Tokens
+        brings in at 10.0.2.
+      GHSA-47j5-f64q-w7xc (moderate) and GHSA-fq9x-gv3c-8fxr (high): Microsoft.Extensions.Identity.Core up to
+        10.0.15, referenced by Bitwarden.Server.Sdk.PasswordHashing at 10.0.14.
+  -->
+  <PropertyGroup>
+    <AuditToday>$([System.DateTime]::UtcNow.ToString('yyyyMMdd'))</AuditToday>
+  </PropertyGroup>
+  <ItemGroup Condition="$(AuditToday) &lt; 20261216">
+    <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-jhxf-6qff-p2jg" />
+    <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-47j5-f64q-w7xc" />
+    <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-fq9x-gv3c-8fxr" />
+  </ItemGroup>
 </Project>
