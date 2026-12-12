@@ -37,8 +37,9 @@ public sealed class BrokerSubscriberTests : IDisposable
     private sealed class FakeReceiver(params ReceivedMessage[] messages) : IMessageReceiver
     {
         public async IAsyncEnumerable<ReceivedMessage> ReceiveAsync(
-            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+            Action onSubscribed, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
         {
+            onSubscribed();
             foreach (var message in messages)
             {
                 await Task.Yield();
@@ -178,5 +179,18 @@ public sealed class BrokerSubscriberTests : IDisposable
 
         Assert.True(good.Completed);
         Assert.False(good.DeadLettered || good.Requeued);
+    }
+
+    [Fact]
+    public async Task SubscribingSignalsWhenTheReceiverIsInPlace_BeforeAnyMessage()
+    {
+        var subscribed = false;
+        var subscriber = Subscriber<SendMailPayload, SendMail>();
+
+        await foreach (var _ in subscriber.SubscribeAsync(() => subscribed = true, TestContext.Current.CancellationToken))
+        {
+        }
+
+        Assert.True(subscribed);
     }
 }
