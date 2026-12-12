@@ -38,7 +38,7 @@ public sealed class IpRateLimitRules
             {
                 // A rule's counts are its own: two rules differing only in their limit, or their grants,
                 // don't share a window.
-                var bucket = string.Join('\n', rule.Pattern, rule.rule.Period.ToLowerInvariant(), rule.rule.Limit,
+                var bucket = string.Join('\n', rule.Pattern, rule.rule.Period, rule.rule.Limit,
                     string.Join(',', rule.rule.Grants.Select(grant => grant.ToLowerInvariant()).Order(StringComparer.Ordinal)));
 
                 return (rule.rule, rule.Pattern, IpRateLimiting.Period(rule.rule.Period), bucket);
@@ -84,7 +84,7 @@ public sealed class IpRateLimitRules
         return [.. _rules
             .Where(rule => Applies(rule.Pattern, verb, normalized, sent))
             .Where(rule => rule.Rule.Grants.Count == 0 || grant is null || rule.Rule.Grants.Contains(grant, StringComparer.OrdinalIgnoreCase))
-            .GroupBy(rule => rule.Rule.Period.ToLowerInvariant())
+            .GroupBy(rule => rule.Rule.Period)
             .Select(period => period.OrderBy(rule => rule.Rule.Limit).ThenBy(rule => rule.Rule.Endpoint, StringComparer.InvariantCulture).First())
             .OrderBy(rule => rule.Period)
             .Select(rule => new IpRateLimitCount(rule.Rule, rule.Period, rule.Bucket + endpoint))];

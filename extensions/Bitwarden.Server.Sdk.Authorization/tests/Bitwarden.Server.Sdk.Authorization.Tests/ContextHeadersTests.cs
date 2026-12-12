@@ -34,6 +34,15 @@ public sealed class ContextHeadersTests
         return passed;
     }
 
+    /// <summary>
+    /// What an earlier step might have put on the request: a context no token proved.
+    /// </summary>
+    private static void SetEarlier(HttpContext http) =>
+        http.Features.Set<IVerifiedContextFeature>(new VerifiedContextFeature
+        {
+            Context = new VerifiedContext(Guid.NewGuid(), Guid.NewGuid(), null, new ContextValue(), "an-earlier-token", ContextToken.Asserted),
+        });
+
     private static async Task<JsonElement> Error(HttpContext http)
     {
         http.Response.Body.Position = 0;
@@ -57,13 +66,34 @@ public sealed class ContextHeadersTests
         Assert.Equal(StatusCodes.Status200OK, http.Response.StatusCode);
     }
 
+    // Not even what an earlier step set: in a host, only a verified context token is believed.
     [Fact]
     public async Task Invoke_NoContextAtAll_PassedOnWithNothingKept()
     {
         var http = ContextTokens.Request();
+        SetEarlier(http);
 
         Assert.True(await Invoke(http));
         Assert.Null(ContextHeaders.Verified(http));
+        Assert.Null(http.Features.Get<IVerifiedContextFeature>());
+    }
+
+    // Whatever an earlier step put on the request, a verified context token is what the rest of the request reads.
+    [Fact]
+    public async Task Invoke_ADelegatedContext_ReplacesOneSetEarlier()
+    {
+        var http = ContextTokens.Request();
+        SetEarlier(http);
+        var token = ContextTokens.Sign(Organization, User);
+        http.Request.Headers[BitwardenHeaders.Delegation] = token;
+
+        Assert.True(await Invoke(http));
+
+        var kept = Assert.IsType<VerifiedContext>(http.Features.Get<IVerifiedContextFeature>()?.Context);
+        Assert.Equal(Organization, kept.Organization);
+        Assert.Equal(User, kept.User);
+        Assert.Equal(token, kept.Token);
+        Assert.Same(kept, ContextHeaders.Verified(http));
     }
 
     // From anybody but another service the headers are ignored, not refused: Identity's sign-in surface is called by
@@ -80,9 +110,11 @@ public sealed class ContextHeadersTests
             client is null ? null : "Bearer"));
         http.Request.Headers[BitwardenHeaders.Delegation] = ContextTokens.Sign(Organization, User);
         http.Request.Headers[BitwardenHeaders.User] = User.ToString();
+        SetEarlier(http);
 
         Assert.True(await Invoke(http));
         Assert.Null(ContextHeaders.Verified(http));
+        Assert.Null(http.Features.Get<IVerifiedContextFeature>());
     }
 
     [Fact]
@@ -90,6 +122,7 @@ public sealed class ContextHeadersTests
     {
         var http = ContextTokens.Request();
         http.Request.Headers[BitwardenHeaders.Delegation] = ContextTokens.Sign(user: User, audience: "gadget-service");
+        SetEarlier(http);
 
         Assert.False(await Invoke(http));
 
@@ -212,6 +245,17 @@ public sealed class ContextHeadersTests
 
         Assert.Same(verified, ContextHeaders.Verified(http));
         Assert.Same(context, ContextHeaders.Verified(http)?.Context);
+        Assert.Same(verified, http.Features.Get<IVerifiedContextFeature>()?.Context);
+    }
+
+    [Fact]
+    public void Read_SetThroughTheFeature_IsWhatTheRestOfTheRequestReads()
+    {
+        var http = new DefaultHttpContext();
+        var verified = new VerifiedContext(Organization, User, null, new ContextValue(), "a-context-token", ContextToken.Delegated);
+        http.Features.Set<IVerifiedContextFeature>(new VerifiedContextFeature { Context = verified });
+
+        Assert.Same(verified, ContextHeaders.Verified(http));
     }
 
     [Fact]

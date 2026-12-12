@@ -204,6 +204,18 @@
     <Project Path="extensions/Bitwarden.Server.Sdk.Database/tests/Bitwarden.Server.Sdk.Database.Tests/Bitwarden.Server.Sdk.Database.Tests.csproj" />
     <Project Path="extensions/Bitwarden.Server.Sdk.Database/tests/Bitwarden.Server.Sdk.Database.Analyzers.Tests/Bitwarden.Server.Sdk.Database.Analyzers.Tests.csproj" />
   </Folder>
+  <Folder Name="/extensions/Bitwarden.Server.Sdk.Database.Testing/">
+    <Project Path="extensions/Bitwarden.Server.Sdk.Database.Testing/src/Bitwarden.Server.Sdk.Database.Testing.csproj" />
+  </Folder>
+  <Folder Name="/extensions/Bitwarden.Server.Sdk.Database.Testing/tests/">
+    <Project Path="extensions/Bitwarden.Server.Sdk.Database.Testing/tests/Bitwarden.Server.Sdk.Database.Testing.Tests/Bitwarden.Server.Sdk.Database.Testing.Tests.csproj" />
+  </Folder>
+  <Folder Name="/extensions/Bitwarden.Server.Sdk.Database.Testing.Tool/">
+    <Project Path="extensions/Bitwarden.Server.Sdk.Database.Testing.Tool/src/Bitwarden.Server.Sdk.Database.Testing.Tool.csproj" />
+  </Folder>
+  <Folder Name="/extensions/Bitwarden.Server.Sdk.Database.Testing.Tool/tests/">
+    <Project Path="extensions/Bitwarden.Server.Sdk.Database.Testing.Tool/tests/Bitwarden.Server.Sdk.Database.Testing.Tool.Tests/Bitwarden.Server.Sdk.Database.Testing.Tool.Tests.csproj" />
+  </Folder>
   <Folder Name="/extensions/Bitwarden.Server.Sdk/">
     <Project Path="extensions/Bitwarden.Server.Sdk/src/Bitwarden.Server.Sdk.csproj" />
   </Folder>

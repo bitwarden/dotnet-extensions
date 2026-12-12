@@ -17,16 +17,21 @@ error document is Bitwarden.Server.Sdk.Errors'. Which rows a caller reaches is t
 
 - **Product or domain.** `IServiceIdentity.IsProductService` picks where the context comes from, read when each
   registration is first resolved.
-  `CurrentContext` reads the session at a product service and the verified context (`VerifiedContext`, put on the
-  request by `ContextHeaders`) at a domain service. `CallerDelegation` verifies the context token. Every service
+  `CurrentContext` reads the session at a product service and the verified context at a domain service: the
+  `VerifiedContext` that `ContextHeaders` puts in the request's features as an `IVerifiedContextFeature`. The feature
+  is public so a test can stand in for the middleware, as it sets `HttpContext.User`. `ContextHeaders` clears it before
+  anything else, and `CurrentContext` and `CallerProof` read it only for an internal service's call, so in a host only
+  a verified context token is believed. `CallerDelegation` verifies the context token. Every service
   registers `PersonSessionTokens`, which at a product service fails a token that isn't a person's at authentication,
   and `RequestNamedOwner`, which answers only on an operation that names an owner.
 - **Believed identities and kinds of token.** Every reader of identity, scope or context in this package goes through
   `CallerSession`, which keeps only identities of a trusted authentication type: `Bearer`, which `BearerSessionIdentity`
   sets on the Bearer scheme's identity, and those in `CallerAuthorizationOptions`. `TokenClients` reads which kind of
   client a token was issued to, in the server's own order (`type`, then the `organization.` client and its
-  `client_sub`, then `sub`), and refuses an all-zero identifier. `FlagSubject` reads the same claims for feature flag
-  targeting, with its own fallback to a person, and shares `TokenClients.Identifier`. The public `CallerScopes` and
+  `client_sub`, then `sub`), and refuses an all-zero identifier. `FlagSubject` reads the kind from `type` alone for
+  feature flag targeting, as the server's feature flag context does, so an organization's API key, which carries
+  `client_type`, is a `User` in its organization. It shares `TokenClients.OrganizationOf` and
+  `TokenClients.Identifier`. The public `CallerScopes` and
   `InternalCaller` read the principal they are given.
 - **Stateless singletons.** `IContext` and the other replaceable services are singletons, because a scoped instance
   captured by something longer-lived, such as an Entity Framework model, would answer for whichever request built it.
@@ -63,9 +68,15 @@ error document is Bitwarden.Server.Sdk.Errors'. Which rows a caller reaches is t
   The middleware is constructed when the pipeline is built, so a product service without an `ICurrentStanding` fails
   at startup. `ContextRequirementsHandler` and `AnyScopeHandler` refuse a person's session naming an organization or
   provider whose standing wasn't resolved, such as one authenticated by a scheme the middleware didn't see.
-  `PersonSessionTokens` hooks the Bearer scheme's `Events`, so a product service whose scheme sets `EventsType` stops
-  once the host has started (`PersonSessionTokensCheck`): after the hosted services, which a scheme's settings may
-  depend on.
+  `PersonSessionTokens` hooks the Bearer scheme's `Events.OnTokenValidated`, and `Events.OnMessageReceived` and
+  `Events.OnAuthenticationFailed` too, because a `Success()` in either ends authentication without a validated token.
+  The scheme calls those callbacks only through `JwtBearerEvents.MessageReceived`, `TokenValidated` and
+  `AuthenticationFailed`. So a product service whose scheme sets `EventsType`, or whose `Events` is a subclass that
+  overrides any of them, stops once the host has started
+  (`PersonSessionTokensCheck`): after the hosted services, which a scheme's settings may depend on.
+- **No internals for other packages.** Other packages are released apart from this one, so they use only its public
+  API: `OperationAuthorization.SettledIn` to find an endpoint's settled requirement, and `IVerifiedContextFeature` to
+  set a verified context in a test. `InternalsVisibleTo` names only this package's own tests.
 - **Refusal reasons.** `AuthorizationResultHandler` returns a reason only from this package's own handlers; another
   handler's could name a resource.
 - **Refusals.** `ErrorDocument` writes the standard error document for `AuthorizationResultHandler`,
