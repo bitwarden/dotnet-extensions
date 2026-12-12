@@ -45,6 +45,18 @@
           "Microsoft.AspNetCore.Authentication.JwtBearer": "8.0.20"
         }
       },
+      "Bitwarden.Server.Sdk.Authorization": {
+        "type": "Transitive",
+        "resolved": "0.2.0",
+        "contentHash": "NpjOwfE5Kc8FMLxfmaIn69M/K38+xjmuNieeq6CrG571K64S6gl8OHLC34o/Zo/28IoRtSlA5HcL67Pc6Z9BCw==",
+        "dependencies": {
+          "Bitwarden.Server.Sdk.Authentication": "0.6.0",
+          "Bitwarden.Server.Sdk.Context": "0.1.0",
+          "Bitwarden.Server.Sdk.Errors": "0.1.0",
+          "Microsoft.IdentityModel.Protocols.OpenIdConnect": "8.23.0",
+          "System.IdentityModel.Tokens.Jwt": "8.23.0"
+        }
+      },
       "Bitwarden.Server.Sdk.Context": {
         "type": "Transitive",
         "resolved": "0.1.0",
@@ -668,16 +680,6 @@
           "xunit.v3.runner.common": "[3.2.2]"
         }
       },
-      "bitwarden.server.sdk.authorization": {
-        "type": "Project",
-        "dependencies": {
-          "Bitwarden.Server.Sdk.Authentication": "[0.6.0, )",
-          "Bitwarden.Server.Sdk.Context": "[0.1.0, )",
-          "Bitwarden.Server.Sdk.Errors": "[0.1.0, )",
-          "Microsoft.IdentityModel.Protocols.OpenIdConnect": "[8.23.0, )",
-          "System.IdentityModel.Tokens.Jwt": "[8.23.0, )"
-        }
-      },
       "bitwarden.server.sdk.client": {
         "type": "Project",
         "dependencies": {
@@ -712,7 +714,7 @@
       "bitwarden.server.sdk.idempotency": {
         "type": "Project",
         "dependencies": {
-          "Bitwarden.Server.Sdk.Authorization": "[0.1.0, )",
+          "Bitwarden.Server.Sdk.Authorization": "[0.2.0, )",
           "Bitwarden.Server.Sdk.Context": "[0.1.0, )",
           "Bitwarden.Server.Sdk.Errors": "[0.1.0, )",
           "Bitwarden.Server.Sdk.Idempotency.Abstractions": "[0.1.0, )",
@@ -729,7 +731,7 @@
       "bitwarden.server.sdk.resources": {
         "type": "Project",
         "dependencies": {
-          "Bitwarden.Server.Sdk.Authorization": "[0.1.0, )",
+          "Bitwarden.Server.Sdk.Authorization": "[0.2.0, )",
           "Bitwarden.Server.Sdk.Context": "[0.1.0, )",
           "Bitwarden.Server.Sdk.Environment": "[0.1.0, )",
           "Bitwarden.Server.Sdk.Errors": "[0.2.0, )",
@@ -740,7 +742,7 @@
         "type": "Project",
         "dependencies": {
           "Bitwarden.Server.Sdk.Authentication": "[0.6.0, )",
-          "Bitwarden.Server.Sdk.Authorization": "[0.1.0, )",
+          "Bitwarden.Server.Sdk.Authorization": "[0.2.0, )",
           "Bitwarden.Server.Sdk.Context": "[0.1.0, )",
           "Bitwarden.Server.Sdk.Data.Abstractions": "[0.1.0, )",
           "Bitwarden.Server.Sdk.Errors": "[0.2.0, )",
