@@ -347,6 +347,9 @@ public sealed class ConfigEndpointsTests
 
         public IReadOnlyDictionary<string, JsonValue> GetAll() =>
             new Dictionary<string, JsonValue>();
+
+        public IReadOnlyDictionary<string, JsonValue> GetAllClientFlags() =>
+            new Dictionary<string, JsonValue>();
     }
 
     private sealed class Install(string version) : IBitwardenEnvironment
