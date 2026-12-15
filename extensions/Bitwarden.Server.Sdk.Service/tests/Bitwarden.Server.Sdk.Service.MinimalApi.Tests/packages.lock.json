@@ -67,6 +67,16 @@
         "resolved": "0.2.0",
         "contentHash": "PgRDAwRuRAX0BG536VJQEjC4SGgL8+CnpzK13Wta1gunJM7SCh+p9A5GdVAMG/oji95xVa+iPg7RctdmB6y3xg=="
       },
+      "Bitwarden.Server.Sdk.Data.Abstractions": {
+        "type": "Transitive",
+        "resolved": "0.1.0",
+        "contentHash": "3hYFmi+uzr8SmbTzMS8QUh7npIUEfQTLfzIsRRjqL3O8if9Ok7P7FRVN8Uwa56UKh2cXBxeRkq1HkNWbH71fYg==",
+        "dependencies": {
+          "Bitwarden.Server.Sdk.Context": "0.1.0",
+          "Bitwarden.Server.Sdk.Errors": "0.1.0",
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.14"
+        }
+      },
       "Bitwarden.Server.Sdk.Environment": {
         "type": "Transitive",
         "resolved": "0.1.0",
@@ -694,14 +704,6 @@
           "Microsoft.IdentityModel.JsonWebTokens": "[8.23.0, )",
           "Newtonsoft.Json": "[13.0.4, )",
           "StackExchange.Redis": "[2.13.17, )"
-        }
-      },
-      "bitwarden.server.sdk.data.abstractions": {
-        "type": "Project",
-        "dependencies": {
-          "Bitwarden.Server.Sdk.Context": "[0.1.0, )",
-          "Bitwarden.Server.Sdk.Errors": "[0.1.0, )",
-          "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.14, )"
         }
       },
       "bitwarden.server.sdk.features": {

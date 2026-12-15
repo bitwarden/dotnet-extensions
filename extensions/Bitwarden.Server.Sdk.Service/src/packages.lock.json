@@ -30,6 +30,16 @@
         "resolved": "0.1.0",
         "contentHash": "abVwb8LU0nZ+E+MvSLna5JHAYA5n3IczsdDcF4plQ41Y4hPih1TuGopaol3J308lwLdw+BtXIVlMOpmubS7M0g=="
       },
+      "Bitwarden.Server.Sdk.Data.Abstractions": {
+        "type": "Direct",
+        "requested": "[0.1.0, )",
+        "resolved": "0.1.0",
+        "contentHash": "3hYFmi+uzr8SmbTzMS8QUh7npIUEfQTLfzIsRRjqL3O8if9Ok7P7FRVN8Uwa56UKh2cXBxeRkq1HkNWbH71fYg==",
+        "dependencies": {
+          "Bitwarden.Server.Sdk.Context": "0.1.0",
+          "Bitwarden.Server.Sdk.Errors": "0.1.0"
+        }
+      },
       "Bitwarden.Server.Sdk.Errors": {
         "type": "Direct",
         "requested": "[0.2.0, )",
@@ -337,13 +347,6 @@
         "type": "Transitive",
         "resolved": "10.0.2",
         "contentHash": "AKJknIFi9O3+rGExxTry188JPvUoZAPcCtS2qdqyFhIzsxQ1Ap94BeGDG0VzVEHakhmRxmJtVih6TsHoghIt/g=="
-      },
-      "bitwarden.server.sdk.data.abstractions": {
-        "type": "Project",
-        "dependencies": {
-          "Bitwarden.Server.Sdk.Context": "[0.1.0, )",
-          "Bitwarden.Server.Sdk.Errors": "[0.1.0, )"
-        }
       },
       "bitwarden.server.sdk.features": {
         "type": "Project",
