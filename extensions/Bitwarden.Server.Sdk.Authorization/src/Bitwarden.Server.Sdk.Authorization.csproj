@@ -26,6 +26,8 @@
   <ItemGroup>
     <!-- The Bearer scheme and Bitwarden's token-validation rules, which this package's token checks extend. -->
     <PackageReference Include="Bitwarden.Server.Sdk.Authentication" Version="0.6.0" />
+    <!-- Raised above the version Microsoft.IdentityModel.Tokens brings, for GHSA-jhxf-6qff-p2jg (fixed in 10.0.16). -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
     <!-- The bearer handler's IdentityModel packages, raised so the whole family resolves to one
          version without AIKIDO-2026-11109 (fixed in 7.7.2) or AIKIDO-2026-11098 (fixed in 8.19.0). -->
     <PackageReference Include="Microsoft.IdentityModel.Protocols.OpenIdConnect" Version="8.23.0" />
