@@ -49,6 +49,15 @@ internal static class TestDatabaseConfiguration
                     $"Databases:{section.Key}:Name is empty. Give the entry a name, or leave Name out to use its provider's name.");
             }
 
+            var otherProviders = Enum.GetNames<DatabaseProvider>().Where(providerName => providerName != provider.ToString()).ToList();
+            if (configuredName is not null && otherProviders.Contains(configuredName, StringComparer.OrdinalIgnoreCase))
+            {
+                // A provider with no entry still gets a skipped target under its own name.
+                throw new InvalidOperationException(
+                    $"Databases:{section.Key}:Name '{configuredName}' is the name of another provider. Name the {provider} entry " +
+                    $"something other than {string.Join(", ", otherProviders[..^1])} or {otherProviders[^1]}.");
+            }
+
             var name = configuredName ?? provider.ToString();
             if (databases.Exists(database => string.Equals(database.Name, name, StringComparison.OrdinalIgnoreCase)))
             {

@@ -91,12 +91,38 @@ public class TestDatabaseConfigurationTests
     {
         var configuration = Configuration(
             ("Databases:0:Type", "PostgreSql"),
+            ("Databases:0:Name", "Primary"),
             ("Databases:1:Type", "Sqlite"),
-            ("Databases:1:Name", "postgresql"));
+            ("Databases:1:Name", "primary"));
 
         var exception = Assert.Throws<InvalidOperationException>(() => TestDatabaseConfiguration.GetDatabases(configuration));
 
-        Assert.Equal("Databases:1:Name 'postgresql' is already used by another entry. Give each entry a distinct Name.", exception.Message);
+        Assert.Equal("Databases:1:Name 'primary' is already used by another entry. Give each entry a distinct Name.", exception.Message);
+    }
+
+    [Fact]
+    public void GetDatabases_NameOfAnotherProvider_Throws()
+    {
+        // Another provider's name would clash with the skipped target that provider gets when it has no entry.
+        var configuration = Configuration(
+            ("Databases:0:Type", "MySql"),
+            ("Databases:0:Name", "postgresql"));
+
+        var exception = Assert.Throws<InvalidOperationException>(() => TestDatabaseConfiguration.GetDatabases(configuration));
+
+        Assert.Equal(
+            "Databases:0:Name 'postgresql' is the name of another provider. Name the MySql entry something other than Sqlite, SqlServer or PostgreSql.",
+            exception.Message);
+    }
+
+    [Fact]
+    public void GetDatabases_NameOfItsOwnProvider_IsAllowed()
+    {
+        var configuration = Configuration(
+            ("Databases:0:Type", "MySql"),
+            ("Databases:0:Name", "MySql"));
+
+        Assert.Equal("MySql", Assert.Single(TestDatabaseConfiguration.GetDatabases(configuration)).Name);
     }
 
     [Fact]

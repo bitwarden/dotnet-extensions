@@ -45,7 +45,8 @@ The connection string of a created database always names a database: `bwtest` fo
 created in the container, and the image's own default for PostgreSQL (`postgres`) and MySQL (`test`).
 
 A provider may be listed more than once if each of its entries has a distinct `Name`. Names are compared
-without regard to case, and two entries sharing one is an error. Only one of a provider's enabled entries may
+without regard to case, and two entries sharing one is an error, as is naming an entry after another
+provider, which still gets a row of its own when it has no entry. Only one of a provider's enabled entries may
 leave out its `ConnectionString`, because the database created for it is shared by the whole provider.
 
 ## Running tests against every database
