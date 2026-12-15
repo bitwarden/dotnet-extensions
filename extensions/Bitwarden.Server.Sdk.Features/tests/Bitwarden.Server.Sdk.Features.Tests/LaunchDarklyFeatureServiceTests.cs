@@ -92,6 +92,131 @@ public class LaunchDarklyFeatureServiceTests
         Assert.True(flagValue.GetValue<bool>());
     }
 
+    [Fact]
+    public void GetAllClientFlags_WithSdkKey_ReturnsClientSideFlags()
+    {
+        var flagsState = FeatureFlagsState.Builder()
+            .AddFlag("feature-one", new EvaluationDetail<LdValue>(LdValue.Of(true), 0, default))
+            .AddFlag("feature-two", new EvaluationDetail<LdValue>(LdValue.Of(1), 1, default))
+            .AddFlag("feature-three", new EvaluationDetail<LdValue>(LdValue.Of("test-value"), 2, default))
+            .Build();
+
+        _ldClient
+            .AllFlagsState(
+                Arg.Any<Context>(),
+                Arg.Is<FlagsStateOption[]>(options => options.SequenceEqual(new[] { FlagsStateOption.ClientSideOnly })))
+            .Returns(flagsState);
+
+        _featureFlagOptions.CurrentValue.Returns(new FeatureFlagOptions
+        {
+            LaunchDarkly = { SdkKey = "sdk-key" },
+        });
+
+        var clientFlags = _sut.GetAllClientFlags();
+
+        Assert.Equal(3, clientFlags.Count);
+
+        var featureOneValue = Assert.Contains("feature-one", clientFlags);
+        Assert.True(featureOneValue.GetValue<bool>());
+
+        var featureTwoValue = Assert.Contains("feature-two", clientFlags);
+        Assert.Equal(1, featureTwoValue.GetValue<int>());
+
+        var featureThreeValue = Assert.Contains("feature-three", clientFlags);
+        Assert.Equal("test-value", featureThreeValue.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public void GetAllClientFlags_WithoutSdkKey_ReturnsEveryFlag(string? sdkKey)
+    {
+        var flagsState = FeatureFlagsState.Builder()
+            .AddFlag("feature-one", new EvaluationDetail<LdValue>(LdValue.Of(true), 0, default))
+            .AddFlag("feature-two", new EvaluationDetail<LdValue>(LdValue.Of(false), 1, default))
+            .Build();
+
+        _ldClient
+            .AllFlagsState(Arg.Any<Context>(), Arg.Is<FlagsStateOption[]>(options => options.Length == 0))
+            .Returns(flagsState);
+
+        _featureFlagOptions.CurrentValue.Returns(new FeatureFlagOptions
+        {
+            LaunchDarkly = { SdkKey = sdkKey },
+        });
+
+        var clientFlags = _sut.GetAllClientFlags();
+
+        Assert.Equal(2, clientFlags.Count);
+        Assert.True(Assert.Contains("feature-one", clientFlags).GetValue<bool>());
+        Assert.False(Assert.Contains("feature-two", clientFlags).GetValue<bool>());
+    }
+
+    [Fact]
+    public void GetAllClientFlags_DoesNotUseKnownFlags()
+    {
+        var flagsState = FeatureFlagsState.Builder()
+            .AddFlag("feature-one", new EvaluationDetail<LdValue>(LdValue.Of(true), 0, default))
+            .Build();
+
+        _ldClient.AllFlagsState(Arg.Any<Context>(), Arg.Any<FlagsStateOption[]>())
+            .Returns(flagsState);
+
+        _featureFlagOptions.CurrentValue.Returns(new FeatureFlagOptions
+        {
+            KnownFlags = ["feature-two"],
+            LaunchDarkly = { SdkKey = "sdk-key" },
+        });
+
+        var clientFlags = _sut.GetAllClientFlags();
+
+        var flagValue = Assert.Single(clientFlags);
+        Assert.Equal("feature-one", flagValue.Key);
+    }
+
+    [Fact]
+    public void GetAllClientFlags_SkipsUnsupportedValueTypes()
+    {
+        var flagsState = FeatureFlagsState.Builder()
+            .AddFlag("bool-flag", new EvaluationDetail<LdValue>(LdValue.Of(true), 0, default))
+            .AddFlag("null-flag", new EvaluationDetail<LdValue>(LdValue.Null, 0, default))
+            .AddFlag("array-flag", new EvaluationDetail<LdValue>(LdValue.ArrayOf(LdValue.Of(1)), 0, default))
+            .AddFlag("object-flag", new EvaluationDetail<LdValue>(LdValue.BuildObject().Add("key", "value").Build(), 0, default))
+            .Build();
+
+        _ldClient.AllFlagsState(Arg.Any<Context>(), Arg.Any<FlagsStateOption[]>())
+            .Returns(flagsState);
+
+        _featureFlagOptions.CurrentValue.Returns(new FeatureFlagOptions
+        {
+            LaunchDarkly = { SdkKey = "sdk-key" },
+        });
+
+        var clientFlags = _sut.GetAllClientFlags();
+
+        var flagValue = Assert.Single(clientFlags);
+        Assert.Equal("bool-flag", flagValue.Key);
+    }
+
+    [Fact]
+    public void GetAllClientFlags_InvalidFlagsState_ReturnsEmpty()
+    {
+        var flagsState = FeatureFlagsState.Builder()
+            .Valid(false)
+            .AddFlag("feature-one", new EvaluationDetail<LdValue>(LdValue.Of(true), 0, default))
+            .Build();
+
+        _ldClient.AllFlagsState(Arg.Any<Context>(), Arg.Any<FlagsStateOption[]>())
+            .Returns(flagsState);
+
+        _featureFlagOptions.CurrentValue.Returns(new FeatureFlagOptions
+        {
+            LaunchDarkly = { SdkKey = "sdk-key" },
+        });
+
+        Assert.Empty(_sut.GetAllClientFlags());
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
