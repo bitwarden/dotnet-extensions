@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Bitwarden.Server.Sdk.Environment;
 using LaunchDarkly.Logging;
 using LaunchDarkly.Sdk;
@@ -22,30 +21,94 @@ internal sealed class LaunchDarklyClientProvider : ILaunchDarklyClientProvider, 
     // it would not be able to react to options changes but if it is registered as scoped then the DI sees that
     // it is disposable and will dispose it after every scope.
 
+    private readonly IOptionsMonitor<FeatureFlagOptions> _featureFlagOptions;
     private readonly ILoggerFactory _loggerFactory;
+    private readonly ILogger<LaunchDarklyClientProvider> _logger;
     private readonly IHostEnvironment _hostEnvironment;
     private readonly IBitwardenEnvironment _environment;
+    private readonly Func<Configuration, LdClient> _createClient;
+    private readonly Lock _clientLock = new();
     private readonly IDisposable? _changeToken;
 
-    private LdClient _client;
+    private LdClient? _client;
 
     public LaunchDarklyClientProvider(
         IOptionsMonitor<FeatureFlagOptions> featureFlagOptions,
         ILoggerFactory loggerFactory,
         IHostEnvironment hostEnvironment,
         IBitwardenEnvironment environment)
+        : this(featureFlagOptions, loggerFactory, hostEnvironment, environment, configuration => new LdClient(configuration))
     {
-        _loggerFactory = loggerFactory;
-        _hostEnvironment = hostEnvironment;
-        _environment = environment;
-
-        BuildClient(featureFlagOptions.CurrentValue);
-        // Subscribe to options changes.
-        _changeToken = featureFlagOptions.OnChange(BuildClient);
     }
 
-    [MemberNotNull(nameof(_client))]
-    private void BuildClient(FeatureFlagOptions featureFlagOptions)
+    internal LaunchDarklyClientProvider(
+        IOptionsMonitor<FeatureFlagOptions> featureFlagOptions,
+        ILoggerFactory loggerFactory,
+        IHostEnvironment hostEnvironment,
+        IBitwardenEnvironment environment,
+        Func<Configuration, LdClient> createClient)
+    {
+        _featureFlagOptions = featureFlagOptions;
+        _loggerFactory = loggerFactory;
+        _logger = loggerFactory.CreateLogger<LaunchDarklyClientProvider>();
+        _hostEnvironment = hostEnvironment;
+        _environment = environment;
+        _createClient = createClient;
+
+        _changeToken = featureFlagOptions.OnChange(RebuildClient);
+    }
+
+    public ILdClient Get()
+    {
+        var client = Volatile.Read(ref _client);
+        if (client is not null)
+        {
+            return client;
+        }
+
+        lock (_clientLock)
+        {
+            client = _client;
+            if (client is null)
+            {
+                client = BuildClient(_featureFlagOptions.CurrentValue);
+                Volatile.Write(ref _client, client);
+            }
+
+            return client;
+        }
+    }
+
+    public void Dispose()
+    {
+        _changeToken?.Dispose();
+
+        lock (_clientLock)
+        {
+            _client?.Dispose();
+        }
+    }
+
+    private void RebuildClient(FeatureFlagOptions featureFlagOptions)
+    {
+        LdClient previousClient;
+
+        lock (_clientLock)
+        {
+            // With no client yet, the first Get() builds one from the options current at that time.
+            if (_client is null)
+            {
+                return;
+            }
+
+            previousClient = _client;
+            Volatile.Write(ref _client, BuildClient(featureFlagOptions));
+        }
+
+        previousClient.Dispose();
+    }
+
+    private LdClient BuildClient(FeatureFlagOptions featureFlagOptions)
     {
         var applicationInfo = Components.ApplicationInfo()
             .ApplicationId(_hostEnvironment.ApplicationName)
@@ -67,8 +130,57 @@ internal sealed class LaunchDarklyClientProvider : ILaunchDarklyClientProvider, 
                 .Events(Components.NoEvents);
         }
 
-        var previousClient = Interlocked.Exchange(ref _client, new LdClient(builder.Build()));
-        previousClient?.Dispose();
+        var client = _createClient(builder.Build());
+        WatchDataSourceStatus(client);
+        return client;
+    }
+
+    private void WatchDataSourceStatus(LdClient client)
+    {
+        client.DataSourceStatusProvider.StatusChanged += (_, status) => LogDataSourceStatus(status);
+
+        // Creating the client waits for it to connect, up to the configured start wait time, before this method can
+        // subscribe, so a failure during that wait raised no event here.
+        var startingStatus = client.DataSourceStatusProvider.Status;
+        if (startingStatus.State != DataSourceState.Valid)
+        {
+            LogDataSourceStatus(startingStatus);
+        }
+    }
+
+    private void LogDataSourceStatus(DataSourceStatus status)
+    {
+        switch (status.State)
+        {
+            case DataSourceState.Valid:
+                _logger.LogDataSourceValid();
+                break;
+            case DataSourceState.Initializing:
+                _logger.LogDataSourceInitializing();
+                break;
+            case DataSourceState.Interrupted:
+                _logger.LogDataSourceInterrupted(DescribeError(status.LastError));
+                break;
+            case DataSourceState.Off:
+                _logger.LogDataSourceOff(DescribeError(status.LastError));
+                break;
+        }
+    }
+
+    private static string DescribeError(DataSourceStatus.ErrorInfo? error)
+    {
+        if (error is not { } errorInfo)
+        {
+            return "no error details";
+        }
+
+        var description = errorInfo.StatusCode > 0
+            ? $"{errorInfo.Kind} (HTTP {errorInfo.StatusCode})"
+            : errorInfo.Kind.ToString();
+
+        return string.IsNullOrEmpty(errorInfo.Message)
+            ? description
+            : $"{description}: {errorInfo.Message}";
     }
 
     private static TestData BuildDataSource(Dictionary<string, string> data)
@@ -100,16 +212,5 @@ internal sealed class LaunchDarklyClientProvider : ILaunchDarklyClientProvider, 
         }
 
         return source;
-    }
-
-    public ILdClient Get()
-    {
-        return _client;
-    }
-
-    public void Dispose()
-    {
-        _changeToken?.Dispose();
-        _client.Dispose();
     }
 }

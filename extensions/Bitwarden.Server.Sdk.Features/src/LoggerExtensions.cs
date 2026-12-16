@@ -15,4 +15,16 @@ internal static partial class LoggerExtensions
 
     [LoggerMessage(4, LogLevel.Warning, "LaunchDarkly flags state is invalid, returning empty flags")]
     public static partial void LogInvalidFlagsState(this ILogger logger);
+
+    [LoggerMessage(5, LogLevel.Warning, "The LaunchDarkly connection is interrupted: {Error}. Flags use their last known values, or their defaults if none were received, until the SDK reconnects.")]
+    public static partial void LogDataSourceInterrupted(this ILogger logger, string error);
+
+    [LoggerMessage(6, LogLevel.Error, "The LaunchDarkly connection is off and won't reconnect: {Error}. Flags return their default values. Check that Features:LaunchDarkly:SdkKey is a valid server-side SDK key.")]
+    public static partial void LogDataSourceOff(this ILogger logger, string error);
+
+    [LoggerMessage(7, LogLevel.Information, "The LaunchDarkly connection is working.")]
+    public static partial void LogDataSourceValid(this ILogger logger);
+
+    [LoggerMessage(8, LogLevel.Warning, "LaunchDarkly hasn't finished connecting. Flags return their default values until it does.")]
+    public static partial void LogDataSourceInitializing(this ILogger logger);
 }

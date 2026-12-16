@@ -12,8 +12,11 @@ public class LaunchDarklyFeatureServiceTests
 {
     private class FakeLaunchDarklyClientProvider(ILdClient client) : ILaunchDarklyClientProvider
     {
+        public int GetCalls { get; private set; }
+
         public ILdClient Get()
         {
+            GetCalls++;
             return client;
         }
     }
@@ -21,6 +24,7 @@ public class LaunchDarklyFeatureServiceTests
     private readonly ILdClient _ldClient;
     private readonly IContextBuilder _contextBuilder;
     private readonly IOptionsMonitor<FeatureFlagOptions> _featureFlagOptions;
+    private readonly FakeLaunchDarklyClientProvider _clientProvider;
 
     private readonly LaunchDarklyFeatureService _sut;
 
@@ -29,13 +33,30 @@ public class LaunchDarklyFeatureServiceTests
         _ldClient = Substitute.For<ILdClient>();
         _contextBuilder = Substitute.For<IContextBuilder>();
         _featureFlagOptions = Substitute.For<IOptionsMonitor<FeatureFlagOptions>>();
+        _clientProvider = new FakeLaunchDarklyClientProvider(_ldClient);
 
         _sut = new LaunchDarklyFeatureService(
-            new FakeLaunchDarklyClientProvider(_ldClient),
+            _clientProvider,
             _contextBuilder,
             _featureFlagOptions,
             NullLogger<LaunchDarklyFeatureService>.Instance
         );
+    }
+
+    [Fact]
+    public void Constructor_DoesNotGetClient()
+    {
+        Assert.Equal(0, _clientProvider.GetCalls);
+    }
+
+    [Fact]
+    public void Evaluations_GetClientOnce()
+    {
+        _ = _sut.IsEnabled("feature-one");
+        _ = _sut.GetIntVariation("feature-two");
+        _ = _sut.GetStringVariation("feature-three");
+
+        Assert.Equal(1, _clientProvider.GetCalls);
     }
 
     [Fact]
