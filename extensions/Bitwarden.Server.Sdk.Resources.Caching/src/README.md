@@ -73,6 +73,10 @@ Bitwarden.Server.Sdk.Client. Nothing here may let a cached copy answer a read th
   the host in `Development` and `Testing`, and are logged once elsewhere, so a deployment whose model gains a key
   isn't stopped by it.
 
+- **One process.** `InProcessServiceCache` stands in for Redis when services share a process, and repeats
+  `FillScript` and `InvalidateScript` step for step under one lock; `InProcessServiceCacheTests` runs the same steps
+  against both and compares them. Expired keys are dropped when read, and swept at most once a minute.
+
 ## Known limitations
 
 - **What the model doesn't say.** The cascade check reads the Entity Framework model. A foreign key or trigger the

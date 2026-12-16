@@ -71,6 +71,12 @@ public static class OwnedCacheServiceCollectionExtensions
             new OwnedCacheConnection(provider.GetRequiredService<IConfiguration>()[OwnedCacheEntry.ConnectionKey]!));
         services.TryAddSingleton<IOwnedCacheStore>(provider =>
         {
+            // A host running several services in one process shares one cache among them (AddInProcessServiceCache).
+            if (provider.GetService<InProcessServiceCache>() is { } shared)
+            {
+                return new InProcessOwnedCacheStore(shared);
+            }
+
             var configuration = provider.GetRequiredService<IConfiguration>()[OwnedCacheEntry.ConnectionKey];
             if (string.IsNullOrWhiteSpace(configuration))
             {

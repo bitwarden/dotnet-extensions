@@ -493,6 +493,34 @@ public static class CacheUsers
 }
 ```
 
+### Share one cache among services in one process
+
+A host running several services in one process gives them one `InProcessServiceCache` in place of Redis. Each owning
+service writes its entries there, and every service's clients read them, so an owner's change reaches every reader at
+once. In the host's `Program.cs`, for each service:
+
+```csharp
+using Bitwarden.Server.Sdk.Resources.Caching;
+
+var cache = new InProcessServiceCache();
+
+// For each service, after its own registrations (AddInProcessCacheReads is Bitwarden.Server.Sdk.Client's):
+var builder = WebApplication.CreateBuilder(args);
+builder.Services
+    .AddInProcessServiceCache(cache)
+    .AddInProcessCacheReads(cache.Read);
+```
+
+- **Entries behave as in Redis.** Fills and tombstones follow the same version rules and lifetimes as Redis's scripts,
+  and nothing is evicted before its lifetime ends.
+- **Never beside Redis.** A service that also sets `Caching:Owned:Redis:Configuration` refuses to start: an entry
+  written to one would never be invalidated in the other.
+- **No ACL.** Redis confines each service to its own prefix and its callees' (`ServiceCacheAcl`); in one process
+  every service can reach every entry, as it can reach the others' memory. Run services together only where they
+  would trust each other's Redis users.
+- **Gone on restart.** The process holds the cache, so a restart empties it, and every read after a miss is answered
+  by the owning service.
+
 ## Gotchas and constraints
 
 - **Refused at startup** when a cached copy could not be authorized as the service authorizes the read. The handler
@@ -532,3 +560,5 @@ public static class CacheUsers
 | `CascadeCoverage`                               | Why a database cascade leaves no entry stale: `ParentInvalidated` or `DependentsLoaded`. |
 | `ServiceCacheAcl`                               | The Redis ACL rule each service connects as.                                             |
 | `AddOwnedCache<TContext>()`                     | Gives the service its cache, on `IServiceCollection`.                                    |
+| `InProcessServiceCache`                         | The cache the services of one process share in place of Redis.                           |
+| `AddInProcessServiceCache(cache)`               | Gives the service that shared cache, on `IServiceCollection`.                            |
