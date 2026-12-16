@@ -176,6 +176,17 @@ public abstract class Service
     private bool Describing => OpenApiExport.Requested(Args, out _) || InfrastructureExport.Requested(Args, out _);
 
     /// <summary>
+    /// What a <see cref="SingleProcess.SingleProcessHost"/> adds while it builds this service among others in one
+    /// process; null when the service runs on its own.
+    /// </summary>
+    internal SingleProcess.SingleProcessComposition? Composition { get; set; }
+
+    /// <summary>
+    /// The service's identifier, for a host that runs it among others.
+    /// </summary>
+    internal string ServiceIdentifier => Name;
+
+    /// <summary>
     /// Runs the full startup sequence and returns the configured, un-started application.
     /// </summary>
     /// <remarks>
@@ -185,9 +196,16 @@ public abstract class Service
     /// <list type="number">
     ///   <item><description><see cref="CreateBuilder"/>: construct the host builder.</description></item>
     ///   <item><description><see cref="ConfigureConfiguration"/>: add configuration sources.</description></item>
+    ///   <item><description>
+    ///     Under a <see cref="SingleProcess.SingleProcessHost"/> only: the service's own settings, after its sources.
+    ///   </description></item>
     ///   <item><description>Platform service registration: see <see cref="AddPlatformServices"/>.</description></item>
     ///   <item><description><see cref="ConfigureServices"/>: the service's own registrations.</description></item>
     ///   <item><description>Platform extensions: every <see cref="IServiceExtension"/> a referenced package declares.</description></item>
+    ///   <item><description>
+    ///     Under a <see cref="SingleProcess.SingleProcessHost"/> only: what the host shares among its services, and its
+    ///     own web server and lifetime in place of the service's.
+    ///   </description></item>
     ///   <item><description><c>builder.Build()</c>: the container is now fixed; nothing further may be registered.</description></item>
     ///   <item><description><see cref="OnConfiguringPipeline"/>: middleware that must sit outside the platform's.</description></item>
     ///   <item><description>Platform middleware: see <see cref="UsePlatformMiddleware"/>.</description></item>
@@ -210,6 +228,10 @@ public abstract class Service
         // Ahead of the service's own sources, so those still win over the self-hosted settings.
         SelfHosting.LayerSettings(builder.Configuration, builder.Environment);
         ConfigureConfiguration(builder.Configuration);
+
+        // After the service's own sources, so the settings a single-process host gives this service win, as a
+        // deployment's settings do.
+        Composition?.Settings(builder.Configuration);
         AddPlatformServices(builder);
 
         // A process started only to describe itself still has to start, so that endpoints mapped
@@ -224,6 +246,9 @@ public abstract class Service
         // so whatever an extension starts in the background is stopped from starting when the
         // process is only describing itself.
         ServiceExtensions.Apply(GetType().Assembly, builder.Services, builder.Configuration);
+
+        // Last, so what a single-process host shares among its services sees everything this service registered.
+        Composition?.Compose(builder.Services, builder.Configuration);
 
         if (describing)
         {

@@ -138,6 +138,54 @@ Run it and open its address: `/` redirects to the documentation UI. Every operat
 documentation and health probes answers `401` until the caller sends a token from the Identity
 service named in `Authentication:Schemes:Bearer:Authority`.
 
+## Run several services in one process
+
+For the smallest installs, `SingleProcessHost` runs several services in one process, each in its own DI container,
+behind one web server. A service is written as usual and doesn't know it shares the process. The host builds each
+service through its normal startup, gives it its own settings, and passes each request to the service listening on
+the port it arrived on.
+
+```csharp
+using Bitwarden.Server.Sdk.Service.SingleProcess;
+
+var messaging = new InProcessMessaging();
+await using var host = SingleProcessHost.Build(
+    args,
+    [
+        new SingleProcessService(new IdentityService(args), settings => settings.AddJsonFile("identity.json")),
+        new SingleProcessService(new VaultService(args), settings => settings.AddJsonFile("vault.json")),
+    ],
+    (services, configuration) => services.AddInProcessMessaging(messaging));
+
+await host.RunAsync();
+```
+
+- **Each service's settings are its own.** Give each its own source, such as its own settings file; the process
+  environment holds none of them, so no service reads another's. A service listens where its settings say
+  (`Kestrel:Endpoints`, `urls`, or `http_ports` and `https_ports`), each service on its own ports, and an HTTPS
+  address serves the service's own certificate (its endpoint's, `Tls:ServerCertificate`, or
+  `Kestrel:Certificates:Default`): one with none is refused.
+- **Every service is built before any starts,** so a service's subscriptions and command queues exist before another
+  sends. The web server starts once every service has started.
+- **The `compose` callback** runs on each service's registrations after the service's own: share what the services
+  share there, such as `InProcessMessaging` from MessageBroker.
+- **A service that fails to start stops every service already started,** and the host fails with its error. A
+  service that stops on its own stops the host.
+
+```mermaid
+sequenceDiagram
+    participant Host as Single-process host
+    participant Identity as Identity service
+    participant Vault as Vault service
+    participant Server as Web server
+    Host->>Identity: Build, with its own settings
+    Host->>Vault: Build, with its own settings
+    Host->>Identity: Start
+    Host->>Vault: Start
+    Host->>Server: Start, on every service's addresses
+    Server->>Vault: A request on Vault's port
+```
+
 ## Gotchas and constraints
 
 - **Declare an operation whose writes span services.** `Service` notices an operation that writes to

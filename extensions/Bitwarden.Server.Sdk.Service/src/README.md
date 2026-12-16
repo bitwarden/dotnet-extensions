@@ -9,8 +9,8 @@ The `Service` base class and the fixed startup order every Bitwarden .NET servic
 
 How a service is put together and hosted: `Service` and its startup order, self-hosting, the system
 endpoints, telemetry and health publishing, the general OpenAPI setup and documentation UI, the
-config resource and its feature-flag context, serving internal TLS, `FinishedWrites` and the guard on
-operations whose writes span services.
+config resource and its feature-flag context, serving internal TLS, `FinishedWrites`, the guard on
+operations whose writes span services, and running several services in one process (`SingleProcess/`).
 
 A concern that stands on its own goes in its own package, which `Service` references and registers:
 resources and the standard endpoints in Resources, authorization and context checks in
@@ -69,9 +69,24 @@ package.
 | `Sagas/`                                          | The guard on operations whose writes span services                         |
 | `OpenApi/`                                        | Schema transformers, the documentation UI's assets and the export          |
 
+- **Several services in one process.** `SingleProcessHost` builds each service through `Build`, so each
+  keeps its own container. Two internal hooks in `Build` run only under the host: the service's own
+  settings, added after its sources so they win; and, after every registration, the host's `compose`
+  callback, then `ServiceServer` and `ServiceLifetime` in place of the service's server and lifetime.
+  `ServiceServer` hands the service's hosting application to the host; one Kestrel listens on every
+  service's addresses (`Listeners`, through `InternalTlsServer.ConfiguredAddresses`) and
+  `RequestDispatcher` passes each request, by its local port, to that application. Each HTTPS endpoint
+  gets its service's certificate in the order the service's own Kestrel would choose it, and none
+  is refused rather than borrowed.
+
 ## Known limitations
 
 The developer guide gives the workaround for each.
+
+- **In one process, a service's own Kestrel options don't apply.** The host's one server uses its
+  own limits and HTTPS defaults; a service's `KestrelServerOptions` (request limits, protocols set in
+  code) are read by no server. Its addresses and certificate are carried over
+  (`SingleProcess/Listeners.cs`).
 
 - **Startup checks miss a role requirement on a domain service.** Contradictory authorization stops
   a service at startup, but a role requirement on a domain service doesn't, though `ICallerRole`
