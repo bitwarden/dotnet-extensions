@@ -166,8 +166,8 @@
       },
       "Microsoft.Bcl.Cryptography": {
         "type": "Transitive",
-        "resolved": "10.0.2",
-        "contentHash": "LG9Yll3B5aNpxv0+D47g6LiOiKBIlodhcHdQwcYzo8VeexFLGqx5ymetmA2aBRyo9cCcWsQWrFsdbsr8LvmWDw=="
+        "resolved": "10.0.16",
+        "contentHash": "RwBTKBhOWE9vu8iX9RQPoEooRSaBwGdQMK+fRRjzan21cmjstnitC5d31xmxzdtXnpxXSFVhw1GZFOIo7NTHkA=="
       },
       "Microsoft.DiaSymReader": {
         "type": "Transitive",
@@ -437,6 +437,7 @@
           "Bitwarden.Server.Sdk.Authentication": "[0.6.0, )",
           "Bitwarden.Server.Sdk.Context": "[0.1.0, )",
           "Bitwarden.Server.Sdk.Errors": "[0.1.0, )",
+          "Microsoft.Bcl.Cryptography": "[10.0.16, )",
           "Microsoft.IdentityModel.Protocols.OpenIdConnect": "[8.23.0, )",
           "System.IdentityModel.Tokens.Jwt": "[8.23.0, )"
         }
@@ -444,7 +445,7 @@
       "bitwarden.server.sdk.idempotency": {
         "type": "Project",
         "dependencies": {
-          "Bitwarden.Server.Sdk.Authorization": "[0.1.0, )",
+          "Bitwarden.Server.Sdk.Authorization": "[0.4.0, )",
           "Bitwarden.Server.Sdk.Context": "[0.1.0, )",
           "Bitwarden.Server.Sdk.Errors": "[0.1.0, )",
           "Bitwarden.Server.Sdk.Idempotency.Abstractions": "[0.1.0, )",
