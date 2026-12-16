@@ -63,31 +63,7 @@ See the [README.md](README.md) for detailed information about each package. Main
 
 ## Release Process
 
-### Branch Strategy
-
--   Main development on `main` branch
--   Release branches: `release/[Package]/X.Y` (major.minor only)
--   Version bumps happen automatically via workflows
-
-### Workflow Files
-
--   `.github/workflows/start-release.yml` - Start a new release
--   `.github/workflows/prerelease.yml` - Create prereleases (alpha, beta, rc) to NuGet
--   `.github/workflows/release.yml` - Full release to NuGet
-
-### Version Bumping
-
--   **Automatic**: Minor and patch versions via workflows
--   **Manual**: Major versions and prerelease label changes (alpha → beta → rc)
--   Prerelease format: `X.Y.Z-[label].[iteration]` (e.g., `1.1.0-beta.2`)
-
-### New Package Setup
-
-1. Create folder: `extensions/[PackageId]/src/`
-2. Add versioning properties to `.csproj`
-3. Add package ID to `start-release.yml` workflow inputs
-4. Create `PACKAGE.md` file in source root for documentation for consumers of the package
-5. Create `README.md` file in source root for documentation for developers of the package
+Before releasing a package or adding a new one, read `docs/release-process.md`.
 
 ## Development Guidelines
 
