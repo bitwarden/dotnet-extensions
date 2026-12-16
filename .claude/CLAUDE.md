@@ -109,12 +109,6 @@ Reviewers raised each of these on a pull request. Check every change against the
 -   Every pull request has a Jira work item saying, in a human voice, why the change is needed and which problems it prevents. Automated dependency updates, such as Renovate's, don't need one. (#514, #526)
 -   Keep the pull request description short at first glance, with detail in `<details>` blocks. Keep any AI-assisted review section to a line or two: it distracts the reviewer agents that read the description later. (#514, #493)
 
-### Adding and removing a lesson
-
-When a human reviewer's comment applies beyond the pull request it was made on, record it in its own pull request. If a tool can check it, enforce it in `.editorconfig`, an analyzer or CI, and list it with the other lessons too when knowing it up front saves a failing CI run. Otherwise, add it to this section, or to the C# code or test lessons rule when it is about C# code or tests.
-
-End each lesson with the pull requests it came from, such as `(#514)`. This section and both rules load into context, so remove a lesson when the code it guards is gone or a newer lesson replaces it. Remove a lesson a tool enforces once knowing it up front no longer saves a failing CI run.
-
 ## Important Notes
 
 ### Security
