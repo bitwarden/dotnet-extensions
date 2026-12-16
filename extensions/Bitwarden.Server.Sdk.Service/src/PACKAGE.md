@@ -163,11 +163,12 @@ await host.RunAsync();
 
 - **Give each service its own settings.** Give each its own source, such as its own settings file, which wins over
   the service's own sources. Every service also reads the process environment, the process arguments and the
-  `appsettings*.json` files in the content root, so keep there only what every service shares: a certificate set
-  there serves every service that has none of its own.
+  `appsettings*.json` files in the content root, so keep there only what every service shares.
 - **Each service listens on its own fixed ports,** where its settings say (`Kestrel:Endpoints`, `urls`, or
   `http_ports` and `https_ports`). Port 0 is refused. An HTTPS address serves the service's own certificate (its
-  endpoint's, `Tls:ServerCertificate`, or `Kestrel:Certificates:Default`); one with none is refused.
+  endpoint's, `Tls:ServerCertificate`, or `Kestrel:Certificates:Default`), taken only from the service's own
+  settings: one with none there is refused, even when the shared settings hold one, since any service could
+  answer with that.
 - **Every service is built before any starts,** so a service's subscriptions and command queues exist before another
   sends. The web server starts once every service has started.
 - **The `compose` callback**, `SingleProcessHost.Build`'s third argument, runs on each service's registrations after

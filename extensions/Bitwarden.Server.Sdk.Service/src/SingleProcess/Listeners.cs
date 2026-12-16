@@ -7,7 +7,7 @@ namespace Bitwarden.Server.Sdk.Service.SingleProcess;
 
 /// <summary>
 /// The web server's endpoints for every service in the process: each service's addresses, each HTTPS one with that
-/// service's own certificate, chosen as the service's own server would choose it.
+/// service's own certificate, chosen as the service's own server would choose it from the service's own settings.
 /// </summary>
 internal sealed class Listeners
 {
@@ -26,13 +26,22 @@ internal sealed class Listeners
     /// <summary>
     /// Adds the endpoints of service <paramref name="name"/>, and records which service each port belongs to.
     /// </summary>
+    /// <param name="name">The service's name.</param>
+    /// <param name="configuration">The service's whole configuration.</param>
+    /// <param name="own">
+    /// The part of it that is the service's own, without what every service in the process reads; the only place an
+    /// HTTPS certificate is taken from.
+    /// </param>
+    /// <param name="server">The service's server.</param>
+    /// <param name="servers">Each port's service, so far.</param>
     /// <exception cref="InvalidOperationException">
     /// The service listens on no address, on something that isn't an address, on port 0, on a port another service
-    /// listens on, or on HTTPS with no certificate.
+    /// listens on, or on HTTPS with no certificate of its own.
     /// </exception>
-    public void Add(string name, IConfiguration configuration, ServiceServer server, Dictionary<int, ServiceServer> servers)
+    public void Add(
+        string name, IConfiguration configuration, IConfiguration own, ServiceServer server, Dictionary<int, ServiceServer> servers)
     {
-        var tlsCertificate = (configuration.GetSection(InternalTls.Section).Get<ServiceTls>() ?? new ServiceTls())
+        var tlsCertificate = (own.GetSection(InternalTls.Section).Get<ServiceTls>() ?? new ServiceTls())
             .LoadServerCertificate();
 
         // Kestrel's precedence: the service's named endpoints when it has any, otherwise its urls or ports.
@@ -82,21 +91,39 @@ internal sealed class Listeners
                 Copy(section, prefix);
             }
 
-            if (!url.StartsWith("https", StringComparison.OrdinalIgnoreCase)
-                || (section is not null && section.GetSection("Certificate").Exists()))
+            if (!url.StartsWith("https", StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
 
+            if (section is not null && section.GetSection("Certificate").Exists())
+            {
+                if (!own.GetSection($"Kestrel:Endpoints:{key}:Certificate").Exists())
+                {
+                    throw SharedCertificate(name, url, $"Kestrel:Endpoints:{key}:Certificate");
+                }
+
+                continue;
+            }
+
             // As the service's own server: its Tls:ServerCertificate, otherwise its default certificate. Never a
-            // development certificate, which would answer as some other party.
+            // development certificate, and never one every service in the process could read, either of which would
+            // answer as some other party.
             if (tlsCertificate is not null)
             {
                 Certificates[endpoint] = tlsCertificate;
             }
+            else if (own.GetSection(DefaultCertificate).Exists())
+            {
+                Copy(own.GetSection(DefaultCertificate), $"{prefix}:Certificate");
+            }
+            else if (configuration[$"{InternalTls.Section}:ServerCertificate"] is not null)
+            {
+                throw SharedCertificate(name, url, $"{InternalTls.Section}:ServerCertificate");
+            }
             else if (configuration.GetSection(DefaultCertificate).Exists())
             {
-                Copy(configuration.GetSection(DefaultCertificate), $"{prefix}:Certificate");
+                throw SharedCertificate(name, url, DefaultCertificate);
             }
             else
             {
@@ -107,6 +134,11 @@ internal sealed class Listeners
             }
         }
     }
+
+    private static InvalidOperationException SharedCertificate(string name, string url, string setting) =>
+        new($"The service '{name}' takes the certificate for '{url}' from '{setting}' in settings every service in "
+            + "this process reads: the process environment, its arguments or the appsettings files. Another service "
+            + "could answer with it. Set it in the settings the host gives this service.");
 
     private void Copy(IConfigurationSection from, string to)
     {

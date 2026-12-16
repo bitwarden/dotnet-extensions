@@ -182,6 +182,13 @@ public abstract class Service
     internal SingleProcess.SingleProcessComposition? Composition { get; set; }
 
     /// <summary>
+    /// The configuration sources that are this service's own when a host runs it among others: what
+    /// <see cref="ConfigureConfiguration"/> adds and the host's settings for it, but none every service in the process
+    /// reads (its environment, arguments and content-root files). Empty until <see cref="Build"/> runs under a host.
+    /// </summary>
+    internal IReadOnlyList<IConfigurationSource> OwnSources { get; private set; } = [];
+
+    /// <summary>
     /// The service's identifier, for a host that runs it among others.
     /// </summary>
     internal string ServiceIdentifier => Name;
@@ -227,6 +234,7 @@ public abstract class Service
         Identify(builder.Configuration);
         // Ahead of the service's own sources, so those still win over the self-hosted settings.
         SelfHosting.LayerSettings(builder.Configuration, builder.Environment);
+        var processSources = ((IConfigurationBuilder)builder.Configuration).Sources.ToList();
         ConfigureConfiguration(builder.Configuration);
 
         if (Composition is { } composition)
@@ -237,6 +245,10 @@ public abstract class Service
 
             // Those settings can be what makes the install self-hosted.
             SelfHosting.LayerSettings(builder.Configuration, builder.Environment);
+            OwnSources = ((IConfigurationBuilder)builder.Configuration).Sources
+                .Except(processSources)
+                .Where(source => !SelfHosting.IsSettingsFile(source))
+                .ToList();
         }
         AddPlatformServices(builder);
 

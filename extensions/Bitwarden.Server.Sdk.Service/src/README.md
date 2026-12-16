@@ -71,13 +71,14 @@ package.
 
 - **Several services in one process.** `SingleProcessHost` builds each service through `Build`, so each
   keeps its own container. Two internal hooks in `Build` run only under the host: the service's own
-  settings, added after its sources so they win; and, after every registration, the host's `compose`
+  settings, added after its sources so they win (`OwnSources` records those and the service's own,
+  apart from what every service in the process reads); and, after every registration, the host's `compose`
   callback, then `ServiceServer` and `ServiceLifetime` in place of the service's server and lifetime.
   `ServiceServer` hands the service's hosting application to the host; one Kestrel listens on every
   service's addresses (`Listeners`, through `InternalTlsServer.ConfiguredAddresses`) and
   `RequestDispatcher` passes each request, by its local port, to that application. Each HTTPS endpoint
-  gets its service's certificate in the order the service's own Kestrel would choose it, and none
-  is refused rather than borrowed.
+  gets its service's certificate in the order the service's own Kestrel would choose it, read from
+  `OwnSources` alone; none there is refused rather than borrowed from the shared settings.
 
 ## Known limitations
 

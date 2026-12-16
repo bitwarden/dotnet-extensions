@@ -7,7 +7,8 @@ namespace Bitwarden.Server.Sdk.Service.Tests.SingleProcess;
 
 /// <summary>
 /// Each HTTPS endpoint gets its own service's certificate, chosen as the service's own server chooses it: the
-/// endpoint's own, else <c>Tls:ServerCertificate</c>, else <c>Kestrel:Certificates:Default</c>; never another's.
+/// endpoint's own, else <c>Tls:ServerCertificate</c>, else <c>Kestrel:Certificates:Default</c>; never another's, and
+/// never one from settings every service in the process reads.
 /// </summary>
 public sealed class ListenersTests
 {
@@ -114,12 +115,63 @@ public sealed class ListenersTests
             refused.Message);
     }
 
-    private static Listeners Add(Dictionary<string, string?> settings)
+    // Each certificate setting only in the settings every service reads, with the address in the service's own.
+    [Theory]
+    [InlineData("Tls:ServerCertificate")]
+    [InlineData("Kestrel:Certificates:Default")]
+    public void ACertificate_OnlyInSharedSettings_IsRefused(string setting)
+    {
+        var (certificate, key) = ServerSettings();
+        var shared = setting == "Tls:ServerCertificate"
+            ? new Dictionary<string, string?> { ["Tls:ServerCertificate"] = certificate, ["Tls:ServerKey"] = key }
+            : new Dictionary<string, string?> { ["Kestrel:Certificates:Default:Path"] = "/certs/shared.crt" };
+
+        var refused = Assert.Throws<InvalidOperationException>(() =>
+            Add(shared, new() { ["urls"] = "https://+:5001" }));
+
+        Assert.Equal(
+            $"The service 'alpha' takes the certificate for 'https://+:5001' from '{setting}' in settings every service "
+            + "in this process reads: the process environment, its arguments or the appsettings files. Another service "
+            + "could answer with it. Set it in the settings the host gives this service.",
+            refused.Message);
+    }
+
+    [Fact]
+    public void AnEndpointsCertificate_OnlyInSharedSettings_IsRefused()
+    {
+        var refused = Assert.Throws<InvalidOperationException>(() => Add(
+            new() { ["Kestrel:Endpoints:main:Certificate:Path"] = "/certs/shared.crt" },
+            new() { ["Kestrel:Endpoints:main:Url"] = "https://+:5001" }));
+
+        Assert.Equal(
+            "The service 'alpha' takes the certificate for 'https://+:5001' from 'Kestrel:Endpoints:main:Certificate' in "
+            + "settings every service in this process reads: the process environment, its arguments or the appsettings "
+            + "files. Another service could answer with it. Set it in the settings the host gives this service.",
+            refused.Message);
+    }
+
+    // The service's own default certificate is taken even where the shared settings hold a different one.
+    [Fact]
+    public void TheServicesOwnDefaultCertificate_WinsOverASharedOne()
+    {
+        var listeners = Add(
+            new() { ["Tls:ServerCertificate"] = "not read", ["Kestrel:Certificates:Default:Path"] = "/certs/shared.crt" },
+            new() { ["urls"] = "https://+:5001", ["Kestrel:Certificates:Default:Path"] = "/certs/alpha.crt" });
+
+        Assert.Equal("/certs/alpha.crt", listeners.Settings["Kestrel:Endpoints:alpha-0:Certificate:Path"]);
+        Assert.Empty(listeners.Certificates);
+    }
+
+    private static Listeners Add(Dictionary<string, string?> settings) => Add([], settings);
+
+    // The service's whole configuration is the shared settings under its own, which win.
+    private static Listeners Add(Dictionary<string, string?> shared, Dictionary<string, string?> own)
     {
         var listeners = new Listeners();
         listeners.Add(
             "alpha",
-            new ConfigurationBuilder().AddInMemoryCollection(settings).Build(),
+            new ConfigurationBuilder().AddInMemoryCollection(shared).AddInMemoryCollection(own).Build(),
+            new ConfigurationBuilder().AddInMemoryCollection(own).Build(),
             new ServiceServer([]),
             []);
         return listeners;

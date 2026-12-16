@@ -113,7 +113,8 @@ public sealed class SingleProcessHostTests
     {
         var port = FreePort();
         var alpha = new SingleProcessService(
-            new ProbeService("alpha", new ConcurrentQueue<string>(), false, ownSecret: "the service's"),
+            new ProbeService(
+                "alpha", new ConcurrentQueue<string>(), false, ownSettings: new() { ["Probe:Secret"] = "the service's" }),
             settings => settings.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["urls"] = $"http://127.0.0.1:{port}",
@@ -341,6 +342,50 @@ public sealed class SingleProcessHostTests
         Assert.Equal(["started alpha", "stopped alpha"], events);
     }
 
+    // A certificate in the content root's appsettings files, which every service in the process reads, is refused; one
+    // the service's own configuration adds is taken.
+    [Theory]
+    [InlineData("appsettings.json", false)]
+    [InlineData("appsettings.SelfHosted.json", false)]
+    [InlineData(null, true)]
+    public async Task Build_TakesACertificateOnlyFromTheServicesOwnSettings(string? sharedFile, bool taken)
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            var certificate = """{ "Kestrel": { "Certificates": { "Default": { "Path": "/certs/alpha.crt" } } } }""";
+            if (sharedFile is not null)
+            {
+                File.WriteAllText(Path.Combine(root.FullName, sharedFile), certificate);
+            }
+
+            var own = sharedFile is null ? new Dictionary<string, string?> { ["Kestrel:Certificates:Default:Path"] = "/certs/alpha.crt" } : null;
+            var alpha = new SingleProcessService(
+                new ProbeService("alpha", new ConcurrentQueue<string>(), false, ownSettings: own, contentRoot: root.FullName),
+                settings => settings.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["urls"] = $"https://127.0.0.1:{FreePort()}",
+                    ["globalSettings:selfHosted"] = "true",
+                }));
+
+            var build = () => SingleProcessHost.Build([], [alpha]);
+
+            if (taken)
+            {
+                await using var host = build();
+            }
+            else
+            {
+                var refused = Assert.Throws<InvalidOperationException>(() => build());
+                Assert.Contains("from 'Kestrel:Certificates:Default' in settings every service", refused.Message, StringComparison.Ordinal);
+            }
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
     [Fact]
     public void Build_WithTheSameServiceTwice_IsRefused()
     {
@@ -455,8 +500,8 @@ public sealed class SingleProcessHostTests
     public sealed record Marker(string Name);
 
     private sealed class ProbeService(
-        string name, ConcurrentQueue<string> events, bool failToStart, string? ownSecret = null, string? contentRoot = null,
-        int? checkPortOnStop = null)
+        string name, ConcurrentQueue<string> events, bool failToStart, Dictionary<string, string?>? ownSettings = null,
+        string? contentRoot = null, int? checkPortOnStop = null)
         : Service(name, name, [])
     {
         public IHostApplicationLifetime? Lifetime { get; private set; }
@@ -468,9 +513,9 @@ public sealed class SingleProcessHostTests
 
         protected override void ConfigureConfiguration(IConfigurationManager configuration)
         {
-            if (ownSecret is not null)
+            if (ownSettings is not null)
             {
-                configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Probe:Secret"] = ownSecret });
+                configuration.AddInMemoryCollection(ownSettings);
             }
         }
 

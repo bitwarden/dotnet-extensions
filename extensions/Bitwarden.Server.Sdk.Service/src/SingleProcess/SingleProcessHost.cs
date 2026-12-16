@@ -98,7 +98,15 @@ public sealed class SingleProcessHost : IAsyncDisposable
                 var app = entry.Service.Build();
                 built.Add(app);
                 var server = (ServiceServer)app.Services.GetRequiredService<IServer>();
-                listeners.Add(entry.Service.ServiceIdentifier, app.Configuration, server, servers);
+                var own = OwnConfiguration(entry.Service.OwnSources);
+                try
+                {
+                    listeners.Add(entry.Service.ServiceIdentifier, app.Configuration, own, server, servers);
+                }
+                finally
+                {
+                    (own as IDisposable)?.Dispose();
+                }
             }
 
             var listenerBuilder = WebApplication.CreateSlimBuilder(args);
@@ -205,6 +213,17 @@ public sealed class SingleProcessHost : IAsyncDisposable
         }
 
         await _listener.DisposeAsync();
+    }
+
+    private static IConfigurationRoot OwnConfiguration(IEnumerable<IConfigurationSource> sources)
+    {
+        var builder = new ConfigurationBuilder();
+        foreach (var source in sources)
+        {
+            builder.Add(source);
+        }
+
+        return builder.Build();
     }
 
     private async Task StopServicesAsync(CancellationToken cancellationToken) =>

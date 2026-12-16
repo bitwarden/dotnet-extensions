@@ -37,7 +37,7 @@ internal static class SelfHosting
     {
         var sources = ((IConfigurationBuilder)configuration).Sources;
         if (!configuration.GetValue(Key, false)
-            || sources.Any(source => source is JsonConfigurationSource { Path: SettingsFile }))
+            || sources.Any(IsSettingsFile))
         {
             return;
         }
@@ -60,6 +60,12 @@ internal static class SelfHosting
             ReloadOnChange = true,
         });
     }
+
+    /// <summary>
+    /// Whether <paramref name="source"/> is the <c>appsettings.SelfHosted.json</c> that <see cref="LayerSettings"/> adds.
+    /// </summary>
+    public static bool IsSettingsFile(IConfigurationSource source) =>
+        source is JsonConfigurationSource { Path: SettingsFile };
 
     /// <summary>
     /// Binds <see cref="SelfHostDetails"/> from the setting.
