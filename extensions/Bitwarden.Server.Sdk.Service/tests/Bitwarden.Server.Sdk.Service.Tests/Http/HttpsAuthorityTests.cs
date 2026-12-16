@@ -1,0 +1,41 @@
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+
+namespace Bitwarden.Server.Sdk.Service.Tests.Http;
+
+/// <summary>
+/// With <c>Tls:RequireHttps</c>, the bearer handler's authority, where Identity's keys come from, must be https;
+/// no authority, or another scheme's options, pass.
+/// </summary>
+public sealed class HttpsAuthorityTests
+{
+    [Theory]
+    [InlineData("https://identity.internal", true)]
+    [InlineData("HTTPS://identity.internal", true)]
+    [InlineData(null, true)]
+    [InlineData("http://identity.internal", false)]
+    public void TheBearerAuthority_MustBeHttps(string? authority, bool valid)
+    {
+        var result = new HttpsAuthority().Validate(JwtBearerDefaults.AuthenticationScheme, new JwtBearerOptions { Authority = authority });
+
+        Assert.Equal(valid, result.Succeeded);
+    }
+
+    // The failure names the setting and the authority, so whoever reads the startup error knows what to change.
+    [Fact]
+    public void APlainAuthority_FailsNamingTheSettingAndTheAuthority()
+    {
+        var result = new HttpsAuthority().Validate(JwtBearerDefaults.AuthenticationScheme, new JwtBearerOptions { Authority = "http://identity.internal" });
+
+        Assert.Equal(
+            "Tls:RequireHttps is set, and the bearer handler's authority, 'http://identity.internal', is not https.",
+            result.FailureMessage);
+    }
+
+    [Fact]
+    public void AnotherScheme_IsNotChecked()
+    {
+        var result = new HttpsAuthority().Validate("other", new JwtBearerOptions { Authority = "http://identity.internal" });
+
+        Assert.True(result.Succeeded);
+    }
+}
