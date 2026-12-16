@@ -7,7 +7,7 @@ internal static class RunCommand
     /// <c>Create</c> migrates the database with that snippet's code, so base migrates with the code
     /// before the change and head with the code after it.
     /// </summary>
-    public static async Task<int> ExecuteAsync(string tempDir, DatabaseProvider? provider)
+    public static async Task<int> ExecuteAsync(string tempDir, DatabaseProvider? provider, string? databaseName)
     {
         tempDir = Path.GetFullPath(tempDir);
         var headFile = Workspace.HeadSnippet(tempDir);
@@ -16,7 +16,7 @@ internal static class RunCommand
         TestDatabaseTarget target;
         try
         {
-            target = MigrationTestDatabase.Select(MigrationTestDatabase.LoadConfiguration(tempDir), provider);
+            target = MigrationTestDatabase.Select(MigrationTestDatabase.LoadConfiguration(tempDir), provider, databaseName);
         }
         catch (InvalidOperationException ex)
         {
@@ -30,7 +30,7 @@ internal static class RunCommand
             return 1;
         }
 
-        Console.Error.WriteLine($"Using {target.Provider}...");
+        Console.Error.WriteLine($"Using {target.Name}...");
         var database = await target.GetDatabaseAsync();
 
         // Everything published in the comment, so no output can carry the database's credentials.

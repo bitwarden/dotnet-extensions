@@ -76,17 +76,24 @@ rootCommand.Subcommands.Add(buildCommand);
 
 var providerOption = new Option<DatabaseProvider?>("--provider")
 {
-    Description = "Which database under Databases to run against; may be omitted when only one is enabled",
+    Description = "Run against the enabled database for this provider; may be omitted when only one is enabled",
+};
+
+var databaseOption = new Option<string?>("--database")
+{
+    Description = "Run against the database under Databases with this Name, for a provider with several entries",
 };
 
 var runCommand = new Command("run", "Build and run the migration test snippets")
 {
     workingDirOption,
     providerOption,
+    databaseOption,
 };
 runCommand.SetAction(parseResult => RunCommand.ExecuteAsync(
     parseResult.GetValue(workingDirOption)!,
-    parseResult.GetValue(providerOption)));
+    parseResult.GetValue(providerOption),
+    parseResult.GetValue(databaseOption)));
 rootCommand.Subcommands.Add(runCommand);
 
 // cleanup ---------------------------------------------------------------------

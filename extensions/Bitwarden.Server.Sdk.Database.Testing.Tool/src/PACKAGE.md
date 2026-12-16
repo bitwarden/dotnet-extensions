@@ -68,7 +68,7 @@ migration-tester parse --working-dir $WORKDIR "$COMMENT"
 Compiles both snippets without running them, to catch compilation errors quickly. `run` builds them too,
 so this is optional.
 
-### `run [--provider <provider>] [--working-dir <path>]`
+### `run [--provider <provider>] [--database <name>] [--working-dir <path>]`
 
 Builds the snippets, then runs them against one database, and writes a GitHub-flavored Markdown comment
 to stdout: each snippet's console output, and the data base passed to head.
@@ -80,7 +80,8 @@ migration-tester run --provider PostgreSql
 | Option | Description |
 |--------|-------------|
 | `--working-dir` | Path printed by `setup`; defaults to the current directory |
-| `--provider` | Which database to use: `SqlServer`, `PostgreSql`, `MySql` or `Sqlite`. May be left out when only one is enabled |
+| `--provider` | Run against the enabled database for `SqlServer`, `PostgreSql`, `MySql` or `Sqlite`. May be left out when only one database is enabled |
+| `--database` | Run against the database with this `Name`, for a provider listed more than once, such as `MariaDb` |
 
 Each snippet migrates the database itself: its `Create` migrates every schema registered in it, with
 that checkout's code, before returning. So base migrates with the code from before the change, and head

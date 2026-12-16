@@ -11,10 +11,12 @@ public sealed class TestDatabase
     /// </summary>
     /// <param name="provider">The database engine.</param>
     /// <param name="connectionString">The connection string for the database.</param>
-    public TestDatabase(DatabaseProvider provider, string connectionString)
+    /// <param name="name">The configuration entry's name. Defaults to the provider's name.</param>
+    public TestDatabase(DatabaseProvider provider, string connectionString, string? name = null)
     {
         Provider = provider;
         ConnectionString = connectionString;
+        Name = name ?? provider.ToString();
     }
 
     /// <summary>
@@ -29,6 +31,12 @@ public sealed class TestDatabase
     /// </summary>
     public string ConnectionString { get; }
 
+    /// <summary>
+    /// The configuration entry's <c>Name</c>, or the provider's name when it has none. Tells apart two
+    /// databases of one provider, such as MySQL and MariaDB.
+    /// </summary>
+    public string Name { get; }
+
     /// <inheritdoc />
-    public override string ToString() => Provider.ToString();
+    public override string ToString() => Name;
 }
