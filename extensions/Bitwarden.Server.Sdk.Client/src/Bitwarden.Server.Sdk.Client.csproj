@@ -21,6 +21,8 @@
     <PackageReference Include="Microsoft.Extensions.Http" Version="10.0.14" />
     <!-- Creates and signs client assertions. -->
     <PackageReference Include="Microsoft.IdentityModel.JsonWebTokens" Version="8.23.0" />
+    <!-- Raised above the version Microsoft.IdentityModel.Tokens brings, for GHSA-jhxf-6qff-p2jg (fixed in 10.0.16). -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
     <!-- Reads the service-owned caches of the services a client calls. -->
     <PackageReference Include="StackExchange.Redis" Version="2.13.17" />
     <!-- Reads a cached answer into the generated client's type, which NSwag generates for Newtonsoft. -->
