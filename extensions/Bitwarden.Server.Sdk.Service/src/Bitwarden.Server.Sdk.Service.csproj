@@ -29,7 +29,7 @@
 
   <ItemGroup>
     <!-- The parts a service is composed of. A service references this package alone and gets them all. -->
-    <PackageReference Include="Bitwarden.Server.Sdk.Authorization" Version="0.2.0" />
+    <PackageReference Include="Bitwarden.Server.Sdk.Authorization" Version="0.3.0" />
     <PackageReference Include="Bitwarden.Server.Sdk.Context" Version="0.1.0" />
     <PackageReference Include="Bitwarden.Server.Sdk.Data.Abstractions" Version="0.1.0" />
     <PackageReference Include="Bitwarden.Server.Sdk.Errors" Version="0.2.0" />
