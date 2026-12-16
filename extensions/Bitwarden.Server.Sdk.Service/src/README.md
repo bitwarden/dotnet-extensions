@@ -84,9 +84,9 @@ package.
 The developer guide gives the workaround for each.
 
 - **In one process, a service's own Kestrel options don't apply.** The host's one server uses its
-  own limits and HTTPS defaults; a service's `KestrelServerOptions` (request limits, protocols set in
-  code) are read by no server. Its addresses and certificate are carried over
-  (`SingleProcess/Listeners.cs`).
+  own limits and HTTPS defaults, from the process's settings. A service's `KestrelServerOptions`, set
+  in code or in its settings (`Kestrel:Limits`, `Kestrel:EndpointDefaults`), are read by no server.
+  Only its addresses and certificate are carried over (`SingleProcess/Listeners.cs`).
 
 - **Startup checks miss a role requirement on a domain service.** Contradictory authorization stops
   a service at startup, but a role requirement on a domain service doesn't, though `ICallerRole`

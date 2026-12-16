@@ -81,7 +81,7 @@ public sealed class ListenersTests
         Assert.DoesNotContain(listeners.Settings.Keys, key => key.Contains("Certificate", StringComparison.Ordinal));
     }
 
-    // Never the process's or a development certificate, which would answer as some other party.
+    // Never a development certificate, which would answer as some other party.
     [Fact]
     public void AnHttpsUrl_WithNoCertificate_IsRefused()
     {
@@ -100,6 +100,18 @@ public sealed class ListenersTests
         var refused = Assert.Throws<InvalidOperationException>(() => Add(new() { ["urls"] = "nowhere" }));
 
         Assert.Equal("The service 'alpha' listens on 'nowhere', which isn't an address. Give it as 'https://+:5001'.", refused.Message);
+    }
+
+    // Port 0 is picked only when the web server starts, so no request on it could be told apart as this service's.
+    [Fact]
+    public void PortZero_IsRefused()
+    {
+        var refused = Assert.Throws<InvalidOperationException>(() => Add(new() { ["urls"] = "http://127.0.0.1:0" }));
+
+        Assert.Equal(
+            "The service 'alpha' listens on 'http://127.0.0.1:0', on port 0, which picks a port only when the web "
+            + "server starts. Give the service a fixed port, for example 'https://+:5001'.",
+            refused.Message);
     }
 
     private static Listeners Add(Dictionary<string, string?> settings)

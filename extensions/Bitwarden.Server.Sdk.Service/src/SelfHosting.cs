@@ -26,19 +26,22 @@ internal static class SelfHosting
     /// </summary>
     public const string FlavorKey = "globalSettings:selfHostFlavor";
 
+    private const string SettingsFile = "appsettings.SelfHosted.json";
+
     /// <summary>
     /// When self-hosted, adds <c>appsettings.SelfHosted.json</c> (optional) right after
     /// <c>appsettings.{Environment}.json</c>, so it overrides the service's own settings and is overridden by user secrets,
-    /// environment variables and the command line.
+    /// environment variables and the command line. Adds it once, however often it is called.
     /// </summary>
     public static void LayerSettings(IConfigurationManager configuration, IHostEnvironment environment)
     {
-        if (!configuration.GetValue(Key, false))
+        var sources = ((IConfigurationBuilder)configuration).Sources;
+        if (!configuration.GetValue(Key, false)
+            || sources.Any(source => source is JsonConfigurationSource { Path: SettingsFile }))
         {
             return;
         }
 
-        var sources = ((IConfigurationBuilder)configuration).Sources;
         var environmentSettings = $"appsettings.{environment.EnvironmentName}.json";
         var at = 0;
         for (var i = 0; i < sources.Count; i++)
@@ -52,7 +55,7 @@ internal static class SelfHosting
 
         sources.Insert(at, new JsonConfigurationSource
         {
-            Path = "appsettings.SelfHosted.json",
+            Path = SettingsFile,
             Optional = true,
             ReloadOnChange = true,
         });

@@ -62,6 +62,16 @@ public sealed class InternalTlsServerTests : IDisposable
     public void PlainAddresses_AnHttpAddressWithoutAPort_IsOnPort80(int healthPort, bool plain) =>
         Assert.Equal(plain, InternalTlsServer.PlainAddresses(["http://localhost"], healthPort).Any());
 
+    // An address without a port is on its scheme's: 443 for https, 80 for http.
+    [Theory]
+    [InlineData("https://+", 443)]
+    [InlineData("http://localhost", 80)]
+    [InlineData("https://+:5001", 5001)]
+    [InlineData(" http://[::1]:8080/ ", 8080)]
+    [InlineData("nowhere", null)]
+    public void PortOf_IsTheAddresssPortOrItsSchemesDefault(string address, int? port) =>
+        Assert.Equal(port, InternalTlsServer.PortOf(address));
+
     // Kestrel's precedence: its endpoints, else urls, else the ports. The .NET images set ASPNETCORE_HTTP_PORTS=8080,
     // which ASPNETCORE_URLS overrides, so it is never taken for a plain listener beside urls.
     [Theory]

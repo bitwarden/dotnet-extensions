@@ -83,9 +83,7 @@ internal static partial class InternalTlsServer
             .Select(address => address.Trim())
             .Where(address => Address().Match(address) is { Success: true } parts
                 && parts.Groups["scheme"].Value.Equals("http", StringComparison.OrdinalIgnoreCase)
-                && (parts.Groups["port"].Success
-                    ? int.Parse(parts.Groups["port"].Value, CultureInfo.InvariantCulture)
-                    : 80) != healthPort);
+                && PortOf(address) != healthPort);
 
     /// <summary>
     /// The addresses a service's configuration has it listen on, with Kestrel's precedence: its endpoints

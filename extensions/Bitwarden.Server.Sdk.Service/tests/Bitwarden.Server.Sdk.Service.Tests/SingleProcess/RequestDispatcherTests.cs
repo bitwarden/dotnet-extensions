@@ -43,6 +43,22 @@ public sealed class RequestDispatcherTests
         Assert.Equal(503, request.Get<IHttpResponseFeature>()!.StatusCode);
     }
 
+    // A service that has stopped answers nothing more: its requests get 503 until the web server stops.
+    [Fact]
+    public async Task ARequest_ToAServiceThatHasStopped_Gets503()
+    {
+        var alpha = new Recording();
+        var server = await StartedAsync(alpha);
+        var dispatcher = new RequestDispatcher(new Dictionary<int, ServiceServer> { [5001] = server });
+        await server.StopAsync(Token);
+        var request = Request(5001);
+
+        await dispatcher.ProcessRequestAsync(dispatcher.CreateContext(request));
+
+        Assert.Equal(503, request.Get<IHttpResponseFeature>()!.StatusCode);
+        Assert.Equal(0, alpha.Processed);
+    }
+
     private static async Task<ServiceServer> StartedAsync(Recording application)
     {
         var server = new ServiceServer(["http://127.0.0.1:0"]);

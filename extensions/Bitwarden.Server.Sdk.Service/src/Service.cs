@@ -229,9 +229,15 @@ public abstract class Service
         SelfHosting.LayerSettings(builder.Configuration, builder.Environment);
         ConfigureConfiguration(builder.Configuration);
 
-        // After the service's own sources, so the settings a single-process host gives this service win, as a
-        // deployment's settings do.
-        Composition?.Settings(builder.Configuration);
+        if (Composition is { } composition)
+        {
+            // After the service's own sources, so the settings a single-process host gives this service win, as a
+            // deployment's settings do.
+            composition.Settings(builder.Configuration);
+
+            // Those settings can be what makes the install self-hosted.
+            SelfHosting.LayerSettings(builder.Configuration, builder.Environment);
+        }
         AddPlatformServices(builder);
 
         // A process started only to describe itself still has to start, so that endpoints mapped

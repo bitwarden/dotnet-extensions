@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography.X509Certificates;
 using Bitwarden.Server.Sdk.Http;
 using Microsoft.Extensions.Configuration;
@@ -26,7 +27,8 @@ internal sealed class Listeners
     /// Adds the endpoints of service <paramref name="name"/>, and records which service each port belongs to.
     /// </summary>
     /// <exception cref="InvalidOperationException">
-    /// The service listens on no address, on a port another service listens on, or on HTTPS with no certificate.
+    /// The service listens on no address, on something that isn't an address, on port 0, on a port another service
+    /// listens on, or on HTTPS with no certificate.
     /// </exception>
     public void Add(string name, IConfiguration configuration, ServiceServer server, Dictionary<int, ServiceServer> servers)
     {
@@ -41,7 +43,7 @@ internal sealed class Listeners
         if (endpoints.Count == 0)
         {
             endpoints = InternalTlsServer.ConfiguredAddresses(configuration)
-                .Select((url, i) => (Key: i.ToString(System.Globalization.CultureInfo.InvariantCulture), Url: url, Section: (IConfigurationSection?)null))
+                .Select((url, addressIndex) => (Key: addressIndex.ToString(CultureInfo.InvariantCulture), Url: url, Section: (IConfigurationSection?)null))
                 .ToList();
         }
 
@@ -56,6 +58,15 @@ internal sealed class Listeners
         {
             var port = InternalTlsServer.PortOf(url) ?? throw new InvalidOperationException(
                 $"The service '{name}' listens on '{url}', which isn't an address. Give it as 'https://+:5001'.");
+
+            // The web server tells services apart by the port a request arrives on, so each needs one it knows.
+            if (port == 0)
+            {
+                throw new InvalidOperationException(
+                    $"The service '{name}' listens on '{url}', on port 0, which picks a port only when the web server "
+                    + "starts. Give the service a fixed port, for example 'https://+:5001'.");
+            }
+
             if (!servers.TryAdd(port, server))
             {
                 throw new InvalidOperationException(
@@ -77,8 +88,8 @@ internal sealed class Listeners
                 continue;
             }
 
-            // As the service's own server: its Tls:ServerCertificate, otherwise its default certificate. Never the
-            // process's or a development certificate, which would answer as some other party.
+            // As the service's own server: its Tls:ServerCertificate, otherwise its default certificate. Never a
+            // development certificate, which would answer as some other party.
             if (tlsCertificate is not null)
             {
                 Certificates[endpoint] = tlsCertificate;

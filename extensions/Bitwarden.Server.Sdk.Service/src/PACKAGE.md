@@ -145,32 +145,36 @@ behind one web server. A service is written as usual and doesn't know it shares 
 service through its normal startup, gives it its own settings, and passes each request to the service listening on
 the port it arrived on.
 
+In `Program.cs`:
+
 ```csharp
 using Bitwarden.Server.Sdk.Service.SingleProcess;
+using Microsoft.Extensions.Configuration;
 
-var messaging = new InProcessMessaging();
 await using var host = SingleProcessHost.Build(
     args,
     [
         new SingleProcessService(new IdentityService(args), settings => settings.AddJsonFile("identity.json")),
         new SingleProcessService(new VaultService(args), settings => settings.AddJsonFile("vault.json")),
-    ],
-    (services, configuration) => services.AddInProcessMessaging(messaging));
+    ]);
 
 await host.RunAsync();
 ```
 
-- **Each service's settings are its own.** Give each its own source, such as its own settings file; the process
-  environment holds none of them, so no service reads another's. A service listens where its settings say
-  (`Kestrel:Endpoints`, `urls`, or `http_ports` and `https_ports`), each service on its own ports, and an HTTPS
-  address serves the service's own certificate (its endpoint's, `Tls:ServerCertificate`, or
-  `Kestrel:Certificates:Default`): one with none is refused.
+- **Give each service its own settings.** Give each its own source, such as its own settings file, which wins over
+  the service's own sources. Every service also reads the process environment, the process arguments and the
+  `appsettings*.json` files in the content root, so keep there only what every service shares: a certificate set
+  there serves every service that has none of its own.
+- **Each service listens on its own fixed ports,** where its settings say (`Kestrel:Endpoints`, `urls`, or
+  `http_ports` and `https_ports`). Port 0 is refused. An HTTPS address serves the service's own certificate (its
+  endpoint's, `Tls:ServerCertificate`, or `Kestrel:Certificates:Default`); one with none is refused.
 - **Every service is built before any starts,** so a service's subscriptions and command queues exist before another
   sends. The web server starts once every service has started.
-- **The `compose` callback** runs on each service's registrations after the service's own: share what the services
-  share there, such as `InProcessMessaging` from MessageBroker.
+- **The `compose` callback**, `SingleProcessHost.Build`'s third argument, runs on each service's registrations after
+  the service's own: share one instance among the services there, as `(services, _) => services.AddSingleton(shared)`.
 - **A service that fails to start stops every service already started,** and the host fails with its error. A
-  service that stops on its own stops the host.
+  service that stops on its own stops the host. Stopping cuts off requests still open after the shutdown timeout
+  (`shutdownTimeoutSeconds`, 30 by default).
 
 ```mermaid
 sequenceDiagram
@@ -180,8 +184,11 @@ sequenceDiagram
     participant Server as Web server
     Host->>Identity: Build, with its own settings
     Host->>Vault: Build, with its own settings
-    Host->>Identity: Start
-    Host->>Vault: Start
+    par Every service at once
+        Host->>Identity: Start
+    and
+        Host->>Vault: Start
+    end
     Host->>Server: Start, on every service's addresses
     Server->>Vault: A request on Vault's port
 ```

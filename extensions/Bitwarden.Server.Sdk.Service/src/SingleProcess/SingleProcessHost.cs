@@ -6,6 +6,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 
 namespace Bitwarden.Server.Sdk.Service.SingleProcess;
 
@@ -55,7 +56,10 @@ public sealed class SingleProcessHost : IAsyncDisposable
     /// </param>
     /// <returns>The host, not yet started.</returns>
     /// <exception cref="ArgumentException">Two services have the same name, or none is given.</exception>
-    /// <exception cref="InvalidOperationException">A service listens on no address, or two listen on one port.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// A service listens on no address, on something that isn't an address, on port 0, on a port another service listens
+    /// on, or on HTTPS with no certificate of its own.
+    /// </exception>
     public static SingleProcessHost Build(
         string[] args, IEnumerable<SingleProcessService> services, Action<IServiceCollection, IConfiguration>? compose = null)
     {
@@ -142,24 +146,31 @@ public sealed class SingleProcessHost : IAsyncDisposable
         }
         catch
         {
-            await StopServicesAsync();
+            await StopServicesAsync(CancellationToken.None);
             throw;
         }
     }
 
     /// <summary>
-    /// Stops the web server, then every service.
+    /// Stops the web server, then every service. Requests still open when the shutdown timeout ends are cut off.
     /// </summary>
+    /// <param name="cancellationToken">
+    /// Cuts off open requests at once; until then, the web server's shutdown timeout (<see cref="HostOptions.ShutdownTimeout"/>,
+    /// 30 seconds unless <c>shutdownTimeoutSeconds</c> is set) applies.
+    /// </param>
     /// <returns>A task that completes when everything has stopped.</returns>
-    public async Task StopAsync()
+    public async Task StopAsync(CancellationToken cancellationToken = default)
     {
+        using var timeout = new CancellationTokenSource(
+            _listener.Services.GetRequiredService<IOptions<HostOptions>>().Value.ShutdownTimeout);
+        using var stopping = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
         if (_serverStarted)
         {
-            await _listener.Services.GetRequiredService<IServer>().StopAsync(CancellationToken.None);
+            await _listener.Services.GetRequiredService<IServer>().StopAsync(stopping.Token);
             _serverStarted = false;
         }
 
-        await StopServicesAsync();
+        await StopServicesAsync(stopping.Token);
     }
 
     /// <summary>
@@ -196,6 +207,6 @@ public sealed class SingleProcessHost : IAsyncDisposable
         await _listener.DisposeAsync();
     }
 
-    private async Task StopServicesAsync() =>
-        await Task.WhenAll(_services.Select(service => service.StopAsync(CancellationToken.None)));
+    private async Task StopServicesAsync(CancellationToken cancellationToken) =>
+        await Task.WhenAll(_services.Select(service => service.StopAsync(cancellationToken)));
 }

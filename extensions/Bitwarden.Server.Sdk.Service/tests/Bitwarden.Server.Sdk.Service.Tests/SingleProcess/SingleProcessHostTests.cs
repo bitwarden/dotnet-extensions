@@ -5,10 +5,14 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using Bitwarden.Server.Sdk.Service.SingleProcess;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 namespace Bitwarden.Server.Sdk.Service.Tests.SingleProcess;
 
@@ -35,13 +39,13 @@ public sealed class SingleProcessHostTests
         }
         finally
         {
-            await host.StopAsync();
+            await host.StopAsync(Token);
         }
     }
 
-    // A service reads only its own settings: the process environment holds none of them.
+    // The settings the host gives one service reach no other.
     [Fact]
-    public async Task EachService_SeesOnlyItsOwnSettings()
+    public async Task SettingsTheHostGivesAService_NoOtherServiceSees()
     {
         var (alphaPort, betaPort) = (FreePort(), FreePort());
         await using var host = SingleProcessHost.Build([], [
@@ -57,7 +61,7 @@ public sealed class SingleProcessHostTests
         }
         finally
         {
-            await host.StopAsync();
+            await host.StopAsync(Token);
         }
     }
 
@@ -71,16 +75,17 @@ public sealed class SingleProcessHostTests
             [Probe("alpha", FreePort(), events: events), Probe("beta", FreePort(), events: events)],
             (services, configuration) => events.Enqueue($"composed {configuration["Bitwarden:ServiceName"]}"));
         await host.StartAsync(Token);
-        await host.StopAsync();
+        await host.StopAsync(Token);
 
         var order = events.ToList();
         Assert.Equal(["composed alpha", "composed beta"], order.Take(2));
         Assert.Equal(["started alpha", "started beta"], order.Skip(2).Take(2).Order());
     }
 
-    // The callback runs after the service's own registrations, so it can see and share what the service registered.
+    // The callback runs after the service's own registrations and its packages' extensions, so it can see and share
+    // what either registered.
     [Fact]
-    public async Task Compose_SeesEachServicesOwnRegistrations()
+    public async Task Compose_SeesEachServicesOwnRegistrationsAndItsExtensions()
     {
         var seen = new ConcurrentQueue<string>();
         await using var host = SingleProcessHost.Build(
@@ -92,9 +97,156 @@ public sealed class SingleProcessHostTests
                 {
                     seen.Enqueue("marker");
                 }
+
+                if (services.Any(descriptor => descriptor.ServiceType == typeof(ServiceExtensionsTests.Applied)))
+                {
+                    seen.Enqueue("extension");
+                }
             });
 
-        Assert.Equal(["marker"], seen);
+        Assert.Equal(["marker", "extension"], seen);
+    }
+
+    // The host's settings for a service win over the service's own sources, as a deployment's do.
+    [Fact]
+    public async Task SettingsTheHostGivesAService_WinOverTheServicesOwnSources()
+    {
+        var port = FreePort();
+        var alpha = new SingleProcessService(
+            new ProbeService("alpha", new ConcurrentQueue<string>(), false, ownSecret: "the service's"),
+            settings => settings.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["urls"] = $"http://127.0.0.1:{port}",
+                ["Probe:Secret"] = "the host's",
+            }));
+        await using var host = SingleProcessHost.Build([], [alpha]);
+        await host.StartAsync(Token);
+
+        try
+        {
+            Assert.Equal("the host's", await GetAsync(port, "/secret"));
+        }
+        finally
+        {
+            await host.StopAsync(Token);
+        }
+    }
+
+    // A service made self-hosted only by the host's settings for it still takes its appsettings.SelfHosted.json.
+    [Fact]
+    public async Task AServiceSelfHostedByTheHostsSettings_TakesItsSelfHostedSettings()
+    {
+        var port = FreePort();
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            File.WriteAllText(Path.Combine(root.FullName, "appsettings.SelfHosted.json"), """{ "Probe": { "Secret": "self-hosted" } }""");
+            var alpha = new SingleProcessService(
+                new ProbeService("alpha", new ConcurrentQueue<string>(), false, contentRoot: root.FullName),
+                settings => settings.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["urls"] = $"http://127.0.0.1:{port}",
+                    ["globalSettings:selfHosted"] = "true",
+                }));
+            await using var host = SingleProcessHost.Build([], [alpha]);
+            await host.StartAsync(Token);
+
+            try
+            {
+                Assert.Equal("self-hosted", await GetAsync(port, "/secret"));
+            }
+            finally
+            {
+                await host.StopAsync(Token);
+            }
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
+    // A service's lifetime is the host's to manage: it neither handles the process's signals nor stops the process.
+    [Fact]
+    public async Task EachService_HasTheHostsLifetime()
+    {
+        var alpha = Probe("alpha", FreePort());
+        await using var host = SingleProcessHost.Build([], [alpha]);
+        await host.StartAsync(Token);
+        await host.StopAsync(Token);
+
+        Assert.Equal("ServiceLifetime", ((ProbeService)alpha.Service).HostLifetime?.GetType().Name);
+    }
+
+    // A service's server reports the service's own addresses, which its own checks read, such as the refusal of plain
+    // listeners. Named endpoints, which the hosting layer doesn't copy into the server's addresses as it does urls.
+    [Fact]
+    public async Task EachServicesServer_ReportsItsOwnAddresses()
+    {
+        var port = FreePort();
+        await using var host = SingleProcessHost.Build([], [
+            Probe("alpha", port: null, new() { ["Kestrel:Endpoints:main:Url"] = $"http://127.0.0.1:{port}" }),
+        ]);
+        await host.StartAsync(Token);
+
+        try
+        {
+            Assert.Equal($"http://127.0.0.1:{port}", await GetAsync(port, "/addresses"));
+        }
+        finally
+        {
+            await host.StopAsync(Token);
+        }
+    }
+
+    // The web server stops before the services, so no request reaches a service that is stopping.
+    [Fact]
+    public async Task Stop_StopsTheWebServerBeforeTheServices()
+    {
+        var events = new ConcurrentQueue<string>();
+        var port = FreePort();
+        await using var host = SingleProcessHost.Build([], [Probe("alpha", port, events: events, checkPortOnStop: port)]);
+        await host.StartAsync(Token);
+
+        await host.StopAsync(Token);
+
+        Assert.DoesNotContain("alpha's port was open when it stopped", events);
+        Assert.Contains("alpha's port was closed when it stopped", events);
+    }
+
+    // A request still open when the shutdown timeout ends is cut off, so stopping ends.
+    [Fact]
+    public async Task Stop_WithARequestOpen_EndsAtTheShutdownTimeout()
+    {
+        var events = new ConcurrentQueue<string>();
+        var port = FreePort();
+        await using var host = SingleProcessHost.Build(["--shutdownTimeoutSeconds=1"], [Probe("alpha", port, events: events)]);
+        await host.StartAsync(Token);
+        using var client = new HttpClient();
+        var open = client.GetAsync(new Uri($"http://127.0.0.1:{port}/hang"), Token);
+        await WaitUntilAsync(() => events.Contains("alpha holds a request open"));
+
+        await host.StopAsync(Token).WaitAsync(TimeSpan.FromSeconds(15), Token);
+
+        await Assert.ThrowsAnyAsync<Exception>(() => open);
+    }
+
+    // A caller's cancellation cuts off open requests at once, before the shutdown timeout.
+    [Fact]
+    public async Task Stop_Cancelled_CutsOffOpenRequests()
+    {
+        var events = new ConcurrentQueue<string>();
+        var port = FreePort();
+        await using var host = SingleProcessHost.Build([], [Probe("alpha", port, events: events)]);
+        await host.StartAsync(Token);
+        using var client = new HttpClient();
+        var open = client.GetAsync(new Uri($"http://127.0.0.1:{port}/hang"), Token);
+        await WaitUntilAsync(() => events.Contains("alpha holds a request open"));
+
+        using var cancelled = new CancellationTokenSource(TimeSpan.FromMilliseconds(200));
+        await host.StopAsync(cancelled.Token).WaitAsync(TimeSpan.FromSeconds(15), Token);
+
+        await Assert.ThrowsAnyAsync<Exception>(() => open);
     }
 
     // A service that fails to start stops every service already started, and the host fails with its error.
@@ -165,7 +317,7 @@ public sealed class SingleProcessHostTests
             }
             finally
             {
-                await host.StopAsync();
+                await host.StopAsync(Token);
             }
         }
         finally
@@ -212,6 +364,18 @@ public sealed class SingleProcessHostTests
             refused.Message);
     }
 
+    // A service built before another is refused is disposed of, not left holding what it opened.
+    [Fact]
+    public void Build_Refused_DisposesTheServicesAlreadyBuilt()
+    {
+        var events = new ConcurrentQueue<string>();
+
+        Assert.Throws<InvalidOperationException>(() =>
+            SingleProcessHost.Build([], [Probe("alpha", FreePort(), events: events), Probe("beta", port: null)]));
+
+        Assert.Contains("disposed alpha", events);
+    }
+
     [Fact]
     public void Build_WithAServiceListeningNowhere_IsRefused()
     {
@@ -226,7 +390,7 @@ public sealed class SingleProcessHostTests
 
     private static SingleProcessService Probe(
         string name, int? port, Dictionary<string, string?>? settings = null, ConcurrentQueue<string>? events = null,
-        bool failToStart = false)
+        bool failToStart = false, int? checkPortOnStop = null)
     {
         var all = new Dictionary<string, string?>(settings ?? []);
         if (port is { } listening)
@@ -235,7 +399,7 @@ public sealed class SingleProcessHostTests
         }
 
         return new SingleProcessService(
-            new ProbeService(name, events ?? new ConcurrentQueue<string>(), failToStart),
+            new ProbeService(name, events ?? new ConcurrentQueue<string>(), failToStart, checkPortOnStop: checkPortOnStop),
             configuration => configuration.AddInMemoryCollection(all));
     }
 
@@ -290,19 +454,37 @@ public sealed class SingleProcessHostTests
     /// </summary>
     public sealed record Marker(string Name);
 
-    private sealed class ProbeService(string name, ConcurrentQueue<string> events, bool failToStart)
+    private sealed class ProbeService(
+        string name, ConcurrentQueue<string> events, bool failToStart, string? ownSecret = null, string? contentRoot = null,
+        int? checkPortOnStop = null)
         : Service(name, name, [])
     {
         public IHostApplicationLifetime? Lifetime { get; private set; }
 
+        public IHostLifetime? HostLifetime { get; private set; }
+
         protected override WebApplicationBuilder CreateBuilder() =>
-            WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Testing" });
+            WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Testing", ContentRootPath = contentRoot });
+
+        protected override void ConfigureConfiguration(IConfigurationManager configuration)
+        {
+            if (ownSecret is not null)
+            {
+                configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Probe:Secret"] = ownSecret });
+            }
+        }
 
         protected override void ConfigureServices(IServiceCollection services)
         {
             services.AddSingleton(new Marker(ServiceIdentifier));
-            services.AddHostedService(provider => new Recorder(
-                ServiceIdentifier, events, failToStart, provider.GetRequiredService<IHostApplicationLifetime>(), lifetime => Lifetime = lifetime));
+            services.AddSingleton<ILoggerProvider>(_ => new DisposalRecorder(ServiceIdentifier, events));
+            services.AddHostedService(provider =>
+            {
+                HostLifetime = provider.GetRequiredService<IHostLifetime>();
+                return new Recorder(
+                    ServiceIdentifier, events, failToStart, checkPortOnStop,
+                    provider.GetRequiredService<IHostApplicationLifetime>(), lifetime => Lifetime = lifetime);
+            });
         }
 
         protected override void MapEndpoints(IEndpointRouteBuilder endpoints)
@@ -310,11 +492,25 @@ public sealed class SingleProcessHostTests
             endpoints.MapGet("/whoami", (Marker marker) => marker.Name).AllowAnonymous();
             endpoints.MapGet("/secret", (IConfiguration configuration) => configuration["Probe:Secret"] ?? "none")
                 .AllowAnonymous();
+            endpoints.MapGet("/addresses", (IServer server) =>
+                string.Join(';', server.Features.Get<IServerAddressesFeature>()!.Addresses)).AllowAnonymous();
+            endpoints.MapGet("/hang", async (HttpContext context) =>
+            {
+                events.Enqueue($"{ServiceIdentifier} holds a request open");
+                await Task.Delay(Timeout.InfiniteTimeSpan, context.RequestAborted);
+            }).AllowAnonymous();
         }
     }
 
+    private sealed class DisposalRecorder(string name, ConcurrentQueue<string> events) : ILoggerProvider
+    {
+        public ILogger CreateLogger(string categoryName) => Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
+
+        public void Dispose() => events.Enqueue($"disposed {name}");
+    }
+
     private sealed class Recorder(
-        string name, ConcurrentQueue<string> events, bool failToStart, IHostApplicationLifetime lifetime,
+        string name, ConcurrentQueue<string> events, bool failToStart, int? checkPortOnStop, IHostApplicationLifetime lifetime,
         Action<IHostApplicationLifetime> expose) : IHostedService
     {
         public Task StartAsync(CancellationToken cancellationToken)
@@ -329,10 +525,23 @@ public sealed class SingleProcessHostTests
             return Task.CompletedTask;
         }
 
-        public Task StopAsync(CancellationToken cancellationToken)
+        public async Task StopAsync(CancellationToken cancellationToken)
         {
+            if (checkPortOnStop is { } port)
+            {
+                using var client = new TcpClient();
+                try
+                {
+                    await client.ConnectAsync(IPAddress.Loopback, port, cancellationToken);
+                    events.Enqueue($"{name}'s port was open when it stopped");
+                }
+                catch (SocketException)
+                {
+                    events.Enqueue($"{name}'s port was closed when it stopped");
+                }
+            }
+
             events.Enqueue($"stopped {name}");
-            return Task.CompletedTask;
         }
     }
 }
