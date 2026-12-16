@@ -23,7 +23,7 @@ Once you have addressed a pull request's human review comments:
 3. Tell the developer which comments you think apply, and for each one draft:
    - the lesson, as one or two plain sentences ending with the pull requests it came from, such as `(#514)`
    - where it goes: a tool check (`.editorconfig`, an analyzer or CI) if a tool can catch it, otherwise the CLAUDE.md section or the C# code or test lessons rule; a lesson a tool enforces is listed there too when knowing it up front saves a failing CI run
-   - any existing lesson it replaces or overlaps
+   - any existing lesson it replaces or overlaps; when one already covers the comment, propose adding the pull request number to that lesson instead of a new lesson
 4. Wait for the developer to approve, reword or drop each one. If you think no comment applies, say so in one line.
 5. Record the approved lessons in their own pull request, not the one under review. Before editing, check that the working tree is on a new branch from `main`, not the branch under review; if it isn't, tell the developer and wait.
 
