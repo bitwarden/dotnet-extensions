@@ -11,7 +11,7 @@ namespace Bitwarden.Server.Sdk.Authorization;
 /// <para>
 /// At a product service, the bearer token in the request's <c>Authorization</c> header, when the validated token names
 /// a party (<see cref="TokenClients.KindOf"/>: a person, an organization, a machine account or an access connector;
-/// never a Send's); at a domain service, the context token the call carried, once verified. Holds nothing: it reads
+/// never a Send's); at a domain service, the context token another service's call carried, once verified. Holds nothing: it reads
 /// the request, as <see cref="IContext"/> does.
 /// </para>
 /// <para>
@@ -35,5 +35,7 @@ internal sealed class CallerProof(IHttpContextAccessor accessor, bool isProductS
               && authorization.StartsWith(Bearer, StringComparison.OrdinalIgnoreCase)
                 ? authorization[Bearer.Length..].Trim()
                 : null
-            : ContextHeaders.Verified(http)?.Token;
+            : InternalCaller.Is(CallerSession.Of(http))
+                ? ContextHeaders.Verified(http)?.Token
+                : null;
 }
