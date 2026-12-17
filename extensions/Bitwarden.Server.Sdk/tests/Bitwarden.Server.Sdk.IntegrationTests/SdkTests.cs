@@ -113,6 +113,34 @@ public class SdkTests
         Assert.Equal("disable", project.GetProperty("ImplicitUsings"));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EntryPoint_CompilesWithoutImplicitUsings(bool everyFeatureOn)
+    {
+        using var project = new TempDotNetProject();
+        project.WithProperty("ImplicitUsings", "disable");
+        if (everyFeatureOn)
+        {
+            project.WithProperty("BitIncludeCaching", bool.TrueString);
+            project.WithProperty("BitAspireIntegration", "enabled");
+        }
+
+        project.WithFile("Program.cs", """
+            using Microsoft.AspNetCore.Builder;
+            using Microsoft.Extensions.Hosting;
+
+            var builder = WebApplication.CreateBuilder(args);
+            builder.UseBitwardenSdk();
+            var app = builder.Build();
+            app.Run();
+            """);
+
+        var result = project.Build();
+
+        Assert.True(result.Succeeded, result.GetConsoleLog());
+    }
+
     [Fact]
     public void LightPreset_ReportsSdkAnalyzerDiagnostics()
     {
