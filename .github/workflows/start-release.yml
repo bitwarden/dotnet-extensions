@@ -17,7 +17,10 @@ on:
           - Bitwarden.Server.Sdk.Common
           - Bitwarden.Server.Sdk.Context
           - Bitwarden.Server.Sdk.CryptoPrimitives
+          - Bitwarden.Server.Sdk.Data.Abstractions
           - Bitwarden.Server.Sdk.Database
+          - Bitwarden.Server.Sdk.Database.Testing
+          - Bitwarden.Server.Sdk.Database.Testing.Tool
           - Bitwarden.Server.Sdk.Environment
           - Bitwarden.Server.Sdk.Errors
           - Bitwarden.Server.Sdk.Features
@@ -28,6 +31,7 @@ on:
           - Bitwarden.Server.Sdk.Infrastructure.Testing
           - Bitwarden.Server.Sdk.MessageBroker
           - Bitwarden.Server.Sdk.PasswordHashing
+          - Bitwarden.Server.Sdk.RateLimiting
           - Bitwarden.Server.Sdk.Resources
           - Bitwarden.Server.Sdk.Resources.Caching.Abstractions
           - Bitwarden.Server.Sdk.RestrictedDependencies
