@@ -117,6 +117,11 @@ The following are included automatically:
 - `packages.lock.json` when `RestorePackagesWithLockFile` is `true`
 - All of the above from transitively referenced projects
 
+Every referenced project must also use `Bitwarden.Server.Sdk`, because only projects that use it
+can list their files. If a project references one that doesn't, both targets fail with
+[BW0028](https://github.com/bitwarden/dotnet-extensions/blob/main/docs/diagnostics.md#bw0028)
+instead of leaving that project's files out of the list.
+
 To manually include additional files — such as SQL migration scripts, Dockerfiles, or
 configuration templates — add them to the `BitDeploymentInput` item group:
 
@@ -159,17 +164,29 @@ jobs:
             | sed "s|^|$GITHUB_WORKSPACE/|" \
             > changed-files.txt
 
-          if grep -qxFf deployment-files.txt changed-files.txt; then
+          git diff --name-only --diff-filter=D origin/${{ github.base_ref }}...HEAD \
+            | sed "s|^|$GITHUB_WORKSPACE/|" \
+            > deleted-files.txt
+
+          sed -n 's|/[^/]*\.csproj$|/|p' deployment-files.txt > project-directories.txt
+
+          if grep -qxFf deployment-files.txt changed-files.txt \
+            || grep -qFf project-directories.txt deleted-files.txt; then
             echo "needs-release=true" >> $GITHUB_OUTPUT
           else
             echo "needs-release=false" >> $GITHUB_OUTPUT
           fi
 ```
 
-The `sed` step converts `git diff`'s repo-relative paths to absolute paths so they can be
+The `sed` steps convert `git diff`'s repo-relative paths to absolute paths so they can be
 compared against the absolute paths written by `WriteDeploymentFiles`. `grep -xFf` does
 exact whole-line fixed-string matching, so partial path matches cannot produce false
 positives.
+
+`deployment-files.txt` is built from the PR's head, so it can't list a file the PR deletes.
+The job treats any file deleted inside the directory of a listed project as a change, which
+catches deleted source files, resources, and content. A deleted `BitDeploymentInput` file
+outside every project directory still isn't caught.
 
 ## Aspire Integration
 

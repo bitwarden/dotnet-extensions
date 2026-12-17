@@ -101,11 +101,23 @@
        transitively referenced projects. Used by ListDeploymentFiles. -->
   <Target Name="_CollectDeploymentFiles" Returns="@(_DeploymentFile)">
     <MSBuild
-      Projects="@(ProjectReference)"
+      Projects="@(ProjectReference->'%(FullPath)')"
       Targets="_CollectDeploymentFiles"
       SkipNonexistentTargets="true">
-      <Output TaskParameter="TargetOutputs" ItemName="_DeploymentFile" />
+      <Output TaskParameter="TargetOutputs" ItemName="_ReferencedDeploymentFile" />
     </MSBuild>
+    <ItemGroup>
+      <!-- Only projects that use this SDK have this target. Each returns at least its own project file, which MSBuild
+           tags with the project it came from, so a reference that returned nothing doesn't use the SDK. Its files
+           would be missing from the list, and a change to them wouldn't trigger a deployment. -->
+      <_ReferencedProjectWithDeploymentFiles Include="@(_ReferencedDeploymentFile->'%(MSBuildSourceProjectFile)')" />
+      <_ReferencedProjectWithoutBitwardenSdk Include="@(ProjectReference->'%(FullPath)')" Exclude="@(_ReferencedProjectWithDeploymentFiles)" />
+      <_DeploymentFile Include="@(_ReferencedDeploymentFile)" />
+    </ItemGroup>
+    <Error
+      Code="BW0028"
+      Condition="'@(_ReferencedProjectWithoutBitwardenSdk)' != ''"
+      Text="$(MSBuildProjectFile) references projects that don't use Bitwarden.Server.Sdk, so their files can't be listed as deployment files: @(_ReferencedProjectWithoutBitwardenSdk, ', '). Add &lt;Sdk Name=&quot;Bitwarden.Server.Sdk&quot; /&gt; to each of them." />
     <PropertyGroup>
       <!-- NuGetLockFilePath is only populated from restore-generated props, so default it
            here to the same path NuGet would use if it hasn't been resolved yet. -->
