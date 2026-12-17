@@ -11,17 +11,34 @@
     Only include our entrypoint file if the consuming project is using the Web SDK.
     If they aren't, they aren't guaranteed that they will have the necessary
     packages we need to reference and they likely aren't going to use the entrypoint anyways.
+    The light preset is for libraries, generators and analyzers, which never need it.
   -->
-  <ItemGroup Condition="'$(UsingMicrosoftNETSdkWeb)' == 'true'">
+  <ItemGroup Condition="'$(UsingMicrosoftNETSdkWeb)' == 'true' and '$(BitSdkPreset)' != 'light'">
     <Compile Include="$(SdkContentRoot)/HostBuilderExtensions.cs" />
   </ItemGroup>
 
   <PropertyGroup>
-    <ImplicitUsings>true</ImplicitUsings>
+    <ImplicitUsings Condition="'$(ImplicitUsings)' == ''">true</ImplicitUsings>
+  </PropertyGroup>
+
+  <!--
+    The light preset turns every package off by default, so a project only gets the ones it opts back in to.
+    These run before the defaults below, which then leave any value already set alone.
+  -->
+  <PropertyGroup Label="Light preset defaults" Condition="'$(BitSdkPreset)' == 'light'">
+    <BitIncludeTelemetry Condition="'$(BitIncludeTelemetry)' == ''">false</BitIncludeTelemetry>
+    <BitIncludeFeatures Condition="'$(BitIncludeFeatures)' == ''">false</BitIncludeFeatures>
+    <BitIncludeAuthentication Condition="'$(BitIncludeAuthentication)' == ''">false</BitIncludeAuthentication>
+    <BitIncludeCaching Condition="'$(BitIncludeCaching)' == ''">false</BitIncludeCaching>
+    <BitIncludeWebEssentials Condition="'$(BitIncludeWebEssentials)' == ''">false</BitIncludeWebEssentials>
+    <BitIncludeEnvironment Condition="'$(BitIncludeEnvironment)' == ''">false</BitIncludeEnvironment>
+    <BitIncludeAnalyzers Condition="'$(BitIncludeAnalyzers)' == ''">true</BitIncludeAnalyzers>
   </PropertyGroup>
 
   <!-- TODO Use the constants in places to avoid any configuration that doesn't compile -->
   <PropertyGroup Label="Define feature defaults and constants">
+    <!-- Analyzers default to on for the light preset (set above), off otherwise -->
+    <BitIncludeAnalyzers Condition="'$(BitIncludeAnalyzers)' == ''">false</BitIncludeAnalyzers>
     <!-- Telemetry defaults to on for executables, off otherwise -->
     <BitIncludeTelemetry Condition="'$(BitIncludeTelemetry)' == '' and '$(OutputType)' == 'Exe'">true</BitIncludeTelemetry>
     <BitIncludeTelemetry Condition="'$(BitIncludeTelemetry)' == ''">false</BitIncludeTelemetry>
@@ -88,6 +105,15 @@
 
   <ItemGroup Condition="'$(BitAspireIntegration)' == 'enabled'">
     <PackageReference Include="Microsoft.Extensions.ServiceDiscovery" Version="10.11.0" />
+  </ItemGroup>
+
+  <!--
+    An MSBuild SDK package gets none of NuGet's asset handling, so the analyzers packed into its analyzers folder only
+    reach a project through these items.
+  -->
+  <ItemGroup Condition="'$(BitIncludeAnalyzers)' == 'true'">
+    <Analyzer Include="$(MSBuildThisFileDirectory)../analyzers/dotnet/cs/Bitwarden.Server.Sdk.Analyzers.dll" />
+    <Analyzer Include="$(MSBuildThisFileDirectory)../analyzers/dotnet/cs/Bitwarden.Server.Sdk.CodeFixers.dll" />
   </ItemGroup>
 
   <Target Name="CheckBitwardenEnvironmentCompatibility" BeforeTargets="Build">

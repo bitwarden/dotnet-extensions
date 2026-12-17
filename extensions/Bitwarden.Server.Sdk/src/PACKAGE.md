@@ -10,6 +10,41 @@ but it is not intended to be consumed solely by itself and instead expected to b
 `Microsoft.NET.Sdk.Web` SDK. The most common way will be to import `<Sdk Name="Bitwarden.Server.Sdk" />`
 right underneath the top level `<Project>` element in your `.csproj` file.
 
+## Light preset
+
+Libraries, source generators, and analyzer projects can use the SDK without any of its package
+references by setting the light preset:
+
+```xml
+<PropertyGroup>
+  <BitSdkPreset>light</BitSdkPreset>
+</PropertyGroup>
+```
+
+The light preset:
+
+- Turns every package feature off by default: Telemetry, Features, Authentication, Caching,
+  Web Essentials, and Environment. Set any of the `BitInclude*` properties below to `true` to
+  opt one back in.
+- Doesn't add the `UseBitwardenSdk()` entrypoint, even in a `Microsoft.NET.Sdk.Web` project.
+- Turns the SDK's [analyzers](#analyzers) on by default.
+- Keeps the SDK's MSBuild targets and checks.
+
+A `netstandard2.0` project, the usual target for source generators and analyzers, can use the light
+preset. Set `<ImplicitUsings>disable</ImplicitUsings>` if it stays on a C# version older than 10.
+
+## Analyzers
+
+The SDK includes Roslyn analyzers, such as
+[BW0003](https://github.com/bitwarden/dotnet-extensions/blob/main/docs/diagnostics.md#bw0003). They're
+on by default for the [light preset](#light-preset) and off otherwise. Turn them on or off with
+`<BitIncludeAnalyzers>true</BitIncludeAnalyzers>` or `<BitIncludeAnalyzers>false</BitIncludeAnalyzers>`.
+
+## Implicit usings
+
+The SDK turns on `ImplicitUsings` unless your project sets it. Set
+`<ImplicitUsings>disable</ImplicitUsings>` to turn it off.
+
 ## Telemetry
 
 Enabled by default for executable projects (`OutputType=Exe`) and disabled by default otherwise.
