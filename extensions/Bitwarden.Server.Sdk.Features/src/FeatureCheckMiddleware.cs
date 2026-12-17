@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -24,7 +25,7 @@ internal sealed class FeatureCheckMiddleware
         _featureCheckOptions = featureCheckOptions.Value;
     }
 
-    public Task Invoke(HttpContext context, IFeatureService featureService)
+    public Task Invoke(HttpContext context)
     {
         // This middleware is expected to be placed after `UseRouting()` which will fill in this endpoint
         var endpoint = context.GetEndpoint();
@@ -36,6 +37,14 @@ internal sealed class FeatureCheckMiddleware
         }
 
         var featureMetadatas = endpoint.Metadata.GetOrderedMetadata<IFeatureMetadata>();
+
+        if (featureMetadatas.Count == 0)
+        {
+            return _next(context);
+        }
+
+        // Resolved only for endpoints that check a feature, so that other requests don't create an IFeatureService.
+        var featureService = context.RequestServices.GetRequiredService<IFeatureService>();
 
         foreach (var featureMetadata in featureMetadatas)
         {
@@ -53,7 +62,7 @@ internal sealed class FeatureCheckMiddleware
             return _featureCheckOptions.OnFeatureCheckFailed(failedContext);
         }
 
-        // Either there were no feature checks, or none were failed. Continue on in the pipeline.
+        // None of the feature checks failed. Continue on in the pipeline.
         return _next(context);
     }
 }

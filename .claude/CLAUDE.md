@@ -63,39 +63,25 @@ See the [README.md](README.md) for detailed information about each package. Main
 
 ## Release Process
 
-### Branch Strategy
-
--   Main development on `main` branch
--   Release branches: `release/[Package]/X.Y` (major.minor only)
--   Version bumps happen automatically via workflows
-
-### Workflow Files
-
--   `.github/workflows/start-release.yml` - Start a new release
--   `.github/workflows/prerelease.yml` - Create prereleases (alpha, beta, rc) to NuGet
--   `.github/workflows/release.yml` - Full release to NuGet
-
-### Version Bumping
-
--   **Automatic**: Minor and patch versions via workflows
--   **Manual**: Major versions and prerelease label changes (alpha → beta → rc)
--   Prerelease format: `X.Y.Z-[label].[iteration]` (e.g., `1.1.0-beta.2`)
-
-### New Package Setup
-
-1. Create folder: `extensions/[PackageId]/src/`
-2. Add versioning properties to `.csproj`
-3. Add package ID to `start-release.yml` workflow inputs
-4. Create `PACKAGE.md` file in source root for documentation for consumers of the package
-5. Create `README.md` file in source root for documentation for developers of the package
+Before releasing a package or adding a new one, read `docs/release-process.md`.
 
 ## Development Guidelines
+
+-   Once a change to a package's code is complete and its tests pass, and never partway through, read the package's `src/PACKAGE.md`, `src/README.md` and any other Markdown docs it has, diagrams included, against the change and correct anything it made untrue, before the change is committed.
 
 ### When Adding New Features
 
 1. **Add XML documentation**: All public APIs require XML docs (`<GenerateDocumentationFile>true</GenerateDocumentationFile>`)
 2. **Write tests**: Unit tests required, integration tests for complex features
-3. **Update PACKAGE**: Each package has its own PACKAGE.md
+3. **Update PACKAGE**: Update the package's consumer docs: its `src/PACKAGE.md`, or for Bitwarden.Core and Bitwarden.Extensions.Configuration, which pack `src/README.md` as their NuGet readme, that file
+
+### XML docs and code comments
+
+-   An XML doc says what the member does for its caller: what it returns, what it refuses and when. Keep it accurate and short. A doc that is wrong, or longer than a caller needs, is a defect.
+-   Describe each type in a short XML `<summary>`, not in a table in a README. (#493)
+-   Prefer code that needs no `//` comment: a clearer name, a smaller method, a well-named constant.
+-   Behavior a consumer relies on goes in PACKAGE.md, and design a maintainer needs goes in README.md, not in a comment.
+-   When to write a comment at all, and keeping comments and XML docs true after a change, are in `.claude/rules/csharp-code-lessons.md`.
 
 ### When Working with Configuration
 
@@ -111,41 +97,7 @@ See the [README.md](README.md) for detailed information about each package. Main
 
 ## Lessons from Code Review
 
-Reviewers raised each of these on a pull request. Check every change against them before opening or updating a pull request, so no reviewer has to raise one twice.
-
-### Code
-
--   Brace every `if`, `else`, `for`, `foreach`, `while`, `do`, `using`, `lock` and `fixed` body, even a single `return` or `continue`. `.editorconfig` enforces this, and CI's `dotnet format --verify-no-changes` fails without it. (#493)
--   Don't add a parameter that every caller sets to the same value as another parameter. Use the existing one, and add a new one only when a caller passes something different. (#493)
--   Put each top-level type in its own file, named for it. Nested private types can stay. (#493)
--   Don't give a base type the same name as the type that implements it. If every member of an abstract class is abstract, make it an interface. (#493)
--   Write a code comment only to say why the code does what it does, or what the code can't show: a constraint, a threat, a runtime behaviour it relies on. Leave a code comment out when it only restates the next line or the name of the thing it describes. An XML doc says what a member does for its caller, and every public API needs one, even when the name already says it. (#493, #388)
--   When a change alters what code does, correct or delete every comment and XML doc that described the old behaviour, in src and tests, in the same commit. Search for the types, members and terms the change renamed or removed to find them, and read each comment in the files you touched before committing. (#388)
--   A parser that claims to be strict refuses everything the underlying BCL parser also accepts: whitespace, sign and hex prefixes, braces, leading zeros, legacy forms. When a reviewer finds one parser too loose, check every parser in the change for the same thing, not only the one named. (#380)
--   After moving or deleting code, remove any `PackageReference` that is no longer used, in src and tests, and commit the updated lock files. (#380)
--   Keep state that belongs to one async flow in an `AsyncLocal`, never in a field of an object that flows share. A task started inside a scope holds the same object as its parent, so a write on one flow moves them all. Hold an immutable value and replace `.Value`: mutating an object the `AsyncLocal` points at shares it just as widely. (#380)
-
-### Tests
-
--   For theory cases holding code, SQL or other long strings, use a `TheoryData` class with `[ClassData]`, not `[InlineData]`. Name each case with a `TheoryDataRow` whose `TestDisplayName` says what it is, and lay out long code in a raw string literal. Prefer `TestDisplayName` over a description passed as a value: a value the test never uses is xUnit1026, which this repo builds as an error. Keep `[InlineData]` for short values such as numbers, names or one-word strings. (#514)
-
-    ```csharp
-    public sealed class DroppedColumns : TheoryData<string, int>
-    {
-        public DroppedColumns()
-        {
-            Add(new TheoryDataRow<string, int>(
-                """
-                ALTER TABLE [Items]
-                    DROP COLUMN [Legacy];
-                """,
-                1) { TestDisplayName = "Dropping a column" });
-        }
-    }
-    ```
-
--   Give each branch and each lookup-table row a case where only that branch decides the outcome, and assert the full message text, not only an id. Check that each test actually reaches the state its name claims. (#514, #380)
--   Pin every test container image by digest, with its version in a comment: `"rabbitmq@sha256:…"; // 4.4.1`. When a package has a shared definition of an image, use it. (#493)
+Reviewers raised each of these on a pull request. Check every change against them before opening or updating a pull request, so no reviewer has to raise one twice. Lessons about C# code are in `.claude/rules/csharp-code-lessons.md` and lessons about tests in `.claude/rules/test-lessons.md`; check a change against those too.
 
 ### Dependencies
 
@@ -153,17 +105,15 @@ Reviewers raised each of these on a pull request. Check every change against the
 
 ### Documentation and pull requests
 
--   Don't add file-by-file tables to a README. Describe each type in a short XML `<summary>` instead. (#493)
--   Where a document describes a flow or a topology, add a Mermaid diagram. Name participants by their role in a service-oriented architecture (sending service, message broker, receiving service), not only by type name. (#514, #493)
--   Write messages, diagnostics and summaries in short, plain sentences that name the exact operation and object and say how to fix the problem. (#514)
+-   Write messages, diagnostics and summaries in short, plain sentences that name the exact operation and object and say how to fix the problem. Spell out abbreviations and units: "s (seconds)", not "s". (#514, #413)
 -   Every pull request has a Jira work item saying, in a human voice, why the change is needed and which problems it prevents. Automated dependency updates, such as Renovate's, don't need one. (#514, #526)
 -   Keep the pull request description short at first glance, with detail in `<details>` blocks. Keep any AI-assisted review section to a line or two: it distracts the reviewer agents that read the description later. (#514, #493)
 
 ### Adding and removing a lesson
 
-When a human reviewer's comment applies beyond the pull request it was made on, record it in its own pull request. If a tool can check it, enforce it in `.editorconfig`, an analyzer or CI, and list it here too when knowing it up front saves a failing CI run. Otherwise, add it to this section.
+When a human reviewer's comment applies beyond the pull request it was made on, record it in its own pull request. If a tool can check it, enforce it in `.editorconfig`, an analyzer or CI, and list it with the other lessons too when knowing it up front saves a failing CI run. Otherwise, add it to this section, or to the C# code or test lessons rule when it is about C# code or tests.
 
-End each lesson with the pull requests it came from, such as `(#514)`. This section loads into every session, so remove a lesson when the code it guards is gone or a newer lesson replaces it. Remove a lesson a tool enforces once knowing it up front no longer saves a failing CI run.
+End each lesson with the pull requests it came from, such as `(#514)`. This section and both rules load into context, so remove a lesson when the code it guards is gone or a newer lesson replaces it. Remove a lesson a tool enforces once knowing it up front no longer saves a failing CI run.
 
 ## Important Notes
 
