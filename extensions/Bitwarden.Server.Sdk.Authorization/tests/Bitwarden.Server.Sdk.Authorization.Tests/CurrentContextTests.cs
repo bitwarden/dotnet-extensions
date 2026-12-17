@@ -31,6 +31,13 @@ public sealed class CurrentContextTests
     private static Claim C(string type, string value) => new(type, value);
 
     /// <summary>
+    /// An organization's API key, as the server's Identity issues it: the client's own claims prefixed <c>client_</c>,
+    /// its organization in <c>client_sub</c>, and no <c>sub</c>.
+    /// </summary>
+    private static Claim[] OrganizationKey() =>
+        [C("client_id", $"organization.{Organization}"), C("client_sub", Organization.ToString()), C("client_type", "Organization")];
+
+    /// <summary>
     /// A call from another service whose context token said all of this, kept as the middleware keeps it.
     /// </summary>
     private static DefaultHttpContext Called(string client = "internal.gadget-service", bool authenticated = true)
@@ -92,7 +99,6 @@ public sealed class CurrentContextTests
     [Theory]
     [InlineData(null, FlagSubjectKind.User)]
     [InlineData("User", FlagSubjectKind.User)]
-    [InlineData("Organization", FlagSubjectKind.Organization)]
     [InlineData("ServiceAccount", FlagSubjectKind.ServiceAccount)]
     [InlineData("AccessConnector", FlagSubjectKind.AccessConnector)]
     [InlineData("Send", FlagSubjectKind.User)]
@@ -103,6 +109,29 @@ public sealed class CurrentContextTests
         Claim[] claims = type is null ? [C("sub", Person.ToString())] : [C("sub", Person.ToString()), C("type", type)];
 
         Assert.Equal(kind, Product(Request(claims)).FlagSubjectKind);
+    }
+
+    // Identity writes an organization's API key's type as client_type, so the server's feature flag context takes it
+    // for a User's: nobody in particular, in the key's organization.
+    [Fact]
+    public void FlagSubject_ProductService_AnOrganizationsKey_NobodyInItsOrganization()
+    {
+        var context = Product(Request(OrganizationKey()));
+
+        Assert.Equal(FlagSubjectKind.User, context.FlagSubjectKind);
+        Assert.Null(context.FlagSubjectKey);
+        Assert.Equal([Organization], context.UserOrganizationIds);
+    }
+
+    // A token typed Organization is the server's IdentityClientType.Organization, keyed by the organization whose key
+    // the token is.
+    [Fact]
+    public void FlagSubject_ProductService_AnOrganizationsKeyTypedOrganization_TheOrganization()
+    {
+        var context = Product(Request([.. OrganizationKey(), C("type", "Organization")]));
+
+        Assert.Equal(FlagSubjectKind.Organization, context.FlagSubjectKind);
+        Assert.Equal(Organization, context.FlagSubjectKey);
     }
 
     [Fact]
@@ -239,6 +268,75 @@ public sealed class CurrentContextTests
         Assert.Null(Domain(http).ClientIpAddress);
     }
 
+    // A test host sets the feature to stand in for the context-header middleware, and is believed as it would be.
+    [Fact]
+    public void Everything_DomainService_SetThroughTheFeature_IsWhatIContextReports()
+    {
+        var http = Request([C(InternalCaller.ClientClaim, "internal.gadget-service")]);
+        http.Features.Set<IVerifiedContextFeature>(new VerifiedContextFeature
+        {
+            Context = new VerifiedContext(
+                Organization,
+                Person,
+                null,
+                new ContextValue { DeviceIdentifier = "device-one", Credential = CallerCredential.User },
+                "a-context-token",
+                ContextToken.Delegated),
+        });
+
+        IContext context = Domain(http);
+
+        Assert.Equal(Organization, context.OrganizationId);
+        Assert.Equal(Person, context.UserId);
+        Assert.Null(context.ProviderId);
+        Assert.Equal("device-one", context.DeviceIdentifier);
+        Assert.Equal(CallerCredential.User, context.Credential);
+    }
+
+    // The calling service's own token names nobody the call is about: only its context token does.
+    [Fact]
+    public void Everything_DomainService_TheContextTokens_NotTheCallersClaims()
+    {
+        var http = Called();
+        http.User = new ClaimsPrincipal(new ClaimsIdentity(
+            [
+                C(InternalCaller.ClientClaim, "internal.gadget-service"),
+                C("sub", Guid.NewGuid().ToString()),
+                C("organization", Guid.NewGuid().ToString()),
+                C("organizations", Guid.NewGuid().ToString()),
+            ],
+            "Bearer"));
+
+        var context = Domain(http);
+
+        Assert.Equal(Person, context.UserId);
+        Assert.Equal(Organization, context.OrganizationId);
+        Assert.Equal([Organization, OtherOrganization], context.UserOrganizationIds);
+    }
+
+    // A Send's token, addressed to the platform as well as to Password Manager, is no service's.
+    [Fact]
+    public void Everything_DomainService_FromASendsToken_IsEmpty()
+    {
+        var http = Called();
+        http.User = new ClaimsPrincipal(new ClaimsIdentity(
+            [C(SendCredential.Claim, "a-send-id"), C("client_sub", "send:a-send-id")],
+            "Bearer"));
+
+        AssertEmpty(Domain(http));
+    }
+
+    // The device type is the context token's, even where it carries none.
+    [Fact]
+    public void DeviceType_DomainService_NeverTheClientsHeader()
+    {
+        var http = Request([C(InternalCaller.ClientClaim, "internal.gadget-service")]);
+        ContextHeaders.Keep(http, new VerifiedContext(Organization, null, null, new ContextValue(), "a-context-token", ContextToken.Asserted));
+        http.Request.Headers["Device-Type"] = "9";
+
+        Assert.Null(Domain(http).DeviceType);
+    }
+
     [Fact]
     public void Everything_NoRequest_IsTheScopes()
     {
@@ -357,6 +455,15 @@ public sealed class CurrentContextTests
     }
 
     [Fact]
+    public void UserId_ProductService_NoSession_NotTheHeader()
+    {
+        var http = new DefaultHttpContext();
+        http.Request.Headers[BitwardenHeaders.User] = Person.ToString();
+
+        Assert.Null(Product(http).UserId);
+    }
+
+    [Fact]
     public void UserId_ProductService_ASubjectThatIsNotAnIdentifier_None()
     {
         Assert.Null(Product(Request([C("sub", "not-a-person")])).UserId);
@@ -365,7 +472,11 @@ public sealed class CurrentContextTests
     [Fact]
     public void ProviderId_ProductService_IsAProviderSessionsClaim()
     {
-        var context = Product(Request([C("sub", Person.ToString()), C("provider", Provider.ToString())]));
+        var http = Request([C("sub", Person.ToString()), C("provider", Provider.ToString())]);
+        http.Request.Headers[BitwardenHeaders.Provider] = Guid.NewGuid().ToString();
+        http.Request.Headers[BitwardenHeaders.Context] = $$"""{"v":1,"recordedProvider":"{{Guid.NewGuid()}}"}""";
+
+        var context = Product(http);
 
         Assert.Equal(Provider, context.ProviderId);
         Assert.Null(context.RecordedProviderId);
@@ -403,10 +514,14 @@ public sealed class CurrentContextTests
     [Fact]
     public void Credential_ProductService_AnOrganizationsKey_Organization()
     {
-        Assert.Equal(
-            CallerCredential.Organization,
-            Product(Request([C("client_id", $"organization.{Organization}"), C("client_sub", Organization.ToString()), C("client_type", "Organization")]))
-                .Credential);
+        Assert.Equal(CallerCredential.Organization, Product(Request(OrganizationKey())).Credential);
+    }
+
+    // The key names its organization in client_sub alone: it carries no organization claim.
+    [Fact]
+    public void OrganizationId_ProductService_AnOrganizationsKey_ItsOrganization()
+    {
+        Assert.Equal(Organization, Product(Request(OrganizationKey())).OrganizationId);
     }
 
     [Fact]
@@ -457,9 +572,12 @@ public sealed class CurrentContextTests
     public void RecordedUserId_ProductService_Never()
     {
         var http = Request([C("sub", Person.ToString())]);
-        http.Request.Headers[BitwardenHeaders.Context] = $$"""{"v":1,"recordedUser":"{{Person}}"}""";
+        http.Request.Headers[BitwardenHeaders.Context] = $$"""{"v":1,"credential":"SYSTEM","recordedUser":"{{Person}}"}""";
 
-        Assert.Null(Product(http).RecordedUserId);
+        var context = Product(http);
+
+        Assert.Null(context.RecordedUserId);
+        Assert.Equal(CallerCredential.User, context.Credential);
     }
 
     [Fact]
@@ -481,7 +599,10 @@ public sealed class CurrentContextTests
     [Fact]
     public void UserOrganizationIds_ProductService_NoneListed_Null()
     {
-        Assert.Null(Product(Request([C("sub", Person.ToString()), C("organizations", "not-an-identifier")])).UserOrganizationIds);
+        var http = Request([C("sub", Person.ToString()), C("organizations", "not-an-identifier")]);
+        http.Request.Headers[BitwardenHeaders.Context] = $$"""{"v":1,"organizations":["{{Organization}}"]}""";
+
+        Assert.Null(Product(http).UserOrganizationIds);
     }
 
     // The organizations a token lists are its flag subject's, whoever it names, as the server reads them from the claims
@@ -517,7 +638,10 @@ public sealed class CurrentContextTests
     [Fact]
     public void ClientIpAddress_ProductService_NoConnectionAddress_None()
     {
-        Assert.Null(Product(Request()).ClientIpAddress);
+        var http = Request();
+        http.Request.Headers[BitwardenHeaders.Context] = """{"v":1,"clientIp":"198.51.100.7"}""";
+
+        Assert.Null(Product(http).ClientIpAddress);
     }
 
     [Fact]
