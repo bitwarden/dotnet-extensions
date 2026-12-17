@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <!-- Builds service providers from test hooks and drives EF Core migrations, both of which rely on reflection. -->
+    <IsAotCompatible>false</IsAotCompatible>
+    <Description>Test helpers for Bitwarden database schemas: an xUnit data attribute that runs a theory once per configured database, and the helpers behind it, which pick the databases tests run against from configuration, create and migrate the ones that need it, and build services pointing at them. Also the runtime and build targets for migration test snippets that run against the code before and after a change.</Description>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <VersionPrefix>0.1.0</VersionPrefix>
+    <PreReleaseVersionLabel>alpha</PreReleaseVersionLabel>
+    <PreReleaseVersionIteration>1</PreReleaseVersionIteration>
+    <VersionSuffix Condition="'$(VersionSuffix)' == '' AND '$(IsPreRelease)' == 'true'">$(PreReleaseVersionLabel).$(PreReleaseVersionIteration)</VersionSuffix>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Bitwarden.Server.Sdk.Database.Testing.Tests" />
+    <InternalsVisibleTo Include="Bitwarden.Server.Sdk.Database.Testing.Tool" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Testcontainers.MsSql" Version="4.16.0" />
+    <PackageReference Include="Testcontainers.MySql" Version="4.16.0" />
+    <PackageReference Include="Testcontainers.PostgreSql" Version="4.16.0" />
+    <PackageReference Include="xunit.v3.extensibility.core" Version="3.2.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Bitwarden.Server.Sdk.Database\src\Bitwarden.Server.Sdk.Database.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="build/**" Pack="true" PackagePath="build/" />
+    <!-- Compiled into migration test snippets by the build targets, not into this library. -->
+    <Compile Remove="Content/**" />
+    <None Include="Content/**" Pack="true" PackagePath="Content/" />
+  </ItemGroup>
+
+</Project>

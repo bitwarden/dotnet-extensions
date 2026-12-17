@@ -30,11 +30,38 @@ public class FeatureCheckMiddlewareTests
         var httpContext = new DefaultHttpContext();
         httpContext.SetEndpoint(null);
 
-        var featureService = Substitute.For<IFeatureService>();
-
-        await middleware.Invoke(httpContext, featureService);
+        await middleware.Invoke(httpContext);
 
         Assert.True(pipelineInvoked);
+    }
+
+    [Fact]
+    public async Task NoFeatureMetadata_DoesNotResolveFeatureService()
+    {
+        var pipelineInvoked = false;
+        var middleware = new FeatureCheckMiddleware(hc =>
+        {
+            pipelineInvoked = true;
+            return Task.CompletedTask;
+        }, NullLogger<FeatureCheckMiddleware>.Instance, Options.Create(new FeatureCheckOptions()));
+
+        var featureServiceResolved = false;
+        var httpContext = new DefaultHttpContext
+        {
+            RequestServices = new ServiceCollection()
+                .AddTransient(_ =>
+                {
+                    featureServiceResolved = true;
+                    return Substitute.For<IFeatureService>();
+                })
+                .BuildServiceProvider(),
+        };
+        httpContext.SetEndpoint(new Endpoint(null, new EndpointMetadataCollection(), "TestEndpoint"));
+
+        await middleware.Invoke(httpContext);
+
+        Assert.True(pipelineInvoked);
+        Assert.False(featureServiceResolved);
     }
 
     public static IEnumerable<object[]> HasMetadataData()
@@ -63,15 +90,15 @@ public class FeatureCheckMiddlewareTests
             return Task.CompletedTask;
         }, NullLogger<FeatureCheckMiddleware>.Instance, Options.Create(new FeatureCheckOptions()));
 
-        var context = GetContext(metadata);
-
         var featureService = Substitute.For<IFeatureService>();
 
         featureService.IsEnabled(Arg.Any<string>()).Returns(false);
         featureService.IsEnabled("configured-true").Returns(true);
         featureService.IsEnabled("configured-false").Returns(false);
 
-        await middleware.Invoke(context, featureService);
+        var context = GetContext(featureService, metadata);
+
+        await middleware.Invoke(context);
 
         Assert.Equal(expectedStatusCode, context.Response.StatusCode);
     }
@@ -160,11 +187,12 @@ public class FeatureCheckMiddlewareTests
         Assert.True(successResponse.Success);
     }
 
-    private static DefaultHttpContext GetContext(params object[] metadata)
+    private static DefaultHttpContext GetContext(IFeatureService featureService, params object[] metadata)
     {
         var httpContext = new DefaultHttpContext();
 
         var services = new ServiceCollection();
+        services.AddSingleton(featureService);
         services.AddSingleton(Substitute.For<IHostEnvironment>());
         services.AddSingleton(Substitute.For<IProblemDetailsService>());
         services.AddLogging();
