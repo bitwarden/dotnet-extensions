@@ -129,6 +129,11 @@
       <_DeploymentFile Include="@(Compile->'%(FullPath)')" />
       <_DeploymentFile Include="@(EmbeddedResource->'%(FullPath)')" />
       <_DeploymentFile Include="%(Content.FullPath)" Condition="'%(Content.CopyToOutputDirectory)' != 'Never'" />
+      <!-- None items that are published. Publish copies an item without CopyToPublishDirectory as CopyToOutputDirectory
+           says, unless DefaultCopyToPublishDirectoryMetadata is false. -->
+      <_DeploymentFile
+        Include="%(None.FullPath)"
+        Condition="'%(None.CopyToPublishDirectory)' == 'Always' or '%(None.CopyToPublishDirectory)' == 'PreserveNewest' or '%(None.CopyToPublishDirectory)' == 'IfDifferent' or ('%(None.CopyToPublishDirectory)' == '' and '$(DefaultCopyToPublishDirectoryMetadata)' != 'false' and ('%(None.CopyToOutputDirectory)' == 'Always' or '%(None.CopyToOutputDirectory)' == 'PreserveNewest' or '%(None.CopyToOutputDirectory)' == 'IfDifferent'))" />
       <_DeploymentFile Include="@(BitDeploymentInput->'%(FullPath)')" />
       <_DeploymentFile Include="$(_LockFilePath)" Condition="'$(RestorePackagesWithLockFile)' == 'true' AND Exists('$(_LockFilePath)')" />
     </ItemGroup>

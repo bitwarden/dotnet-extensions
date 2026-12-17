@@ -99,11 +99,13 @@ dotnet msbuild -t:ListDeploymentFiles -v:m
 
 **`WriteDeploymentFiles`** writes the same list to disk so CI scripts can consume it without
 parsing build output. The default output path is `obj/deployment-files.txt` and can be
-overridden:
+overridden with `DeploymentFilesOutputPath`. A relative path is resolved against the project's
+directory, not the directory you run `dotnet msbuild` from, so pass an absolute path when a
+script expects the file somewhere else:
 
 ```
 dotnet msbuild -t:WriteDeploymentFiles
-dotnet msbuild -t:WriteDeploymentFiles -p:DeploymentFilesOutputPath=deployment-files.txt
+dotnet msbuild -t:WriteDeploymentFiles -p:DeploymentFilesOutputPath=/tmp/deployment-files.txt
 ```
 
 ### What is included
@@ -114,6 +116,8 @@ The following are included automatically:
 - All `@(Compile)` items (`.cs` source files)
 - All `@(EmbeddedResource)` items
 - All `@(Content)` items where `CopyToOutputDirectory` is not `Never`
+- All `@(None)` items copied to the publish directory: `CopyToPublishDirectory` is `Always`,
+  `PreserveNewest` or `IfDifferent`, or isn't set and `CopyToOutputDirectory` is one of those
 - `packages.lock.json` when `RestorePackagesWithLockFile` is `true`
 - All of the above from transitively referenced projects
 
@@ -129,6 +133,29 @@ configuration templates — add them to the `BitDeploymentInput` item group:
 <ItemGroup>
   <BitDeploymentInput Include="Dockerfile" />
   <BitDeploymentInput Include="migrations/**/*.sql" />
+</ItemGroup>
+```
+
+To list every item of a type, include the item type. MSBuild evaluates items in order, so put
+this after the items it reads. This example lists gRPC `.proto` files and source generator
+inputs:
+
+```xml
+<ItemGroup>
+  <BitDeploymentInput Include="@(Protobuf)" />
+  <BitDeploymentInput Include="@(AdditionalFiles)" />
+</ItemGroup>
+```
+
+Files the project imports, such as `Directory.Build.props`, `Directory.Build.targets`,
+`Directory.Packages.props`, and the `msbuild-sdks` versions in `global.json`, aren't listed.
+A package change made in them shows up as a change to `packages.lock.json`, so turn on
+`RestorePackagesWithLockFile`. If one of them also changes the build in another way, for
+example by setting a compiler property, add it with `BitDeploymentInput`:
+
+```xml
+<ItemGroup>
+  <BitDeploymentInput Include="$(DirectoryBuildPropsPath)" />
 </ItemGroup>
 ```
 
@@ -154,7 +181,7 @@ jobs:
         run: |
           dotnet msbuild src/MyService/MyService.csproj \
             -t:WriteDeploymentFiles \
-            -p:DeploymentFilesOutputPath=deployment-files.txt \
+            -p:DeploymentFilesOutputPath=$GITHUB_WORKSPACE/deployment-files.txt \
             --nologo -v:q
 
       - name: Check for overlap with PR changes

@@ -153,6 +153,55 @@ public class SdkListDeploymentFilesTests
     }
 
     [Fact]
+    public void ListDeploymentFiles_IncludesPublishedNoneItems()
+    {
+        using var project = CreateProject()
+            .WithFile("published.txt", "x")
+            .WithFile("copied-to-output.txt", "x")
+            .WithFile("not-published.txt", "x")
+            .WithFile("plain.txt", "x")
+            .WithItem("None", "published.txt", new Dictionary<string, string?>
+            {
+                { "CopyToPublishDirectory", "PreserveNewest" },
+            })
+            .WithItem("None", "copied-to-output.txt", new Dictionary<string, string?>
+            {
+                { "CopyToOutputDirectory", "Always" },
+            })
+            .WithItem("None", "not-published.txt", new Dictionary<string, string?>
+            {
+                { "CopyToOutputDirectory", "PreserveNewest" },
+                { "CopyToPublishDirectory", "Never" },
+            });
+
+        var result = ListDeploymentFiles(project);
+
+        Assert.True(result.Succeeded, result.GetConsoleLog());
+        var listedFiles = ListedFiles(result);
+        Assert.Contains(Path.Combine(project.Directory, "published.txt"), listedFiles);
+        Assert.Contains(Path.Combine(project.Directory, "copied-to-output.txt"), listedFiles);
+        Assert.DoesNotContain(Path.Combine(project.Directory, "not-published.txt"), listedFiles);
+        Assert.DoesNotContain(Path.Combine(project.Directory, "plain.txt"), listedFiles);
+    }
+
+    [Fact]
+    public void ListDeploymentFiles_DefaultCopyToPublishDirectoryMetadataOff_ExcludesNoneCopiedOnlyToOutput()
+    {
+        using var project = CreateProject()
+            .WithFile("copied-to-output.txt", "x")
+            .WithProperty("DefaultCopyToPublishDirectoryMetadata", "false")
+            .WithItem("None", "copied-to-output.txt", new Dictionary<string, string?>
+            {
+                { "CopyToOutputDirectory", "Always" },
+            });
+
+        var result = ListDeploymentFiles(project);
+
+        Assert.True(result.Succeeded, result.GetConsoleLog());
+        Assert.DoesNotContain(Path.Combine(project.Directory, "copied-to-output.txt"), ListedFiles(result));
+    }
+
+    [Fact]
     public void ListDeploymentFiles_IncludesLockFileWhenEnabled()
     {
         using var project = CreateProject()
