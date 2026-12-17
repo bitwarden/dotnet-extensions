@@ -149,6 +149,23 @@ public class LaunchDarklyClientProviderTests : IDisposable
     }
 
     [Fact]
+    public async Task FailedAttemptBeforeFirstConnection_LogsWarningWithError()
+    {
+        using var provider = CreateProvider();
+        provider.Get();
+
+        // Before the first connection, LaunchDarkly keeps an interrupted attempt as Initializing with the error.
+        _dataSource.UpdateStatus(DataSourceState.Initializing, null);
+        _dataSource.UpdateStatus(DataSourceState.Interrupted, DataSourceStatus.ErrorInfo.FromHttpError(503, true));
+
+        const string ExpectedMessage =
+            "LaunchDarkly hasn't connected yet: ErrorResponse (HTTP 503). Flags return their default values until it does.";
+        var entry = await WaitForProviderLogAsync(eventId: 8, message: ExpectedMessage);
+        Assert.Equal(LogLevel.Warning, entry.Level);
+        Assert.DoesNotContain(ProviderLogs(), log => log.EventId == 5);
+    }
+
+    [Fact]
     public async Task StatusRecovered_LogsInformation()
     {
         using var provider = CreateProvider();
@@ -234,12 +251,12 @@ public class LaunchDarklyClientProviderTests : IDisposable
     }
 
     // LaunchDarkly delivers status events on another thread.
-    private async Task<LogEntry> WaitForProviderLogAsync(int eventId)
+    private async Task<LogEntry> WaitForProviderLogAsync(int eventId, string? message = null)
     {
         var deadline = DateTime.UtcNow.AddSeconds(5);
         while (DateTime.UtcNow < deadline)
         {
-            var entry = ProviderLogs().FirstOrDefault(log => log.EventId == eventId);
+            var entry = ProviderLogs().FirstOrDefault(log => log.EventId == eventId && (message is null || log.Message == message));
             if (entry is not null)
             {
                 return entry;
@@ -248,7 +265,9 @@ public class LaunchDarklyClientProviderTests : IDisposable
             await Task.Delay(20, TestContext.Current.CancellationToken);
         }
 
-        throw new TimeoutException($"No log with event ID {eventId} was written within 5 seconds.");
+        throw new TimeoutException(message is null
+            ? $"No log with event ID {eventId} was written within 5 seconds."
+            : $"No log with event ID {eventId} and message \"{message}\" was written within 5 seconds.");
     }
 
     private sealed record LogEntry(string Category, LogLevel Level, int EventId, string Message);

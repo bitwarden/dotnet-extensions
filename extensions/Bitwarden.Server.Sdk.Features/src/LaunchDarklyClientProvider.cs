@@ -155,8 +155,10 @@ internal sealed class LaunchDarklyClientProvider : ILaunchDarklyClientProvider, 
             case DataSourceState.Valid:
                 _logger.LogDataSourceValid();
                 break;
+            // Until the first successful connection, LaunchDarkly reports each failed attempt as Initializing with the
+            // error, not as Interrupted.
             case DataSourceState.Initializing:
-                _logger.LogDataSourceInitializing();
+                _logger.LogDataSourceInitializing(DescribeError(status.LastError));
                 break;
             case DataSourceState.Interrupted:
                 _logger.LogDataSourceInterrupted(DescribeError(status.LastError));

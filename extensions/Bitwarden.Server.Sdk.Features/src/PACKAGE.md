@@ -97,7 +97,7 @@ events:
 | 5 | Warning | The connection is interrupted. Flags use their last known values, or their defaults if none were received, until it reconnects. |
 | 6 | Error | The connection is off and won't reconnect, for example because the SDK key is invalid. Flags return their default values. |
 | 7 | Information | The connection is working. |
-| 8 | Warning | LaunchDarkly hadn't finished connecting when the client started. Flags return their default values until it does. |
+| 8 | Warning | LaunchDarkly hasn't connected yet, either when the client started or on each failed attempt before the first connection. The message includes the last error. Flags return their default values until it connects. |
 
 ## Get the flags clients need
 

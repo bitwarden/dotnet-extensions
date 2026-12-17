@@ -25,6 +25,6 @@ internal static partial class LoggerExtensions
     [LoggerMessage(7, LogLevel.Information, "The LaunchDarkly connection is working.")]
     public static partial void LogDataSourceValid(this ILogger logger);
 
-    [LoggerMessage(8, LogLevel.Warning, "LaunchDarkly hasn't finished connecting. Flags return their default values until it does.")]
-    public static partial void LogDataSourceInitializing(this ILogger logger);
+    [LoggerMessage(8, LogLevel.Warning, "LaunchDarkly hasn't connected yet: {Error}. Flags return their default values until it does.")]
+    public static partial void LogDataSourceInitializing(this ILogger logger, string error);
 }
