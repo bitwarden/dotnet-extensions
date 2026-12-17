@@ -29,7 +29,7 @@ public sealed class PersonSessionTokensCheckTests
         var refusal = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             check.StartedAsync(TestContext.Current.CancellationToken));
 
-        Assert.Equal(PersonSessionTokens.EventsTypeRefused, refusal.Message);
+        Assert.Equal(PersonSessionTokens.EventsRefused, refusal.Message);
     }
 
     [Fact]

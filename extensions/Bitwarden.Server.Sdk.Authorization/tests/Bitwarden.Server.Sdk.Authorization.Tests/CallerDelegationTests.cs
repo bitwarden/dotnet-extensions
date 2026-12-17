@@ -126,11 +126,26 @@ public sealed class CallerDelegationTests
     }
 
     [Theory]
-    [InlineData("none")]
-    [InlineData("text")]
-    public async Task Verify_NoActorChain_CountsAsOneHop(string kind)
+    [InlineData(null)]
+    [InlineData("not-an-object")]
+    public async Task Verify_NoActorChain_CountsAsOneHop(string? actor)
     {
-        object? actor = kind == "none" ? null : "not-an-object";
+        var token = ContextTokens.Sign(
+            user: User,
+            claims: new Dictionary<string, object?> { [ContextToken.ActorClaim] = actor });
+
+        Assert.Equal(1, Assert.IsType<VerifiedContext>((await Verify(token)).Context).Hops);
+    }
+
+    // Only actors count: an earlier service named as text, not as an actor object, adds no hop.
+    [Fact]
+    public async Task Verify_AnActorChainEndingInText_CountsOnlyItsActors()
+    {
+        var actor = new Dictionary<string, object>
+        {
+            ["sub"] = "internal.first-service",
+            [ContextToken.ActorClaim] = "internal.earlier-service",
+        };
         var token = ContextTokens.Sign(
             user: User,
             claims: new Dictionary<string, object?> { [ContextToken.ActorClaim] = actor });

@@ -14,7 +14,9 @@ namespace Bitwarden.Server.Sdk.Authorization;
 /// <para>
 /// The token's <c>type</c> claim names the kind of client it was issued to: <c>Organization</c>,
 /// <c>ServiceAccount</c>, <c>AccessConnector</c> or <c>Send</c>. A token without one, or with a value
-/// that is none of those, is a <c>User</c>'s: a person's, or nobody's in particular.
+/// that is none of those, is a <c>User</c>'s: a person's, or nobody's in particular. An organization's
+/// API key carries no <c>type</c>: its issuer writes the client's type as <c>client_type</c>, which
+/// names no kind here, so the key is a <c>User</c>'s, as the server evaluates it.
 /// </para>
 /// <list type="bullet">
 ///   <item><description>
@@ -23,14 +25,16 @@ namespace Bitwarden.Server.Sdk.Authorization;
 ///     <c>organization.{id}</c>) that lists none, that organization (<c>client_sub</c>).
 ///   </description></item>
 ///   <item><description>
-///     <c>Organization</c>: keyed by the organization (<c>organization</c>).
+///     <c>Organization</c>: keyed by the organization whose API key the token is (<c>client_sub</c>), or
+///     with no key when it is not one.
 ///   </description></item>
 ///   <item><description>
-///     <c>ServiceAccount</c>: keyed by the machine account (<c>service_account</c>), else by its
-///     organization.
+///     <c>ServiceAccount</c>: keyed by the machine account (<c>sub</c>, else <c>service_account</c>), else
+///     by its organization.
 ///   </description></item>
 ///   <item><description>
-///     <c>AccessConnector</c>: keyed by the connector (<c>access_connector</c>), its organization listed.
+///     <c>AccessConnector</c>: keyed by the connector (<c>sub</c>, else <c>access_connector</c>), its
+///     organization listed.
 ///   </description></item>
 ///   <item><description>
 ///     <c>Send</c>: anonymous, with no organizations.
@@ -52,7 +56,8 @@ public sealed record FlagSubject(FlagSubjectKind Kind, Guid? Key, IReadOnlyList<
     public const string TypeClaim = "type";
 
     /// <summary>
-    /// <see cref="TypeClaim"/>'s value on an organization's own token.
+    /// <see cref="TypeClaim"/>'s value on a token issued to an organization. An organization's API key carries the
+    /// value as <c>client_type</c> instead, which is not <see cref="TypeClaim"/>.
     /// </summary>
     public const string OrganizationType = "Organization";
 
@@ -100,16 +105,18 @@ public sealed record FlagSubject(FlagSubjectKind Kind, Guid? Key, IReadOnlyList<
         {
             SendType => Anonymous,
 
-            OrganizationType => new FlagSubject(FlagSubjectKind.Organization, organization, null),
+            OrganizationType => new FlagSubject(FlagSubjectKind.Organization, TokenClients.OrganizationOf(token), null),
 
             ServiceAccountType => new FlagSubject(
                 FlagSubjectKind.ServiceAccount,
-                Identifier(token, CurrentContext.ServiceAccountClaim) ?? organization,
+                Identifier(token, CurrentContext.SubjectClaim)
+                    ?? Identifier(token, CurrentContext.ServiceAccountClaim)
+                    ?? organization,
                 null),
 
             AccessConnectorType => new FlagSubject(
                 FlagSubjectKind.AccessConnector,
-                Identifier(token, AccessConnectorClaim),
+                Identifier(token, CurrentContext.SubjectClaim) ?? Identifier(token, AccessConnectorClaim),
                 organization is { } connectorOrganization ? [connectorOrganization] : null),
 
             _ => new FlagSubject(
