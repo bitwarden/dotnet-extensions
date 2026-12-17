@@ -22,8 +22,10 @@ namespace Bitwarden.Server.Sdk.Service.SingleProcess;
 /// </para>
 /// <para>
 /// Every service is built before any starts, so whatever a service declares to the others (its subscriptions, its
-/// command queues) exists before any of them sends. The web server starts once every service has started. A service
-/// that fails to start stops every service already started; a service that stops on its own stops them all.
+/// command queues) exists before any of them sends. The web server starts before the services, so a service that calls
+/// another as it starts reaches it: each service is served once it has started, and until then the web server answers
+/// its requests with 503. A service that fails to start stops every service already started; a service that stops on
+/// its own stops them all.
 /// </para>
 /// </remarks>
 public sealed class SingleProcessHost : IAsyncDisposable
@@ -137,23 +139,34 @@ public sealed class SingleProcessHost : IAsyncDisposable
     }
 
     /// <summary>
-    /// Starts every service, then the web server.
+    /// Starts the web server, then every service. Each service is served once it has started; until then the web
+    /// server answers its requests with 503.
     /// </summary>
     /// <param name="cancellationToken">Abandons starting.</param>
-    /// <returns>A task that completes when the host is serving.</returns>
+    /// <returns>A task that completes when every service is serving.</returns>
     public async Task StartAsync(CancellationToken cancellationToken = default)
     {
+        var server = _listener.Services.GetRequiredService<IServer>();
         try
         {
-            await Task.WhenAll(_services.Select(service => service.StartAsync(cancellationToken)));
-
-            // Inside the same guard: a port already in use or an unreadable certificate fails here, after every
+            // First, since a service may call another in the process as it starts, as a service checks its credential
+            // with the identity service. A port already in use or an unreadable certificate fails here, before any
             // service has started.
-            await _listener.Services.GetRequiredService<IServer>().StartAsync(_dispatcher, cancellationToken);
+            await server.StartAsync(_dispatcher, cancellationToken);
             _serverStarted = true;
+            await Task.WhenAll(_services.Select(service => service.StartAsync(cancellationToken)));
         }
         catch
         {
+            if (_serverStarted)
+            {
+                // Within the shutdown timeout, as StopAsync: a request still open on a service already started would
+                // otherwise keep the host from ever failing.
+                using var timeout = ShutdownTimeout();
+                await server.StopAsync(timeout.Token);
+                _serverStarted = false;
+            }
+
             await StopServicesAsync(CancellationToken.None);
             throw;
         }
@@ -169,8 +182,7 @@ public sealed class SingleProcessHost : IAsyncDisposable
     /// <returns>A task that completes when everything has stopped.</returns>
     public async Task StopAsync(CancellationToken cancellationToken = default)
     {
-        using var timeout = new CancellationTokenSource(
-            _listener.Services.GetRequiredService<IOptions<HostOptions>>().Value.ShutdownTimeout);
+        using var timeout = ShutdownTimeout();
         using var stopping = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
         if (_serverStarted)
         {
@@ -225,6 +237,9 @@ public sealed class SingleProcessHost : IAsyncDisposable
 
         return builder.Build();
     }
+
+    private CancellationTokenSource ShutdownTimeout() =>
+        new(_listener.Services.GetRequiredService<IOptions<HostOptions>>().Value.ShutdownTimeout);
 
     private async Task StopServicesAsync(CancellationToken cancellationToken) =>
         await Task.WhenAll(_services.Select(service => service.StopAsync(cancellationToken)));

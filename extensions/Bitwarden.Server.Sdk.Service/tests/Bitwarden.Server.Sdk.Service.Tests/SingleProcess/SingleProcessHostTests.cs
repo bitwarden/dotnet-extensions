@@ -266,6 +266,28 @@ public sealed class SingleProcessHostTests
         Assert.Contains("stopped alpha", events);
     }
 
+    // A service failing to start while another holds a request open still fails the host, at the shutdown timeout.
+    [Fact]
+    public async Task AServiceThatFailsToStart_WithARequestOpen_FailsAtTheShutdownTimeout()
+    {
+        var events = new ConcurrentQueue<string>();
+        var alphaPort = FreePort();
+        await using var host = SingleProcessHost.Build(["--shutdownTimeoutSeconds=1"], [
+            Probe("alpha", alphaPort, events: events),
+            Probe("beta", FreePort(), events: events, failToStartOnceSeen: "alpha holds a request open"),
+        ]);
+
+        var starting = host.StartAsync(Token);
+        await WaitUntilAsync(() => events.Contains("started alpha"));
+        using var client = new HttpClient();
+        var open = client.GetAsync(new Uri($"http://127.0.0.1:{alphaPort}/hang"), Token);
+
+        var failed = await Assert.ThrowsAsync<InvalidOperationException>(() => starting.WaitAsync(TimeSpan.FromSeconds(15), Token));
+
+        Assert.Equal("beta failed to start, as scripted.", failed.Message);
+        await Assert.ThrowsAnyAsync<Exception>(() => open);
+    }
+
     // A service that stops on its own stops the host, and with it every other service.
     [Fact]
     public async Task AServiceThatStops_StopsTheHost()
@@ -327,9 +349,9 @@ public sealed class SingleProcessHostTests
         }
     }
 
-    // The web server failing to start, here on a port already in use, stops every service that started.
+    // The web server failing to start, here on a port already in use, starts no service.
     [Fact]
-    public async Task TheWebServerFailingToStart_StopsEveryService()
+    public async Task TheWebServerFailingToStart_StartsNoService()
     {
         var events = new ConcurrentQueue<string>();
         var port = FreePort();
@@ -339,7 +361,31 @@ public sealed class SingleProcessHostTests
 
         await Assert.ThrowsAnyAsync<IOException>(() => host.StartAsync(Token));
 
-        Assert.Equal(["started alpha", "stopped alpha"], events);
+        Assert.DoesNotContain("started alpha", events);
+    }
+
+    // A service that calls another as it starts reaches it, as a service checks its credential with the identity
+    // service: the web server is up before either starts, and answers 503 for one not yet started.
+    [Fact]
+    public async Task AServiceThatCallsAnotherAsItStarts_ReachesIt()
+    {
+        var events = new ConcurrentQueue<string>();
+        var betaPort = FreePort();
+        await using var host = SingleProcessHost.Build([], [
+            Probe("alpha", FreePort(), events: events, callOnStart: betaPort),
+            Probe("beta", betaPort, events: events),
+        ]);
+
+        await host.StartAsync(Token).WaitAsync(TimeSpan.FromSeconds(20), Token);
+
+        try
+        {
+            Assert.Contains("alpha reached beta", events);
+        }
+        finally
+        {
+            await host.StopAsync(Token);
+        }
     }
 
     // A certificate in the content root's appsettings files, which every service in the process reads, is refused; one
@@ -435,7 +481,7 @@ public sealed class SingleProcessHostTests
 
     private static SingleProcessService Probe(
         string name, int? port, Dictionary<string, string?>? settings = null, ConcurrentQueue<string>? events = null,
-        bool failToStart = false, int? checkPortOnStop = null)
+        bool failToStart = false, int? checkPortOnStop = null, int? callOnStart = null, string? failToStartOnceSeen = null)
     {
         var all = new Dictionary<string, string?>(settings ?? []);
         if (port is { } listening)
@@ -444,7 +490,8 @@ public sealed class SingleProcessHostTests
         }
 
         return new SingleProcessService(
-            new ProbeService(name, events ?? new ConcurrentQueue<string>(), failToStart, checkPortOnStop: checkPortOnStop),
+            new ProbeService(name, events ?? new ConcurrentQueue<string>(), failToStart, checkPortOnStop: checkPortOnStop, callOnStart: callOnStart,
+                failToStartOnceSeen: failToStartOnceSeen),
             configuration => configuration.AddInMemoryCollection(all));
     }
 
@@ -501,7 +548,7 @@ public sealed class SingleProcessHostTests
 
     private sealed class ProbeService(
         string name, ConcurrentQueue<string> events, bool failToStart, Dictionary<string, string?>? ownSettings = null,
-        string? contentRoot = null, int? checkPortOnStop = null)
+        string? contentRoot = null, int? checkPortOnStop = null, int? callOnStart = null, string? failToStartOnceSeen = null)
         : Service(name, name, [])
     {
         public IHostApplicationLifetime? Lifetime { get; private set; }
@@ -527,7 +574,7 @@ public sealed class SingleProcessHostTests
             {
                 HostLifetime = provider.GetRequiredService<IHostLifetime>();
                 return new Recorder(
-                    ServiceIdentifier, events, failToStart, checkPortOnStop,
+                    ServiceIdentifier, events, failToStart, checkPortOnStop, callOnStart, failToStartOnceSeen,
                     provider.GetRequiredService<IHostApplicationLifetime>(), lifetime => Lifetime = lifetime);
             });
         }
@@ -555,19 +602,58 @@ public sealed class SingleProcessHostTests
     }
 
     private sealed class Recorder(
-        string name, ConcurrentQueue<string> events, bool failToStart, int? checkPortOnStop, IHostApplicationLifetime lifetime,
-        Action<IHostApplicationLifetime> expose) : IHostedService
+        string name, ConcurrentQueue<string> events, bool failToStart, int? checkPortOnStop, int? callOnStart,
+        string? failToStartOnceSeen, IHostApplicationLifetime lifetime, Action<IHostApplicationLifetime> expose)
+        : IHostedService
     {
-        public Task StartAsync(CancellationToken cancellationToken)
+        public async Task StartAsync(CancellationToken cancellationToken)
         {
+            if (failToStartOnceSeen is { } seen)
+            {
+                while (!events.Contains(seen))
+                {
+                    await Task.Delay(50, cancellationToken);
+                }
+
+                throw new InvalidOperationException($"{name} failed to start, as scripted.");
+            }
+
             if (failToStart)
             {
                 throw new InvalidOperationException($"{name} failed to start, as scripted.");
             }
 
+            if (callOnStart is { } port)
+            {
+                events.Enqueue($"{name} reached {await CallAsync(port, cancellationToken)}");
+            }
+
             expose(lifetime);
             events.Enqueue($"started {name}");
-            return Task.CompletedTask;
+        }
+
+        // Asks the service on the port who it is, again while it answers 503 or isn't listening, for ten seconds.
+        private static async Task<string> CallAsync(int port, CancellationToken cancellationToken)
+        {
+            using var client = new HttpClient();
+            var deadline = DateTime.UtcNow.AddSeconds(10);
+            while (true)
+            {
+                try
+                {
+                    using var response = await client.GetAsync(new Uri($"http://127.0.0.1:{port}/whoami"), cancellationToken);
+                    if (response.StatusCode != HttpStatusCode.ServiceUnavailable || DateTime.UtcNow > deadline)
+                    {
+                        response.EnsureSuccessStatusCode();
+                        return await response.Content.ReadAsStringAsync(cancellationToken);
+                    }
+                }
+                catch (HttpRequestException) when (DateTime.UtcNow < deadline)
+                {
+                }
+
+                await Task.Delay(50, cancellationToken);
+            }
         }
 
         public async Task StopAsync(CancellationToken cancellationToken)

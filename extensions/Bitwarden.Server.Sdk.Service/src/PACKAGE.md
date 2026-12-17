@@ -170,7 +170,8 @@ await host.RunAsync();
   settings: one with none there is refused, even when the shared settings hold one, since any service could
   answer with that.
 - **Every service is built before any starts,** so a service's subscriptions and command queues exist before another
-  sends. The web server starts once every service has started.
+  sends. The web server starts before the services, so a service that calls another as it starts reaches it: each
+  service is served once it has started, and until then its requests get 503.
 - **The `compose` callback**, `SingleProcessHost.Build`'s third argument, runs on each service's registrations after
   the service's own: share one instance among the services there, as `(services, _) => services.AddSingleton(shared)`.
 - **A service that fails to start stops every service already started,** and the host fails with its error. A
@@ -185,12 +186,14 @@ sequenceDiagram
     participant Server as Web server
     Host->>Identity: Build, with its own settings
     Host->>Vault: Build, with its own settings
+    Host->>Server: Start, on every service's addresses
     par Every service at once
         Host->>Identity: Start
     and
         Host->>Vault: Start
+        Vault->>Server: A call to Identity, as Vault starts
+        Server-->>Vault: 503 until Identity has started
     end
-    Host->>Server: Start, on every service's addresses
     Server->>Vault: A request on Vault's port
 ```
 

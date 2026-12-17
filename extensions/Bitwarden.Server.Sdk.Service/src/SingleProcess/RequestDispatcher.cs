@@ -25,7 +25,8 @@ internal sealed class RequestDispatcher(IReadOnlyDictionary<int, ServiceServer> 
     {
         if (context.Application is null)
         {
-            // Between a service stopping and the server stopping, or on a port no service listens on.
+            // Before its service has started, between it stopping and the server stopping, or on a port no service
+            // listens on.
             context.Features.GetRequiredFeature<IHttpResponseFeature>().StatusCode = StatusCodes.Status503ServiceUnavailable;
             return Task.CompletedTask;
         }
