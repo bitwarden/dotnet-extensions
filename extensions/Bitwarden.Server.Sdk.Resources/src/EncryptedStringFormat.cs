@@ -9,7 +9,8 @@ namespace Bitwarden.Server.Sdk.Resources;
 /// <remarks>
 /// <para>
 /// <c>{type}.{piece}|{piece}…</c>, with the pieces the type calls for: an AES IV decodes to 16 bytes and an
-/// HMAC-SHA256 MAC to 32. Only the shape is checked. Nothing is decoded or decrypted.
+/// HMAC-SHA256 MAC to 32. Only the shape is checked. Nothing is decrypted, and nothing is decoded but the first three
+/// bytes of a COSE_Encrypt.
 /// </para>
 /// <para>
 /// A port of the server's <c>Bit.Core.Utilities.EncryptedStringAttribute</c>, check for check, so a service accepts
@@ -24,6 +25,11 @@ internal sealed class EncryptedStringFormat : IEncryptedStringFormat
     private const int IvBytes = 16;
     private const int MacBytes = 32;
     private const int AnyLength = -1;
+
+    // The start of a tagged COSE_Encrypt (RFC 9052 §5.1): CBOR tag 96, then an array of four, in the first four base64
+    // characters. The server's [EncryptedString] attribute accepts such a string with no type before it.
+    private static readonly byte[] CoseEncryptHeader = [0xD8, 0x60, 0x84];
+    private const int CoseEncryptHeaderChars = 4;
 
     private const string Base64Chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
@@ -68,7 +74,13 @@ internal sealed class EncryptedStringFormat : IEncryptedStringFormat
     {
         if (!TrySplitBy(value, '.', out var header, out var rest))
         {
-            // No header: the legacy forms without a type, told apart by how many pieces there are.
+            // No header: a COSE_Encrypt with no type before it, else the legacy forms, told apart by how many pieces
+            // there are.
+            if (rest.Count('|') == 0 && IsCoseEncrypt(rest))
+            {
+                return true;
+            }
+
             return ValidatePieces(rest, rest.Count('|') == 2
                 ? Pieces[EncryptionType.AesCbc256_HmacSha256_B64]
                 : Pieces[EncryptionType.AesCbc256_B64]);
@@ -102,6 +114,19 @@ internal sealed class EncryptedStringFormat : IEncryptedStringFormat
         }
 
         return rest.IndexOf('|') == -1;
+    }
+
+    private static bool IsCoseEncrypt(ReadOnlySpan<char> piece)
+    {
+        if (piece.Length <= CoseEncryptHeaderChars || !IsValidPiece(piece, AnyLength))
+        {
+            return false;
+        }
+
+        Span<byte> header = stackalloc byte[CoseEncryptHeader.Length];
+        return Convert.TryFromBase64Chars(piece[..CoseEncryptHeaderChars], header, out var written)
+            && written == CoseEncryptHeader.Length
+            && header.SequenceEqual(CoseEncryptHeader);
     }
 
     private static bool IsValidPiece(ReadOnlySpan<char> piece, int length) =>
