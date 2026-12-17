@@ -17,7 +17,7 @@ Once you have started a release, you can optionally do a prerelease, you do this
 [Start release](#start-release) process. You select the release branch for the package and version
 you want to do a prerelease for. A prerelease will publish the package to NuGet with the
 `PreReleaseVersionLabel` and `PreReleaseVersionIteration` where if your label is `beta` and your
-iteration is `2` you'd get a version like: `1.1.0-beta.1`. Following the publish it will create
+iteration is `2` you'd get a version like: `1.1.0-beta.2`. Following the publish it will create
 a version bump PR into the release branch bumping the `PreReleaseVersionIteration`.
 
 ## Release
@@ -61,3 +61,6 @@ The following elements should be added to a `PropertyGroup` in your project file
 
 The values inside each of the elements can be whatever you want to start them off as. Then, add your
 package ID to the workflow input in `start-release.yml`.
+
+Last, add a `src/PACKAGE.md` for engineers using the package, which is packed as its NuGet
+readme, and a `src/README.md` for engineers changing it.

@@ -24,10 +24,12 @@ namespace Bitwarden.Server.Sdk.Authorization;
 /// <param name="next">The rest of the pipeline.</param>
 internal sealed class ContextHeaders(RequestDelegate next)
 {
-    private static readonly object Key = new();
-
     public async Task InvokeAsync(HttpContext http)
     {
+        // The feature is public so a test can set it on a request it builds by hand. In a host, only what this
+        // middleware verified is believed, whatever an earlier step set.
+        http.Features.Set<IVerifiedContextFeature>(null);
+
         if (InternalCaller.Is(CallerSession.Of(http)))
         {
             var verified = await CallerDelegation.VerifyAsync(http);
@@ -81,16 +83,16 @@ internal sealed class ContextHeaders(RequestDelegate next)
     }
 
     /// <summary>
-    /// Keeps a call's verified context for the rest of the request.
+    /// Keeps a call's verified context for the rest of the request, in place of anything set before.
     /// </summary>
-    internal static void Keep(HttpContext http, VerifiedContext verified) => http.Items[Key] = verified;
+    internal static void Keep(HttpContext http, VerifiedContext verified) =>
+        http.Features.Set<IVerifiedContextFeature>(new VerifiedContextFeature { Context = verified });
 
     /// <summary>
     /// The verified context of a call from another service, or null when there is none.
     /// </summary>
     internal static VerifiedContext? Verified(HttpContext http) =>
-        http.Items.TryGetValue(Key, out var verified) ? verified as VerifiedContext : null;
-
+        http.Features.Get<IVerifiedContextFeature>()?.Context;
 
     /// <summary>
     /// Answers <c>400</c> (or the status given) in the standard error shape, pointing at the header.

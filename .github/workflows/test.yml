@@ -11,7 +11,7 @@ jobs:
 
   testing:
     name: Run tests
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     permissions:
       checks: write
       contents: read
@@ -26,17 +26,22 @@ jobs:
       - name: Set up .NET
         uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
 
+      # dotnet test gives every test project the same results directory, so each project must keep its default,
+      # unique file names. A fixed --coverage-output or --report-xunit-trx-filename makes each project overwrite
+      # the previous project's file.
       - name: Test solution
-        run: dotnet test --configuration Debug -- --coverage --coverage-output-format cobertura --coverage-output "coverage.cobertura.xml" --report-xunit-trx --report-xunit-trx-filename "test-results.trx"
+        run: dotnet test --configuration Debug -- --coverage --coverage-output-format cobertura --report-xunit-trx
 
       - name: Report test results
         uses: dorny/test-reporter@a43b3a5f7366b97d083190328d2c652e1a8b6aa2 # v3.0.0
         if: ${{ github.event.pull_request.head.repo.full_name == github.repository && !cancelled() }}
         with:
           name: Test Results
-          path: "**/test-results.trx"
+          path: "**/*.trx"
           reporter: dotnet-trx
           fail-on-error: true
 
       - name: Upload to codecov.io
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          files: "**/*.cobertura.xml"
