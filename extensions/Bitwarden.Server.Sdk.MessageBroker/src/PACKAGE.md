@@ -1,0 +1,479 @@
+# Bitwarden.Server.Sdk.MessageBroker
+
+**Audience:** Application developers integrating publish/subscribe messaging into a Bitwarden
+service.
+
+## About
+
+This package provides a transport-agnostic publish/subscribe API for sending and receiving messages
+between Bitwarden services. A single programming model works across three backends — Azure Service
+Bus, RabbitMQ, and an in-memory channel — selected at runtime through configuration. Messages are
+modeled as versioned **payload families**: publishers send every known variant of a payload in a
+single message, and each subscriber picks the highest variant it can decode.
+
+## Getting started
+
+The minimal end-to-end is a single-variant payload, a publisher, and a consumer:
+
+```csharp
+// 1. Define a payload family. ISole is a payload with only one variant.
+public sealed record Ping(string Text) : PingPayload.ISole;
+
+public sealed class PingPayload
+    : Payload<PingPayload, Ping, Ping>, IPayloadVariants<PingPayload>, IPayloadWireName<PingPayload>
+{
+    // WireName identifies the family on the broker (routing key on RabbitMQ, application
+    // property on Azure Service Bus) so subscriptions bind or filter down to it.
+    public static string WireName => "ping";
+    public static IReadOnlyList<(Type, string)> Variants => [(typeof(Ping), "v1")];
+}
+
+// AOT / trimmed builds only
+[JsonSerializable(typeof(Ping))]
+public partial class PingJsonContext : JsonSerializerContext;
+
+// 2. Register at startup.
+services.AddOptions<MessagingOptions>().BindConfiguration("");
+// AOT / trimmed builds only
+services.Configure<MessageBrokerSerializerOptions>("pings", o =>
+    o.JsonSerializerOptions.TypeInfoResolverChain.Add(PingJsonContext.Default)); // AOT only
+services.AddPublisher<PingPayload, Ping>("pings");
+services.AddMessageConsumer<PingPayload, Ping, PingHandler>("pings", subscriptionName: "workers");
+
+// 3. Publish and consume. The publisher key is "{topic}#{WireName}" — spell it literally at the
+//    injection site; use MessageBrokerKeys.Publisher<PingPayload>("pings") for programmatic
+//    resolution. Subscriber keys stay "{topic}/{subscription}".
+public class Pinger([FromKeyedServices("pings#ping")] Publisher<PingPayload, Ping> publisher)
+{
+    public Task PingAsync(string text, CancellationToken ct) =>
+        publisher.Publish(new Ping(text)).SendAsync(ct);
+}
+
+public class PingHandler : IMessageConsumer<PingPayload, Ping>
+{
+    public Task HandleAsync(Envelope<PingPayload, Ping> envelope, CancellationToken ct)
+    {
+        Console.WriteLine(envelope.Payload.Text);
+        return Task.CompletedTask;
+    }
+}
+```
+
+## Setup
+
+Bind the transport from configuration:
+
+```csharp
+services.AddOptions<MessagingOptions>().BindConfiguration("");
+```
+
+```json
+{
+    "AzureServiceBusConnectionString": "Endpoint=sb://...",
+    "RabbitUri": "amqp://guest:guest@localhost/"
+}
+```
+
+To reach Azure Service Bus without a shared access key, set its namespace instead of a connection
+string, and register the token credential the broker authenticates with under
+`MessageBrokerKeys.Credential`. In Azure that is usually the service's managed identity, from the
+`Azure.Identity` package:
+
+```csharp
+services.AddKeyedSingleton<TokenCredential>(MessageBrokerKeys.Credential,
+    new ManagedIdentityCredential(ManagedIdentityId.FromUserAssignedClientId(clientId)));
+```
+
+The broker has no credential of its own: a host with a namespace and no registered credential
+refuses to start.
+
+```json
+{
+    "AzureServiceBusFullyQualifiedNamespace": "bitwarden.servicebus.windows.net"
+}
+```
+
+If no backend is set the package falls back to an in-memory channel, which is useful for local
+development and testing but loses all messages on process restart. Only one backend may be
+configured at a time, and Azure Service Bus by connection string or by namespace, not both; anything
+else raises a validation error at startup.
+
+## Broker setup
+
+The library does not provision broker topology. For the RabbitMQ and Azure Service Bus backends,
+the exchanges, queues, topics, subscriptions, and related filters / policies must be declared on
+the broker before the application starts. See
+[BROKER-TOPOLOGY.md](https://github.com/bitwarden/dotnet-extensions/blob/main/extensions/Bitwarden.Server.Sdk.MessageBroker/src/BROKER-TOPOLOGY.md)
+for the required shapes, defensive behavior when topology is misconfigured, and a worked
+`rabbitmqadmin` example.
+
+## Defining a payload
+
+A payload is a family of variants forming a chain from the oldest known shape (**floor**) to the
+newest (**ceiling**). Derive from `Payload<TSelf, TFloor, TCeiling>` and implement two static
+contracts: `IPayloadVariants<TSelf>` (the variant list) and `IPayloadWireName<TSelf>` (the family
+name the broker sees).
+
+```csharp
+public sealed class OrderPayload
+    : Payload<OrderPayload, OrderPayload.V1, OrderPayload.V2>,
+      IPayloadVariants<OrderPayload>,
+      IPayloadWireName<OrderPayload>
+{
+    // Family name. Rides as the RabbitMQ routing key and the Azure Service Bus
+    // x-bw-payload-family application property on every outgoing message, so subscriptions
+    // on the shared topic can bind / filter down to this family.
+    public static string WireName => "order";
+
+    public static IReadOnlyList<(Type Type, string WireName)> Variants =>
+    [
+        (typeof(V1), "v1"),
+        (typeof(V2), "v2"),
+    ];
+
+    // Floor: the oldest shape. Declares a pure upcast to V2.
+    public sealed record V1(Guid OrderId) : Payload<OrderPayload>.IFloor<V2>
+    {
+        public V2 Upcast() => new(OrderId, CustomerId: null);
+    }
+
+    // Ceiling: the current shape. Declares a pure downcast to V1.
+    public sealed record V2(Guid OrderId, Guid? CustomerId)
+        : Payload<OrderPayload>.IPureCeiling<V1>
+    {
+        public V1 Downcast() => new(OrderId);
+    }
+}
+```
+
+Both dimensions are decoupled from CLR type names so authors can rename or move the C# types
+without breaking messages already on the wire. Families are scoped by `(topic, WireName)` —
+different families with different wire names coexist on one topic. Variant wire names only need
+to be unique within one family's own `Variants` list.
+
+## Evolving a payload
+
+Payload variants let publishers and subscribers deploy on independent schedules. A publisher that
+adds a new ceiling keeps sending the old floor alongside, so a subscriber built against the older
+ceiling still finds a variant it can decode. The chain of variants — floor to ceiling — is the
+contract between publishing and consuming services.
+
+See
+[EVOLVING-PAYLOADS.md](https://github.com/bitwarden/dotnet-extensions/blob/main/extensions/Bitwarden.Server.Sdk.MessageBroker/src/EVOLVING-PAYLOADS.md)
+for the variant interface catalog, worked examples of adding a variant with a pure downcast and
+with an assisted downcast (the `.With(assist)` chain), and the retirement playbook using
+`messaging.variant.name` to confirm a variant is safe to remove.
+
+## Publishing
+
+Register a publisher with `AddPublisher<TPayload, TCeiling>`:
+
+```csharp
+services.AddPublisher<OrderPayload, OrderPayload.V2>("orders");
+```
+
+Inject `Publisher<TPayload, TCeiling>` as a keyed service using the composite
+`"{topic}#{WireName}"` key and call `Publish` followed by `SendAsync`:
+
+```csharp
+public class OrderService(
+    [FromKeyedServices("orders#order")] Publisher<OrderPayload, OrderPayload.V2> publisher)
+{
+    public async Task PlaceOrderAsync(Order order, CancellationToken ct)
+    {
+        await publisher
+            .Publish(new OrderPayload.V2(order.Id, order.CustomerId))
+            .SendAsync(ct);
+    }
+}
+```
+
+For programmatic resolution, use `MessageBrokerKeys.Publisher<OrderPayload>("orders")` to build
+the key instead of spelling it out:
+
+```csharp
+var publisher = provider.GetRequiredKeyedService<Publisher<OrderPayload, OrderPayload.V2>>(
+    MessageBrokerKeys.Publisher<OrderPayload>("orders"));
+```
+
+A single service that publishes several families to the same topic injects one publisher per
+family — the composite key disambiguates:
+
+```csharp
+public class UserService(
+    [FromKeyedServices("user-events#user.created")] Publisher<UserCreatedPayload, UserCreated> created,
+    [FromKeyedServices("user-events#user.deleted")] Publisher<UserDeletedPayload, UserDeleted> deleted);
+```
+
+### Message identifiers
+
+`SendAsync(ct)` gives each message a new version 7 GUID. To send a message again under the same
+identifier, pass it: `SendAsync(messageId, ct)`. An identifier must be ASCII, not blank, and at most
+128 characters.
+
+### When a send completes
+
+`SendAsync` completes once the broker has accepted the message. If the broker can't be reached, or
+refuses the message for a reason a retry could fix, it throws `BrokerUnavailableException`.
+
+### Assisted downcasts
+
+If a downcast between the ceiling and the floor needs caller-supplied data (an "assisted"
+downcast), chain a `.With(assist)` call for each such crossing before `SendAsync`. The compiler
+refuses `SendAsync` until every assisted downcast has been crossed, so a publisher cannot omit data
+an older subscriber needs. See
+[EVOLVING-PAYLOADS.md](https://github.com/bitwarden/dotnet-extensions/blob/main/extensions/Bitwarden.Server.Sdk.MessageBroker/src/EVOLVING-PAYLOADS.md#adding-a-variant-whose-downcast-needs-new-data-assisted)
+for the full walkthrough.
+
+## Consuming
+
+### With `IMessageConsumer<TPayload, TCeiling>` (recommended)
+
+Implement `IMessageConsumer<TPayload, TCeiling>` and register with `AddMessageConsumer`. This
+registers both the subscriber and a hosted service in one call, and handles settlement
+automatically: `CompleteAsync` on success, and `DeadLetterAsync` when `HandleAsync` throws, unless
+retries are configured (see [When a consumer throws](#when-a-consumer-throws)):
+
+```csharp
+// Registration
+services.AddMessageConsumer<OrderPayload, OrderPayload.V2, OrderNotificationService>(
+    "orders", subscriptionName: "notifications");
+
+// Implementation
+public class OrderNotificationService(IEmailService email)
+    : IMessageConsumer<OrderPayload, OrderPayload.V2>
+{
+    public async Task HandleAsync(
+        Envelope<OrderPayload, OrderPayload.V2> envelope,
+        CancellationToken cancellationToken)
+    {
+        await email.SendAsync(envelope.Payload, cancellationToken);
+        // No need to call CompleteAsync/RequeueAsync — the framework settles the envelope.
+    }
+}
+```
+
+`envelope.Payload` is always the consumer's declared ceiling: a direct match if the publisher sent
+that variant, otherwise upcast from the highest lower variant that arrived on the wire.
+
+The consumer is registered as scoped and resolved from a fresh scope per message, so handlers
+can inject scoped dependencies (e.g. a `DbContext`) the same way a controller action would.
+Additional constructor parameters are resolved from the container automatically.
+
+Tests that need to resolve the consumer by type must create a scope first:
+
+```csharp
+using var scope = host.Services.CreateScope();
+var consumer = scope.ServiceProvider.GetRequiredService<OrderNotificationService>();
+```
+
+Apps that genuinely need a singleton consumer can pre-register `TConsumer` themselves before
+`AddMessageConsumer`; the library's registration respects any prior lifetime.
+
+### With `ISubscriber<TPayload, TCeiling>` directly
+
+For more control — retry logic that `ConsumerRetryOptions` doesn't cover, or consuming outside a
+`BackgroundService` — inject `ISubscriber<TPayload, TCeiling>` as a keyed service and iterate it
+yourself. Each message must be either completed or requeued before the next is requested:
+
+```csharp
+public class OrderNotificationService(
+    [FromKeyedServices("orders/notifications")]
+    ISubscriber<OrderPayload, OrderPayload.V2> subscriber) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        await foreach (var envelope in subscriber.SubscribeAsync(stoppingToken))
+        {
+            try
+            {
+                await SendEmailAsync(envelope.Payload, stoppingToken);
+                await envelope.CompleteAsync(stoppingToken);
+            }
+            catch (Exception ex)
+            {
+                await envelope.RequeueAsync(ex.Message, stoppingToken);
+            }
+        }
+    }
+}
+```
+
+Register the subscription with `AddSubscriber<TPayload, TCeiling>("orders", subscriptionName: "notifications")`.
+
+If the handler needs scoped dependencies, inject `IServiceScopeFactory` and create a scope per
+message.
+
+This pattern is supported only on the RabbitMQ and Azure Service Bus backends.
+
+### Envelope properties
+
+Each message is wrapped in an `Envelope<TPayload, TCeiling>` that carries the resolved payload and
+broker metadata:
+
+| Property        | Description                                                                                                   |
+| --------------- | ------------------------------------------------------------------------------------------------------------- |
+| `Payload`       | The resolved variant at `TCeiling` (see above).                                                               |
+| `MessageId`     | The identifier the publisher sent the message under; the same on every redelivery and re-send.                |
+| `TraceId`       | W3C traceparent of the publish span, for linking consumer traces to producer traces.                          |
+| `DeliveryCount` | Number of times this message has been delivered. `1` on the first attempt, incrementing with each redelivery. |
+
+### When a consumer throws
+
+By default a consumer registered with `AddMessageConsumer` or `AddCommandConsumer` doesn't retry: when
+it throws, the message is dead-lettered at once. To retry, configure `ConsumerRetryOptions` for the
+subscription or command queue, either when registering it:
+
+```csharp
+services.AddMessageConsumer<OrderPayload, OrderPayload.V2, OrderNotificationService>(
+    "orders", "notifications",
+    retry =>
+    {
+        retry.MaxDeliveries = 5;
+        retry.RetryDelay = TimeSpan.FromSeconds(1);
+        retry.MaxRetryDelay = TimeSpan.FromSeconds(10);
+    });
+```
+
+or from configuration, as named options: `{topic}/{subscription}` for a subscription, the queue's
+name for a command queue.
+
+```csharp
+services.AddOptions<ConsumerRetryOptions>("orders/notifications").BindConfiguration("Messaging:Retry:Orders");
+```
+
+- `MaxDeliveries`: how many times the message is delivered before a failure dead-letters it.
+  Default 1, which is no retry. Set it no higher than the broker's own delivery limit.
+- `RetryDelay`: how long the consumer waits after a failure before returning the message, doubling
+  with each delivery up to `MaxRetryDelay` (default thirty seconds). Default is no wait.
+
+While it waits, the consumer takes no other message from that subscription or queue; on a command
+queue that holds up every command family on it.
+
+A consumer that settles the message itself before throwing isn't retried. The dead-letter reason
+names the exception's type, never its message, which can carry data from the payload.
+
+On Azure Service Bus the message's lock is renewed while the consumer handles it and while it waits,
+for up to `MaxLockRenewalDuration` (five minutes by default; set it no shorter than the longest
+`MaxRetryDelay`).
+
+### Broker outages
+
+Consumers registered with `AddMessageConsumer` or `AddCommandConsumer` keep running through a broker
+outage: they subscribe again, waiting one second at first and up to thirty seconds between attempts.
+A host whose broker is down when it starts still starts. On RabbitMQ, a send while the broker is
+unreachable throws `BrokerUnavailableException` rather than waiting for it. On Azure Service Bus,
+the client retries first, and a send throws `BrokerUnavailableException` once its retry policy gives
+up. A raw `ISubscriber` stream (registered with `AddSubscriber`) ends with
+`BrokerDisconnectedException` instead; subscribing again is up to you.
+
+### Stopping gracefully
+
+For Azure Service Bus and RabbitMQ, unacknowledged messages are automatically requeued by the
+broker when the host shuts down. A hosted consumer whose handler throws `OperationCanceledException`
+because the host is stopping returns its message at once, neither dead-lettered nor delayed.
+
+For the in-memory channel backend, consumers registered with `AddMessageConsumer` are protected by
+an escrow mechanism: any messages left in the channel when the host stops are written to an
+`IMessageEscrowStore` and replayed into the channel the next time the host starts. Register an
+implementation to enable durable recovery:
+
+```csharp
+services.AddSingleton<IMessageEscrowStore, MyDatabaseEscrowStore>();
+```
+
+Without a registered `IMessageEscrowStore`, undelivered messages are logged as errors and
+discarded. Consumers should be idempotent — escrow provides at-least-once delivery rather than
+exactly-once.
+
+## Commands
+
+A command asks one service to do something, such as `send.mail`. The receiving service owns one
+command queue, `{service}.commands`, carrying every command family it accepts. Senders send to it;
+only its owner reads it.
+
+Register a sender for each command family you send, and send exactly as you publish:
+
+```csharp
+services.AddCommandSender<SendMailPayload, SendMail>("notification.commands");
+
+public class InviteService(
+    [FromKeyedServices("notification.commands#send.mail")] Publisher<SendMailPayload, SendMail> mail)
+{
+    public Task InviteAsync(Invitation invitation, CancellationToken ct) =>
+        mail.Publish(new SendMail(invitation.Email, "invite")).SendAsync(ct);
+}
+```
+
+The receiving service registers one consumer per command family it accepts:
+
+```csharp
+services.AddCommandConsumer<SendMailPayload, SendMail, SendMailConsumer>("notification.commands");
+services.AddCommandConsumer<SendPushPayload, SendPush, SendPushConsumer>("notification.commands");
+```
+
+Consumers implement `IMessageConsumer<TPayload, TCeiling>` and are hosted like those registered
+with `AddMessageConsumer`. A command whose family has no consumer is dead-lettered.
+
+Unlike an event, a command nobody will receive is an error: if the receiver's queue doesn't exist,
+or on RabbitMQ isn't bound to its exchange yet, `SendAsync` throws `BrokerUnavailableException`.
+
+Commands are versioned the same way as events. The in-memory backend doesn't escrow commands, so
+commands still queued at shutdown are lost.
+
+## Observability
+
+The package emits `System.Diagnostics.Activity` spans and `System.Diagnostics.Metrics` counters that
+integrate with any OpenTelemetry-compatible pipeline.
+
+**Traces** — source name `Bitwarden.Server.Sdk.MessageBroker`:
+
+| Operation         | Kind     | Description                                                                |
+| ----------------- | -------- | -------------------------------------------------------------------------- |
+| `{topic} publish` | Producer | One span per publish call.                                                 |
+| `{topic} receive` | Consumer | One span per message delivered, linked to the producer span via `TraceId`. |
+
+**Metrics** — meter name `Bitwarden.Server.Sdk.MessageBroker`:
+
+| Instrument                            | Type    | Description                                                                                                                                                                               |
+| ------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `messaging.client.published.messages` | Counter | Messages published, tagged with `messaging.destination.name` and `messaging.payload.family`.                                                                                                                                                       |
+| `messaging.client.consumed.messages`  | Counter | Messages delivered to a consumer, tagged with `messaging.destination.name`, `messaging.payload.family`, and `messaging.variant.name` (wire name of the highest received variant at or below the subscriber's ceiling).                             |
+| `messaging.channel.queued.messages`   | Gauge   | Current number of messages buffered in the in-memory channel, tagged with `messaging.destination.name` and `messaging.payload.family` (one series per family on a topic that carries several).                                                     |
+
+## Serialization
+
+Messages are serialized as JSON using `System.Text.Json`. Each variant is written as one element of
+a JSON array, tagged with a `$type` discriminator holding the wire name from
+`IPayloadVariants.Variants`. Unknown discriminators are skipped on read so a subscriber survives a
+publisher with variants it was not built against.
+
+JIT builds with reflection enabled work out of the box — `MessageBrokerSerializerOptions` seeds a
+`DefaultJsonTypeInfoResolver` by default, so `System.Text.Json` picks up types via reflection with
+no further configuration. AOT and trimmed builds must attach a source-generated
+`JsonSerializerContext` instead; the serializer throws at startup if no resolver is present when
+reflection is disabled.
+
+```csharp
+// AOT / trimmed builds: declare one JsonSerializable per variant type on a partial context.
+[JsonSerializable(typeof(OrderPayload.V1))]
+[JsonSerializable(typeof(OrderPayload.V2))]
+public partial class OrderJsonContext : JsonSerializerContext;
+
+// AOT / trimmed builds: attach the context to the topic's serializer options.
+services.Configure<MessageBrokerSerializerOptions>("orders", options =>
+{
+    options.JsonSerializerOptions.TypeInfoResolverChain.Add(OrderJsonContext.Default);
+});
+```
+
+Other `JsonSerializerOptions` (naming policy, converters, etc.) can be set on the same options
+instance and apply in both JIT and AOT modes:
+
+```csharp
+services.Configure<MessageBrokerSerializerOptions>("orders", options =>
+{
+    options.JsonSerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower;
+    options.JsonSerializerOptions.TypeInfoResolverChain.Add(OrderJsonContext.Default); // AOT only
+});
+```

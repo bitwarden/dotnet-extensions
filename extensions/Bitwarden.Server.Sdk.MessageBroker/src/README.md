@@ -1,0 +1,215 @@
+# Bitwarden.Server.Sdk.MessageBroker
+
+**Audience:** Maintainers of this package. Application developers consuming the package should read
+[PACKAGE.md](PACKAGE.md) instead.
+
+Transport-agnostic publish/subscribe messaging for Bitwarden services. Three backends share one API:
+Azure Service Bus, RabbitMQ, and an in-memory `System.Threading.Channels` fallback.
+
+A topic is a service's outbound event stream, so one topic can carry many payload families (for
+example, a user service might publish `user.created` and `user.deleted` through one
+`user-events` topic). Each message is tagged with its family wire name so subscriptions bind or
+filter down to the event types they care about.
+
+A command queue is the inbound side: one queue per receiving service, `{service}.commands`, carrying
+every command family that service accepts. Senders address it by name, and one receiver per queue
+reads each message's family wire name and hands it to that family's consumer.
+
+How one command travels from the sending service to the consumer. The family header picks the
+consumer, and the receiving service never learns who sent the command.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Sender as Sending service
+    participant Broker as Message broker
+    participant Receiver as Receiving service<br/>queue receiver
+    participant Handler as Receiving service<br/>family handler
+    participant Consumer as Receiving service<br/>consumer
+    Sender->>Broker: Send to the service's command queue<br/>with header x-bw-payload-family
+    Note over Broker: RabbitMQ returns an unroutable send<br/>so the sender throws
+    Broker->>Receiver: Deliver one command at a time
+    alt Family has a consumer here
+        Receiver->>Handler: Hand over the raw command
+        Handler->>Consumer: Decoded envelope, fresh scope
+        Consumer-->>Handler: Returns or throws
+        Handler->>Broker: Complete; after a throw, return for redelivery<br/>while MaxDeliveries allows, else dead-letter
+    else No consumer for the family
+        Receiver->>Broker: Dead-letter
+    end
+```
+
+In code, the participants are `Publisher`, `CommandQueueService`, `CommandFamilyHandler` and
+`IMessageConsumer`.
+
+## Architecture
+
+### Core abstractions
+
+- `Publisher<TPayload, TCeiling>` — publishes payloads of a named topic via the fluent
+  `Publish(ceiling).With(assist?).SendAsync(ct)` chain
+- `ISubscriber<TPayload, TCeiling>` — receives messages from a named topic as
+  `IAsyncEnumerable<Envelope<TPayload, TCeiling>>`
+- `Envelope<TPayload, TCeiling>` — wraps a received payload with broker metadata (`MessageId`,
+  `TraceId`, `DeliveryCount`) and settlement methods (`CompleteAsync`, `RequeueAsync`,
+  `DeadLetterAsync`)
+
+Both are registered as keyed singletons in the dependency-injection container. A publisher key is
+`{topic}#{familyWireName}` — the composite identity lets several families register publishers on
+the same topic side-by-side. Build it with `MessageBrokerKeys.Publisher<TPayload>(topic)` for
+programmatic resolution; spell it literally at `[FromKeyedServices]` injection sites since
+attribute arguments must be compile-time constants. A subscriber key stays
+`{topic}/{subscription}` — each subscription identifies a single family at the broker, so the pair
+uniquely names the receiver.
+
+### Backend selection
+
+`MessageBrokerServiceCollectionExtensions` (`AddPublisher<TPayload, TCeiling>` /
+`AddSubscriber<TPayload, TCeiling>`, and for command queues `AddCommandSender<TPayload, TCeiling>` /
+`AddCommandConsumer<TPayload, TCeiling, TConsumer>`) registers the appropriate backend at service-resolution time
+based on `MessagingOptions`:
+
+1. `AzureServiceBusConnectionString` or `AzureServiceBusFullyQualifiedNamespace` set → Azure Service Bus
+2. `RabbitUri` set → RabbitMQ
+3. Neither set → in-memory `System.Threading.Channels`
+
+Setting both raises `OptionsValidationException` at startup via `MessagingOptionsValidator`.
+
+## RabbitMQ topology
+
+The library does not provision RabbitMQ topology; operators pre-declare it (see
+[BROKER-TOPOLOGY.md](BROKER-TOPOLOGY.md) for the required exchanges, queues, bindings, and policies). The
+expected shape is driven by two design choices:
+
+- **Quorum queues** for subscriber queues. The `x-delivery-count` header on quorum queues
+  (RabbitMQ 3.12+)
+  is what `RabbitQueueReceiver` reads into `Envelope<TPayload, TCeiling>.DeliveryCount`. Classic
+  queues only expose a boolean `redelivered` flag, which is not enough to drive delivery-limit
+  behavior.
+- **Topic exchanges** per topic, with one durable queue per subscription bound to the exchange
+  with the payload family wire name as its routing key. Each subscription receives only its
+  family's messages; several subscriptions on the same exchange with different routing keys split
+  the outbound stream by family. Multiple instances sharing a subscription name act as competing
+  consumers against that subscription's queue.
+- **Command queues** are durable quorum queues, each bound to a direct exchange of the same name
+  with the queue's name as the routing key. Senders publish to that exchange with `mandatory` set,
+  so a command no queue receives is returned and the send fails. A queue gets its own exchange,
+  rather than senders using the default exchange, because RabbitMQ grants publishing per exchange:
+  write on the default exchange reaches every queue. The family travels in the
+  `x-bw-payload-family` header.
+
+## Azure Service Bus lock renewal
+
+`AzureServiceBusReceiver` starts an `AzureServiceBusLockRenewal` for each message it receives. It renews at
+half the remaining lock time until the message is settled or `MessagingOptions.MaxLockRenewalDuration`
+passes. Every settlement stops the renewal and waits for a renewal under way before it talks to the
+broker, so the two never overlap. RabbitMQ and the in-memory backend have no lock to renew.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Broker as Message broker
+    participant Receiver as Receiving service<br/>queue receiver
+    participant Renewal as Receiving service<br/>lock renewal
+    participant Consumer as Receiving service<br/>consumer
+    Broker->>Receiver: Deliver one message under a lock
+    Receiver->>Renewal: Start renewing
+    Receiver->>Consumer: Hand over the message
+    loop At half the remaining lock time, up to MaxLockRenewalDuration
+        Renewal->>Broker: Renew the lock
+    end
+    Consumer-->>Receiver: Handler returns or throws, then any retry wait
+    Receiver->>Renewal: Stop, and wait for a renewal under way
+    Receiver->>Broker: Complete, return, or dead-letter
+    Note over Renewal: A failed renewal stops the loop<br/>and logs nothing
+```
+
+## Shutdown and escrow
+
+`ChannelTopic<TPayload, TCeiling>` is registered as an `IHostedService` first, so it stops last
+under the generic host's reverse-registration-order shutdown — after all
+`ConsumerBackgroundService` instances have exited. Its `StopAsync` calls the
+`ShutdownDrain` callbacks registered by `ChannelEscrowRegistration<TPayload, TCeiling>`, which serialize any
+messages still in the channel and write them to `IMessageEscrowStore` before sealing the writers.
+
+`ChannelSubscriber` is a simple pass-through: it reads from the channel reader until `WaitToReadAsync`
+returns `false` (channel sealed) or the caller's `CancellationToken` fires.
+
+The stop sequence when using `AddMessageConsumer` is:
+
+1. `ConsumerBackgroundService.StopAsync` → stoppingToken cancelled → consumer exits (messages remain in channel)
+2. `ChannelTopic.StopAsync` → drain callbacks serialize remaining messages → writes to `IMessageEscrowStore` → seals writers
+
+At the next startup, `ChannelTopic.StartAsync` calls the recovery callbacks registered by
+`ChannelEscrowRegistration<TPayload, TCeiling>`, which deserialize the stored messages and re-inject them into the
+channel writer before consumers begin processing.
+
+The escrow key is `{topicName}/{subscriptionName}` (the same as the DI service key). Each entry in
+the store is a JSON-encoded blob containing `MessageId`, `TraceId`, `DeliveryCount`, and the
+serialized message payload. See [PACKAGE.md](PACKAGE.md) for consumer-facing registration
+guidance.
+
+## Observability
+
+All three backends emit the same `ActivitySource` spans and `IMeterFactory` metrics. The publish
+span's `Activity.Id` (W3C traceparent) is propagated as a message property — `traceparent` header
+in RabbitMQ, `ApplicationProperties["traceparent"]` in Azure Service Bus, `TraceId` field in
+`ChannelEnvelope`. The consumer span is started with this context as the parent so publish and
+consume spans share a trace.
+
+Every publish counter, consume counter, queue-depth gauge, and activity tag carries
+`messaging.payload.family` alongside `messaging.destination.name`, so metrics and traces split by
+family on a topic that carries several.
+
+## Payload versioning
+
+A payload is a family of data structure variants forming a chain from floor (oldest known shape)
+to ceiling (newest). Publishers send the complete ceiling-to-floor sequence in a single message;
+each subscriber picks the highest variant it can decode and, if that variant is below its declared
+ceiling, walks pure upcasts back up to reach the highest variant. Old subscribers keep working
+against new publishers as long as the old variant is still on the wire. New subscribers keep
+working against old publishers as long as the older ceiling can upcast to the newer one.
+
+Concrete payloads derive from `Payload<TSelf, TFloor, TCeiling>` and implement
+`IPayloadVariants<TSelf>` and `IPayloadWireName<TSelf>`. `IPayloadVariants<TSelf>.Variants`
+pairs each variant type with a stable wire name that identifies the shape within the family;
+`IPayloadWireName<TSelf>.WireName` names the family itself and rides on every outgoing message
+as the broker's routing key (RabbitMQ) or application property (Azure Service Bus). Both
+dimensions are decoupled from CLR type names so authors can rename or move the C# types
+without breaking messages already on the wire. The wire body is a JSON array of variants with a
+`$type` discriminator per element; unknown discriminators are skipped so a subscriber survives a
+publisher that has variants it was not built against.
+
+Every non-ceiling variant declares an upcast to its ceiling-side neighbor via `IPureUp<TUp>`.
+Downcasts come in two kinds: **pure** (`IPure<TDown, TUp>`, `IPureCeiling<TDown>`) when the
+floor-side neighbor can be produced from the current variant alone, and **assisted**
+(`IAssisted<...>`, `IAssistedCeiling<...>`) when the downcast needs caller-supplied data. Assist
+data is injected at publish time through a fluent chain: `publisher.Publish(ceiling).With(assist1).With(assist2).SendAsync()`. The compiler refuses `SendAsync` until every assisted downcast between the current
+position and the floor has been crossed, so a publisher cannot omit data an older subscriber needs.
+
+`ChainValidator<TPayload, TCeiling>` runs once per payload family at DI registration and throws
+an aggregate exception if the declared variants are not complete, sparse, and linear: duplicate
+types or wire names, missing floor or ceiling, forks, cycles, or Next/Previous references that
+disagree with the variant list.
+
+## Running tests
+
+Tests require Docker so Testcontainers can start the RabbitMQ and Azure Service Bus emulator
+containers. Use `dotnet run` rather than `dotnet test`; this is an xUnit v3 project with
+`OutputType=Exe`.
+
+1. Change into the test project directory:
+
+   ```bash
+   cd tests/Bitwarden.Server.Sdk.MessageBroker.Tests
+   ```
+
+2. Run the suite:
+
+   ```bash
+   dotnet run
+   ```
+
+The test suite covers all three backends via the shared `BehaviorTests` base class, and command
+queues via `CommandBehaviorTests`.
+Channel-specific tests (drain on shutdown, queue depth gauge) live in `ChannelBehaviorTests`.

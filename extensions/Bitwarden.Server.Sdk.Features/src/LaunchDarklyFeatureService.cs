@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using LaunchDarkly.Sdk;
+using LaunchDarkly.Sdk.Server;
 using LaunchDarkly.Sdk.Server.Interfaces;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -12,9 +13,6 @@ internal sealed class LaunchDarklyFeatureService : IFeatureService
     private readonly IContextBuilder _contextBuilder;
     private readonly IOptionsMonitor<FeatureFlagOptions> _featureFlagOptions;
     private readonly ILogger<LaunchDarklyFeatureService> _logger;
-
-    // Should not change during the course of a request, so cache this
-    private Context? _context;
 
     public LaunchDarklyFeatureService(
         ILaunchDarklyClientProvider launchDarklyClientProvider,
@@ -40,22 +38,22 @@ internal sealed class LaunchDarklyFeatureService : IFeatureService
 
     public bool IsEnabled(string key, bool defaultValue = false)
     {
-        return _ldClient.BoolVariation(key, GetContext(), defaultValue);
+        return _ldClient.BoolVariation(key, _contextBuilder.Build(), defaultValue);
     }
 
     public int GetIntVariation(string key, int defaultValue = 0)
     {
-        return _ldClient.IntVariation(key, GetContext(), defaultValue);
+        return _ldClient.IntVariation(key, _contextBuilder.Build(), defaultValue);
     }
 
     public string GetStringVariation(string key, string? defaultValue = null)
     {
-        return _ldClient.StringVariation(key, GetContext(), defaultValue);
+        return _ldClient.StringVariation(key, _contextBuilder.Build(), defaultValue);
     }
 
     public IReadOnlyDictionary<string, JsonValue> GetAll()
     {
-        var flagsState = _ldClient.AllFlagsState(GetContext());
+        var flagsState = _ldClient.AllFlagsState(_contextBuilder.Build());
 
         var flagValues = new Dictionary<string, JsonValue>();
 
@@ -67,27 +65,51 @@ internal sealed class LaunchDarklyFeatureService : IFeatureService
 
         foreach (var knownFlag in _featureFlagOptions.CurrentValue.KnownFlags)
         {
-            var ldValue = flagsState.GetFlagValueJson(knownFlag);
-
-            switch (ldValue.Type)
-            {
-                case LdValueType.Bool:
-                    flagValues.Add(knownFlag, (JsonValue)ldValue.AsBool);
-                    break;
-                case LdValueType.Number:
-                    flagValues.Add(knownFlag, (JsonValue)ldValue.AsInt);
-                    break;
-                case LdValueType.String:
-                    flagValues.Add(knownFlag, (JsonValue)ldValue.AsString);
-                    break;
-            }
+            AddFlagValue(flagValues, knownFlag, flagsState.GetFlagValueJson(knownFlag));
         }
 
         return flagValues;
     }
 
-    private Context GetContext()
+    public IReadOnlyDictionary<string, JsonValue> GetAllClientFlags()
     {
-        return _context ??= _contextBuilder.Build();
+        var context = _contextBuilder.Build();
+
+        // Without an SDK key, flags come from FlagValues through LaunchDarkly's TestData source, which can't mark a
+        // flag as available to client-side SDKs. ClientSideOnly would drop every one of them.
+        var flagsState = string.IsNullOrEmpty(_featureFlagOptions.CurrentValue.LaunchDarkly.SdkKey)
+            ? _ldClient.AllFlagsState(context)
+            : _ldClient.AllFlagsState(context, FlagsStateOption.ClientSideOnly);
+
+        var flagValues = new Dictionary<string, JsonValue>();
+
+        if (!flagsState.Valid)
+        {
+            _logger.LogInvalidFlagsState();
+            return flagValues;
+        }
+
+        foreach (var (flagKey, ldValue) in flagsState.ToValuesJsonMap())
+        {
+            AddFlagValue(flagValues, flagKey, ldValue);
+        }
+
+        return flagValues;
+    }
+
+    private static void AddFlagValue(Dictionary<string, JsonValue> flagValues, string flagKey, LdValue ldValue)
+    {
+        switch (ldValue.Type)
+        {
+            case LdValueType.Bool:
+                flagValues.Add(flagKey, (JsonValue)ldValue.AsBool);
+                break;
+            case LdValueType.Number:
+                flagValues.Add(flagKey, (JsonValue)ldValue.AsInt);
+                break;
+            case LdValueType.String:
+                flagValues.Add(flagKey, (JsonValue)ldValue.AsString);
+                break;
+        }
     }
 }

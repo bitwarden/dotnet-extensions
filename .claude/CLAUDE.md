@@ -63,39 +63,25 @@ See the [README.md](README.md) for detailed information about each package. Main
 
 ## Release Process
 
-### Branch Strategy
-
--   Main development on `main` branch
--   Release branches: `release/[Package]/X.Y` (major.minor only)
--   Version bumps happen automatically via workflows
-
-### Workflow Files
-
--   `.github/workflows/start-release.yml` - Start a new release
--   `.github/workflows/prerelease.yml` - Create prereleases (alpha, beta, rc) to NuGet
--   `.github/workflows/release.yml` - Full release to NuGet
-
-### Version Bumping
-
--   **Automatic**: Minor and patch versions via workflows
--   **Manual**: Major versions and prerelease label changes (alpha → beta → rc)
--   Prerelease format: `X.Y.Z-[label].[iteration]` (e.g., `1.1.0-beta.2`)
-
-### New Package Setup
-
-1. Create folder: `extensions/[PackageId]/src/`
-2. Add versioning properties to `.csproj`
-3. Add package ID to `start-release.yml` workflow inputs
-4. Create `PACKAGE.md` file in source root for documentation for consumers of the package
-5. Create `README.md` file in source root for documentation for developers of the package
+Before releasing a package or adding a new one, read `docs/release-process.md`.
 
 ## Development Guidelines
+
+-   Once a change to a package's code is complete and its tests pass, and never partway through, read the package's `src/PACKAGE.md`, `src/README.md` and any other Markdown docs it has, diagrams included, against the change and correct anything it made untrue, before the change is committed.
 
 ### When Adding New Features
 
 1. **Add XML documentation**: All public APIs require XML docs (`<GenerateDocumentationFile>true</GenerateDocumentationFile>`)
 2. **Write tests**: Unit tests required, integration tests for complex features
-3. **Update PACKAGE**: Each package has its own PACKAGE.md
+3. **Update PACKAGE**: Update the package's consumer docs: its `src/PACKAGE.md`, or for Bitwarden.Core and Bitwarden.Extensions.Configuration, which pack `src/README.md` as their NuGet readme, that file
+
+### XML docs and code comments
+
+-   An XML doc says what the member does for its caller: what it returns, what it refuses and when. Keep it accurate and short. A doc that is wrong, or longer than a caller needs, is a defect.
+-   Describe each type in a short XML `<summary>`, not in a table in a README. (#493)
+-   Prefer code that needs no `//` comment: a clearer name, a smaller method, a well-named constant.
+-   Behavior a consumer relies on goes in PACKAGE.md, and design a maintainer needs goes in README.md, not in a comment.
+-   When to write a comment at all, and keeping comments and XML docs true after a change, are in `.claude/rules/csharp-code-lessons.md`.
 
 ### When Working with Configuration
 
@@ -107,6 +93,27 @@ See the [README.md](README.md) for detailed information about each package. Main
 
 -   Pin exact versions using bracket notation: `[X.Y.Z]` in test projects
 -   Do not pin exact versions in packable projects
+-   A new dependency needs a Dependency Review and team agreement before the pull request. See [Dependencies](#dependencies) under Lessons from Code Review.
+
+## Lessons from Code Review
+
+Reviewers raised each of these on a pull request. Check every change against them before opening or updating a pull request, so no reviewer has to raise one twice. Lessons about C# code are in `.claude/rules/csharp-code-lessons.md` and lessons about tests in `.claude/rules/test-lessons.md`; check a change against those too.
+
+### Dependencies
+
+-   A new dependency of any kind, including a container image or a broker used only in CI, needs a Dependency Review (a VULN ticket with AppSec sign-off) and team agreement before the pull request. Keep it in its own pull request, with nothing else depending on it. (#489)
+
+### Documentation and pull requests
+
+-   Write messages, diagnostics and summaries in short, plain sentences that name the exact operation and object and say how to fix the problem. Spell out abbreviations and units: "s (seconds)", not "s". (#514, #413)
+-   Every pull request has a Jira work item saying, in a human voice, why the change is needed and which problems it prevents. Automated dependency updates, such as Renovate's, don't need one. (#514, #526)
+-   Keep the pull request description short at first glance, with detail in `<details>` blocks. Keep any AI-assisted review section to a line or two: it distracts the reviewer agents that read the description later. (#514, #493)
+
+### Adding and removing a lesson
+
+When a human reviewer's comment applies beyond the pull request it was made on, record it in its own pull request. If a tool can check it, enforce it in `.editorconfig`, an analyzer or CI, and list it with the other lessons too when knowing it up front saves a failing CI run. Otherwise, add it to this section, or to the C# code or test lessons rule when it is about C# code or tests.
+
+End each lesson with the pull requests it came from, such as `(#514)`. This section and both rules load into context, so remove a lesson when the code it guards is gone or a newer lesson replaces it. Remove a lesson a tool enforces once knowing it up front no longer saves a failing CI run.
 
 ## Important Notes
 
@@ -115,6 +122,16 @@ See the [README.md](README.md) for detailed information about each package. Main
 -   See SECURITY.md for security policy
 -   Authentication components handle sensitive JWT tokens
 -   Secrets integration loads sensitive configuration
+
+### No hand-built crypto
+
+-   Make and check tokens, signatures, key formats and encrypted formats (JWT, JWS, JWE, JWK, COSE, EncString) with the library this repository already uses: `Microsoft.IdentityModel` for JWTs and JWKs, `Bitwarden.Core` for EncStrings. Never compose one by hand from `System.Security.Cryptography` primitives, even when the result would be correct and the library would add a dependency, unless the owning team agrees (below).
+-   Hashing, keyed digests (HMAC) and key derivation are crypto too. Use the Key Management packages that provide them: `Bitwarden.Server.Sdk.CryptoPrimitives` for keyed digests such as cache keys, and `Bitwarden.Server.Sdk.PasswordHashing` for password hashes. Anything they don't cover needs the owning team's agreement, like any other hand-built crypto. `Bitwarden.Core`'s own implementation of the EncString format is not hand-built crypto. Tests may build malformed tokens by hand.
+-   Key Management (`@bitwarden/team-key-management-dev`) owns cryptography in this repository; team-auth owns authentication and tokens.
+-   Hand-building one anyway needs the owning team's agreement first. Record it in a comment on the code that says what it does, why no library serves it, and which team agreed where (an ADR, a decision or a pull request).
+-   A pull request that adds or changes hand-built crypto is blocked until a human has reviewed that code and commented on the pull request about it, even when the code carries an agreement comment. A Claude review that finds it reports it as a critical finding, and does not count as that human review.
+-   For work on authentication, tokens or crypto, agree the design and the library with the owning team before writing code.
+-   When code deliberately avoids a library the repository already has, say why in one line in the pull request description.
 
 ### Documentation Generation
 
