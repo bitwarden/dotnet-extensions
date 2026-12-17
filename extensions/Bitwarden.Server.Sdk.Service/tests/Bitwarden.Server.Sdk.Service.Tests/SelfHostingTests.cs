@@ -37,6 +37,22 @@ public sealed class SelfHostingTests
         Assert.Equal(sources.IndexOf("appsettings.Testing.json") + 1, sources.IndexOf("appsettings.SelfHosted.json"));
     }
 
+    // A single-process host layers the settings again after its own for the service: still one source.
+    [Fact]
+    public void LayerSettings_CalledTwice_AddsTheFileOnce()
+    {
+        var configuration = new ConfigurationManager();
+        configuration.AddInMemoryCollection(SelfHosted);
+        var environment = new Microsoft.Extensions.Hosting.Internal.HostingEnvironment { EnvironmentName = "Testing" };
+
+        SelfHosting.LayerSettings(configuration, environment);
+        SelfHosting.LayerSettings(configuration, environment);
+
+        Assert.Single(
+            ((IConfigurationBuilder)configuration).Sources,
+            source => source is JsonConfigurationSource { Path: "appsettings.SelfHosted.json" });
+    }
+
     [Fact]
     public async Task SelfHosted_WithoutAFlavor_IsOfAnUnknownFlavor()
     {

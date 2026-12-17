@@ -83,9 +83,7 @@ internal static partial class InternalTlsServer
             .Select(address => address.Trim())
             .Where(address => Address().Match(address) is { Success: true } parts
                 && parts.Groups["scheme"].Value.Equals("http", StringComparison.OrdinalIgnoreCase)
-                && (parts.Groups["port"].Success
-                    ? int.Parse(parts.Groups["port"].Value, CultureInfo.InvariantCulture)
-                    : 80) != healthPort);
+                && PortOf(address) != healthPort);
 
     /// <summary>
     /// The addresses a service's configuration has it listen on, with Kestrel's precedence: its endpoints
@@ -114,6 +112,24 @@ internal static partial class InternalTlsServer
                 .Select(port => $"{scheme}://*:{port}");
 
         return Ports(configuration["http_ports"], "http").Concat(Ports(configuration["https_ports"], "https")).ToList();
+    }
+
+    /// <summary>
+    /// The port <paramref name="address"/> listens on: its own, or the scheme's default; null when it isn't an address.
+    /// </summary>
+    internal static int? PortOf(string address)
+    {
+        if (Address().Match(address.Trim()) is not { Success: true } parts)
+        {
+            return null;
+        }
+
+        if (parts.Groups["port"].Success)
+        {
+            return int.Parse(parts.Groups["port"].Value, CultureInfo.InvariantCulture);
+        }
+
+        return parts.Groups["scheme"].Value.Equals("https", StringComparison.OrdinalIgnoreCase) ? 443 : 80;
     }
 
     [GeneratedRegex(@"^(?<scheme>[A-Za-z][A-Za-z0-9+.-]*)://(?<host>\[[^\]]*\]|[^:/\[\]]*)(:(?<port>\d+))?(/.*)?$")]
