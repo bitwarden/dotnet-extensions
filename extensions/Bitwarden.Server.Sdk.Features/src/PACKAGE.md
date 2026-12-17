@@ -60,8 +60,8 @@ of configuration. This means to enable the use of Launch Darkly you need to have
 
 `Features:KnownFlags` must be populated with all flag keys that you wish to be returned from
 `IFeatureService.GetAll()`. If you have no need to use that method you do not need to add values to
-that option. `IFeatureService.IsEnabled` and other single feature checks should continue to work
-just fine without it.
+that option. `IFeatureService.IsEnabled` and other single feature checks work without it, and so
+does `IFeatureService.GetAllClientFlags()`.
 
 Example JSON configuration:
 
@@ -78,6 +78,43 @@ Example JSON configuration:
     }
   }
 }
+```
+
+## Connect to LaunchDarkly
+
+The package connects to LaunchDarkly the first time the service evaluates a flag, not when
+`IFeatureService` is resolved. A service that injects `IFeatureService` but never evaluates a flag
+doesn't connect, so it uses no LaunchDarkly service connection. The first evaluation waits for the
+connection, up to LaunchDarkly's start wait time of 10 seconds by default. Until LaunchDarkly
+responds, flags return their default values.
+
+The package logs the connection's status under the
+`Bitwarden.Server.Sdk.Features.LaunchDarklyClientProvider` category, so you can alert on these
+events:
+
+| Event ID | Level | Meaning |
+|----------|-------|---------|
+| 5 | Warning | The connection is interrupted. Flags use their last known values, or their defaults if none were received, until it reconnects. |
+| 6 | Error | The connection is off and won't reconnect, for example because the SDK key is invalid. Flags return their default values. |
+| 7 | Information | The connection is working. |
+| 8 | Warning | LaunchDarkly hasn't connected yet, either when the client started or on each failed attempt before the first connection. The message includes the last error. Flags return their default values until it connects. |
+
+## Get the flags clients need
+
+`IFeatureService.GetAllClientFlags()` returns every flag that LaunchDarkly makes available to
+client-side SDKs, with its value for the current context. Use it to send flag values to clients
+without listing the flag keys in this service.
+
+- A flag is returned when **SDKs using client-side ID** is selected under its client-side SDK
+  availability in LaunchDarkly. Selecting only **SDKs using Mobile key** does not return it.
+- When `Features:LaunchDarkly:SdkKey` is not set, every flag in `Features:FlagValues` is returned.
+- Only boolean, integer and string flags are returned. Other values are left out.
+
+```csharp
+app.MapGet("/config", (IFeatureService featureService) =>
+{
+    return Results.Ok(featureService.GetAllClientFlags());
+});
 ```
 
 ## Flag Key Collections
