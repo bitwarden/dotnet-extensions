@@ -30,8 +30,11 @@ The light preset:
 - Turns the SDK's [analyzers](#analyzers) on by default.
 - Keeps the SDK's MSBuild targets and checks.
 
+`light` is the only preset. Any other value fails the build with
+[BW0029](https://github.com/bitwarden/dotnet-extensions/blob/main/docs/diagnostics.md#bw0029).
+
 A `netstandard2.0` project, the usual target for source generators and analyzers, can use the light
-preset. Set `<ImplicitUsings>disable</ImplicitUsings>` if it stays on a C# version older than 10.
+preset without any other changes.
 
 ## Analyzers
 
@@ -42,8 +45,9 @@ on by default for the [light preset](#light-preset) and off otherwise. Turn them
 
 ## Implicit usings
 
-The SDK turns on `ImplicitUsings` unless your project sets it. Set
-`<ImplicitUsings>disable</ImplicitUsings>` to turn it off.
+The SDK doesn't set `ImplicitUsings`, so your project decides. Set
+`<ImplicitUsings>enable</ImplicitUsings>` in your project, or in a `Directory.Build.props` file,
+to use implicit usings. The `UseBitwardenSdk()` entrypoint compiles either way.
 
 ## Telemetry
 
@@ -159,7 +163,8 @@ The following are included automatically:
 Every referenced project must also use `Bitwarden.Server.Sdk`, because only projects that use it
 can list their files. If a project references one that doesn't, both targets fail with
 [BW0028](https://github.com/bitwarden/dotnet-extensions/blob/main/docs/diagnostics.md#bw0028)
-instead of leaving that project's files out of the list.
+instead of leaving that project's files out of the list. Libraries, source generators and analyzer
+projects can use the SDK with the [light preset](#light-preset), which adds no package references.
 
 To manually include additional files — such as SQL migration scripts, Dockerfiles, or
 configuration templates — add them to the `BitDeploymentInput` item group:

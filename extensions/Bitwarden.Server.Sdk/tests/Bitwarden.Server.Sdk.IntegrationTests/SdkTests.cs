@@ -58,6 +58,22 @@ public class SdkTests
     }
 
     [Fact]
+    public void UnknownPreset_Fails()
+    {
+        using var project = new TempDotNetProject("Microsoft.NET.Sdk");
+        project.WithProperty("BitSdkPreset", "lite");
+
+        var result = project.Build();
+
+        Assert.False(result.Succeeded, result.GetConsoleLog());
+        var error = Assert.Single(result.Errors);
+        Assert.Equal("BW0029", error.Code);
+        Assert.Equal(
+            "BitSdkPreset is set to 'lite', which isn't a preset. Set it to light, or remove it to use the SDK's defaults.",
+            error.Message);
+    }
+
+    [Fact]
     public void LightPreset_CanOptBackIntoAPackage()
     {
         using var project = new TempDotNetProject("Microsoft.NET.Sdk");
@@ -71,11 +87,11 @@ public class SdkTests
     [Fact]
     public void LightPreset_NetStandardProject_CanBuild()
     {
-        // The shape of a source generator or analyzer project.
+        // The shape of a source generator or analyzer project, which leaves ImplicitUsings unset.
         using var project = new TempDotNetProject("Microsoft.NET.Sdk");
         project.WithProperty("BitSdkPreset", "light");
         project.WithProperty("TargetFramework", "netstandard2.0");
-        project.WithProperty("ImplicitUsings", "disable");
+        project.WithProperty("ImplicitUsings", "");
         project.WithFile("Generator.cs", "public class Generator { }");
 
         var result = project.Build();
@@ -97,11 +113,12 @@ public class SdkTests
     }
 
     [Fact]
-    public void ImplicitUsingsNotSet_DefaultsToTrue()
+    public void ImplicitUsingsNotSet_StaysUnset()
     {
         using var project = new TempDotNetProject("Microsoft.NET.Sdk");
+        project.WithProperty("ImplicitUsings", "");
 
-        Assert.Equal("true", project.GetProperty("ImplicitUsings"));
+        Assert.Null(project.GetProperty("ImplicitUsings"));
     }
 
     [Fact]

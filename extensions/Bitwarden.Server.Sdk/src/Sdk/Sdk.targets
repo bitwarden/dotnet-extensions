@@ -17,10 +17,6 @@
     <Compile Include="$(SdkContentRoot)/HostBuilderExtensions.cs" />
   </ItemGroup>
 
-  <PropertyGroup>
-    <ImplicitUsings Condition="'$(ImplicitUsings)' == ''">true</ImplicitUsings>
-  </PropertyGroup>
-
   <!--
     The light preset turns every package off by default, so a project only gets the ones it opts back in to.
     These run before the defaults below, which then leave any value already set alone.
@@ -123,6 +119,14 @@
       Text="BitIncludeEnvironment is false but BitIncludeFeatures or BitIncludeWebEssentials is true. Those packages depend on Bitwarden.Server.Sdk.Environment, so the type will still be available transitively and AddBitwardenEnvironment() will not be called by UseBitwardenSdk(). Set BitIncludeEnvironment to true or disable the dependent packages." />
   </Target>
 
+  <!-- Any value other than light would otherwise be ignored, and the project would get every default package. -->
+  <Target Name="CheckBitwardenSdkPreset" BeforeTargets="Build">
+    <Error
+      Code="BW0029"
+      Condition="'$(BitSdkPreset)' != '' and '$(BitSdkPreset)' != 'light'"
+      Text="BitSdkPreset is set to '$(BitSdkPreset)', which isn't a preset. Set it to light, or remove it to use the SDK's defaults." />
+  </Target>
+
   <!-- Internal target that recursively collects deployment files from this project and all
        transitively referenced projects. Used by ListDeploymentFiles. -->
   <Target Name="_CollectDeploymentFiles" Returns="@(_DeploymentFile)">
@@ -143,7 +147,7 @@
     <Error
       Code="BW0028"
       Condition="'@(_ReferencedProjectWithoutBitwardenSdk)' != ''"
-      Text="$(MSBuildProjectFile) references projects that don't use Bitwarden.Server.Sdk, so their files can't be listed as deployment files: @(_ReferencedProjectWithoutBitwardenSdk, ', '). Add &lt;Sdk Name=&quot;Bitwarden.Server.Sdk&quot; /&gt; to each of them." />
+      Text="$(MSBuildProjectFile) references projects that don't use Bitwarden.Server.Sdk, so their files can't be listed as deployment files: @(_ReferencedProjectWithoutBitwardenSdk, ', '). Add &lt;Sdk Name=&quot;Bitwarden.Server.Sdk&quot; /&gt; to each of them, and set &lt;BitSdkPreset&gt;light&lt;/BitSdkPreset&gt; in libraries that don't need the SDK's packages." />
     <PropertyGroup>
       <!-- NuGetLockFilePath is only populated from restore-generated props, so default it
            here to the same path NuGet would use if it hasn't been resolved yet. -->

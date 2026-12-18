@@ -93,7 +93,7 @@ public class SdkListDeploymentFilesTests
         var error = Assert.Single(result.Errors);
         Assert.Equal("BW0028", error.Code);
         Assert.Equal(
-            $"Test.csproj references projects that don't use Bitwarden.Server.Sdk, so their files can't be listed as deployment files: {plainProjectPath}. Add <Sdk Name=\"Bitwarden.Server.Sdk\" /> to each of them.",
+            $"Test.csproj references projects that don't use Bitwarden.Server.Sdk, so their files can't be listed as deployment files: {plainProjectPath}. Add <Sdk Name=\"Bitwarden.Server.Sdk\" /> to each of them, and set <BitSdkPreset>light</BitSdkPreset> in libraries that don't need the SDK's packages.",
             error.Message);
     }
 
@@ -112,7 +112,7 @@ public class SdkListDeploymentFilesTests
         var error = Assert.Single(result.Errors);
         Assert.Equal("BW0028", error.Code);
         Assert.Equal(
-            $"Test.csproj references projects that don't use Bitwarden.Server.Sdk, so their files can't be listed as deployment files: {plainProjectPath}. Add <Sdk Name=\"Bitwarden.Server.Sdk\" /> to each of them.",
+            $"Test.csproj references projects that don't use Bitwarden.Server.Sdk, so their files can't be listed as deployment files: {plainProjectPath}. Add <Sdk Name=\"Bitwarden.Server.Sdk\" /> to each of them, and set <BitSdkPreset>light</BitSdkPreset> in libraries that don't need the SDK's packages.",
             error.Message);
     }
 
