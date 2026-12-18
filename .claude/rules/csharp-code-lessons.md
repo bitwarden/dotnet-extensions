@@ -5,7 +5,7 @@ paths:
 
 # Lessons from Code Review: C# code
 
-Reviewers raised each of these on a pull request. Check every C# change against them before opening or updating a pull request. How a lesson is added or removed is under Lessons from Code Review in `.claude/CLAUDE.md`.
+Reviewers raised each of these on a pull request. Check every C# change against them before opening or updating a pull request. How a lesson is added or removed is in the `recording-review-lessons` skill.
 
 -   Brace every `if`, `else`, `for`, `foreach`, `while`, `do`, `using`, `lock` and `fixed` body, even a single `return` or `continue`. `.editorconfig` enforces this, and CI's `dotnet format --verify-no-changes` fails without it. (#493)
 -   Don't add a parameter that every caller sets to the same value as another parameter. Use the existing one, and add a new one only when a caller passes something different. (#493)

@@ -33,9 +33,9 @@ type. The generated file is named `FlagKeyCollection.<TypeName>.g.cs`.
 
 ## Running Tests
 
-Analyzer tests use `xunit.v3.mtp-v2` and must be run with `dotnet run` on the .NET 10 SDK:
+Analyzer tests use `xunit.v3.mtp-v2`. Run them with `dotnet test --project`:
 
 ```bash
-dotnet run --project tests/Bitwarden.Server.Sdk.Features.Analyzers.Tests
-dotnet run --project tests/Bitwarden.Server.Sdk.Features.CodeFixers.Tests
+dotnet test --project tests/Bitwarden.Server.Sdk.Features.Analyzers.Tests
+dotnet test --project tests/Bitwarden.Server.Sdk.Features.CodeFixers.Tests
 ```
