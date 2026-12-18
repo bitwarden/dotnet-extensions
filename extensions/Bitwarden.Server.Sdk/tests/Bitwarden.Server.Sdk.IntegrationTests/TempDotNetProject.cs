@@ -230,10 +230,13 @@ internal sealed class TempDotNetProject : IDisposable
             {BuildItemsXml()}
             """;
 
+        // The SDK leaves ImplicitUsings to the project, and services set it themselves, so the generated project
+        // does too. A test can override it with WithProperty, which is written after this.
         File.WriteAllText(_projectPath, $"""
             <Project Sdk="{_sdk}">
               <PropertyGroup>
                 <TargetFramework>{TargetFramework}</TargetFramework>
+                <ImplicitUsings>enable</ImplicitUsings>
               </PropertyGroup>
               <Import Project="{sdkPropsPath}" />{propertiesXml}{itemsXml}
               <Import Project="{sdkTargetsPath}" />
