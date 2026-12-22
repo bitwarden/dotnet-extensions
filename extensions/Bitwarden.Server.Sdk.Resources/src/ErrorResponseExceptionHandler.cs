@@ -13,7 +13,7 @@ namespace Bitwarden.Server.Sdk.Resources;
 /// <para>
 /// The last thing between a fault and the caller. Without it an unhandled exception is rendered as
 /// an RFC 9457 problem document, which contradicts the <c>default</c> response every operation
-/// advertises, so a generated client would fail to deserialise precisely when something has
+/// advertises, so a generated client would fail to deserialize precisely when something has
 /// already gone wrong.
 /// </para>
 /// <para>
@@ -101,7 +101,7 @@ internal sealed class ErrorResponseExceptionHandler(
     /// Maps an exception to the response it deserves.
     /// </summary>
     /// <remarks>
-    /// An exception the platform recognises can say something useful, because a service raised it
+    /// An exception the platform recognizes can say something useful, because a service raised it
     /// deliberately. Anything else is a bug, and a bug's detail is for the log rather than the
     /// caller: what would help them diagnose it would help an attacker just as much.
     /// </remarks>
@@ -200,7 +200,7 @@ internal sealed class ErrorResponseExceptionHandler(
     /// <remarks>
     /// A <c>404</c> is an ordinary answer and logging it as an error would bury the ones that
     /// matter. A request the server refused while reading it is the caller's mistake too. A stub
-    /// being reached is worth noticing but is not a fault. Anything unrecognised is.
+    /// being reached is worth noticing but is not a fault. Anything unrecognized is.
     /// </remarks>
     private void Log(int status, Exception exception, string errorId, HttpContext httpContext)
     {

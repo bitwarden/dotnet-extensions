@@ -7,7 +7,7 @@ namespace Bitwarden.Server.Sdk.Resources;
 /// </summary>
 /// <remarks>
 /// The standards require an enumerated value to be upper snake case (<c>ALL_CAPS</c>), so the
-/// naming policy and the validation that rejects unrecognised values have to agree on what a
+/// naming policy and the validation that rejects unrecognized values have to agree on what a
 /// member is called. Both read it from here, because a validator that accepts what the
 /// serializer will not write is worse than no validator at all.
 /// </remarks>

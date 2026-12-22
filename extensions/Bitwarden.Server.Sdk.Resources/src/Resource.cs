@@ -16,7 +16,7 @@ namespace Bitwarden.Server.Sdk.Resources;
 /// <see cref="ResourceTypeAttribute"/> overrides it where convention is wrong.
 /// </para>
 /// <para>
-/// A record rather than a class: resources are data, compared by value, built once and serialised.
+/// A record rather than a class: resources are data, compared by value, built once and serialized.
 /// A record can only derive from a record, so every resource in the hierarchy is one.
 /// </para>
 /// </remarks>
