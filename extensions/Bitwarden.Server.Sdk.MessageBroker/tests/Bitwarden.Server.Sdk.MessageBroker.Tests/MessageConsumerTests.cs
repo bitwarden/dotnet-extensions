@@ -1,6 +1,7 @@
 using System.Threading.Channels;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 
 namespace Bitwarden.Server.Sdk.MessageBroker.Tests;
@@ -167,6 +168,38 @@ public class MessageConsumerTests
         await host.StopAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal([55], state.Ids);
+    }
+
+    [Fact(Timeout = 60 * 1000)]
+    public async Task SubscriberWithoutTheSignal_IsReportedHealthyOnceItsConsumerStarts()
+    {
+        var ch = Channel.CreateUnbounded<Envelope<MyItemPayload, MyItem>>();
+
+        var host = new HostBuilder()
+            .ConfigureServices(services =>
+            {
+                services.AddHealthChecks();
+                services.AddKeyedSingleton<ISubscriber<MyItemPayload, MyItem>>("test/test",
+                    (_, _) => new ChannelBackedSubscriber(ch.Reader));
+                services.AddMessageConsumer<MyItemPayload, MyItem, SignalingConsumer>("test", "test");
+                services.AddSingleton(new ConsumerState());
+                services.AddOptions<MessagingOptions>().BindConfiguration("");
+            })
+            .Build();
+        var health = host.Services.GetRequiredService<HealthCheckService>();
+
+        await host.StartAsync(TestContext.Current.CancellationToken);
+
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+        var report = await health.CheckHealthAsync(TestContext.Current.CancellationToken);
+        while (report.Status != HealthStatus.Healthy && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(50, TestContext.Current.CancellationToken);
+            report = await health.CheckHealthAsync(TestContext.Current.CancellationToken);
+        }
+
+        await host.StopAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(HealthStatus.Healthy, report.Status);
     }
 
     /// <summary>

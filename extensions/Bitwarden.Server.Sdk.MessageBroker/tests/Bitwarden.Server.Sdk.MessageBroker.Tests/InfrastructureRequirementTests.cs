@@ -8,7 +8,7 @@ namespace Bitwarden.Server.Sdk.MessageBroker.Tests;
 public class InfrastructureRequirementTests
 {
     [Fact]
-    public void EachRegistrationDeclaresTheTopologyItNeeds()
+    public void Registration_OfEachKind_DeclaresTheTopologyItNeeds()
     {
         var services = new ServiceCollection();
         services.AddPublisher<UserCreatedPayload, UserCreated>("user.events");
@@ -33,7 +33,7 @@ public class InfrastructureRequirementTests
     }
 
     [Fact]
-    public void TheRequirementsAgreeWithTheDeclarationsTheTestHarnessesProvisionFrom()
+    public void Requirements_AgreeWithTheDeclarationsTheTestHarnessesProvisionFrom()
     {
         var services = new ServiceCollection();
         services.AddPublisher<UserCreatedPayload, UserCreated>("user.events");
@@ -46,21 +46,21 @@ public class InfrastructureRequirementTests
         var commands = provider.GetServices<CommandQueueDeclaration>().ToList();
 
         Assert.Equal(
-            topology.Where(d => d.SubscriptionName is null).Select(d => $"{d.TopicName} {d.FamilyWireName}").Distinct().Order(StringComparer.Ordinal),
+            topology.Where(declaration => declaration.SubscriptionName is null).Select(declaration => $"{declaration.TopicName} {declaration.FamilyWireName}").Distinct().Order(StringComparer.Ordinal),
             Values(requirements, MessagingRequirements.Publish, "topic", "family"));
         Assert.Equal(
-            topology.Where(d => d.SubscriptionName is not null).Select(d => $"{d.TopicName} {d.SubscriptionName} {d.FamilyWireName}").Distinct().Order(StringComparer.Ordinal),
+            topology.Where(declaration => declaration.SubscriptionName is not null).Select(declaration => $"{declaration.TopicName} {declaration.SubscriptionName} {declaration.FamilyWireName}").Distinct().Order(StringComparer.Ordinal),
             Values(requirements, MessagingRequirements.Subscription, "topic", "subscription", "family"));
         Assert.Equal(
-            commands.Where(d => !d.IsConsumer).Select(d => $"{d.QueueName} {d.FamilyWireName}").Distinct().Order(StringComparer.Ordinal),
+            commands.Where(declaration => !declaration.IsConsumer).Select(declaration => $"{declaration.QueueName} {declaration.FamilyWireName}").Distinct().Order(StringComparer.Ordinal),
             Values(requirements, MessagingRequirements.CommandSend, "queue", "family"));
         Assert.Equal(
-            commands.Where(d => d.IsConsumer).Select(d => $"{d.QueueName} {d.FamilyWireName}").Distinct().Order(StringComparer.Ordinal),
+            commands.Where(declaration => declaration.IsConsumer).Select(declaration => $"{declaration.QueueName} {declaration.FamilyWireName}").Distinct().Order(StringComparer.Ordinal),
             Values(requirements, MessagingRequirements.CommandConsume, "queue", "family"));
     }
 
     private static List<string> Values(IReadOnlyDictionary<string, IReadOnlyList<JsonObject>> requirements, string kind, params string[] keys) =>
         requirements.TryGetValue(kind, out var list)
-            ? [.. list.Select(r => string.Join(' ', keys.Select(k => (string)r[k]!))).Order(StringComparer.Ordinal)]
+            ? [.. list.Select(requirement => string.Join(' ', keys.Select(key => (string)requirement[key]!))).Order(StringComparer.Ordinal)]
             : [];
 }

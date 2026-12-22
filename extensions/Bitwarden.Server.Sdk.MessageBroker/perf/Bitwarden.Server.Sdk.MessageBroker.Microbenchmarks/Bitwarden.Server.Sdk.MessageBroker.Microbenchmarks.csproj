@@ -24,4 +24,9 @@
     <ProjectReference Include="..\..\src\Bitwarden.Server.Sdk.MessageBroker.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="..\..\tests\Bitwarden.Server.Sdk.MessageBroker.Tests\ServiceBusTestEmulator.cs"
+             Link="ServiceBusTestEmulator.cs" />
+  </ItemGroup>
+
 </Project>
