@@ -16,6 +16,8 @@ public sealed class IdempotencyServiceCollectionExtensionsTests
     // An address nothing listens on: the Redis store connects on first use, never at registration.
     private const string Redis = "127.0.0.1:1";
 
+    private static readonly string Secret = Convert.ToBase64String(Enumerable.Repeat((byte)7, 32).ToArray());
+
     [Fact]
     public void WithoutARedisSetting_KeepsRecordsInMemory()
     {
@@ -105,7 +107,13 @@ public sealed class IdempotencyServiceCollectionExtensionsTests
     [InlineData("127.0.0.1:1,user=default,password=secret-value")]
     public void Start_WithRedisButNoUserOfItsOwn_OutsideDevelopment_Refused(string connection)
     {
-        using var provider = Build(new Dictionary<string, string?> { [IdempotencyOptions.RedisConfigurationKey] = connection }, environment: "Production");
+        using var provider = Build(
+            new Dictionary<string, string?>
+            {
+                [IdempotencyOptions.RedisConfigurationKey] = connection,
+                [IdempotencyOptions.RecordSecretKey] = Secret,
+            },
+            environment: "Production");
 
         var refusal = Assert.Throws<InvalidOperationException>(() => provider.GetRequiredService<IStartupValidator>().Validate());
 
@@ -121,9 +129,37 @@ public sealed class IdempotencyServiceCollectionExtensionsTests
     [InlineData("Production", null)]
     public void Start_WithAUserOfItsOwnOrInDevelopmentOrWithoutRedis_Starts(string environment, string? connection)
     {
-        using var provider = Build(new Dictionary<string, string?> { [IdempotencyOptions.RedisConfigurationKey] = connection }, environment: environment);
+        using var provider = Build(
+            new Dictionary<string, string?>
+            {
+                [IdempotencyOptions.RedisConfigurationKey] = connection,
+                [IdempotencyOptions.RecordSecretKey] = Secret,
+            },
+            environment: environment);
 
         provider.GetRequiredService<IStartupValidator>().Validate();
+    }
+
+    [Fact]
+    public void Start_WithRedisButNoRecordSecret_OutsideDevelopment_Refused()
+    {
+        using var provider = Build(
+            new Dictionary<string, string?> { [IdempotencyOptions.RedisConfigurationKey] = "127.0.0.1:1,user=widget-service" },
+            environment: "Production");
+
+        var refusal = Assert.Throws<InvalidOperationException>(() => provider.GetRequiredService<IStartupValidator>().Validate());
+
+        Assert.Equal(
+            "Idempotency:RecordSecret must be set when Idempotency:Redis:Configuration is set outside Development.",
+            refusal.Message);
+    }
+
+    [Fact]
+    public void RecordSecret_IsReadFromItsSetting()
+    {
+        using var provider = Build(new Dictionary<string, string?> { ["Idempotency:RecordSecret"] = Secret });
+
+        Assert.Equal(Secret, provider.GetRequiredService<IOptions<RecordSecret>>().Value.Value.ToBase64());
     }
 
     private static ServiceProvider Build(Dictionary<string, string?> settings, bool sharedKeyRing = false, string environment = "Development")

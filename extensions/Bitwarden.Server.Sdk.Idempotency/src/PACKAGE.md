@@ -11,7 +11,8 @@ What a key is, and how a client derives one, is in
 [Bitwarden.Server.Sdk.Idempotency.Abstractions](https://github.com/bitwarden/dotnet-extensions/blob/main/extensions/Bitwarden.Server.Sdk.Idempotency.Abstractions/src/PACKAGE.md).
 
 It depends on ASP.NET Core, Bitwarden.Server.Sdk.Authorization (it reads the caller), Bitwarden.Server.Sdk.Context,
-Bitwarden.Server.Sdk.Errors, Bitwarden.Server.Sdk.Idempotency.Abstractions and StackExchange.Redis, and needs an
+Bitwarden.Server.Sdk.CryptoPrimitives, Bitwarden.Server.Sdk.Errors, Bitwarden.Server.Sdk.Idempotency.Abstractions,
+Bitwarden.Server.Sdk.Resources.Caching.Abstractions (it reads the secret) and StackExchange.Redis, and needs an
 `IServiceIdentity` registration, which Bitwarden.Server.Sdk.Service provides.
 
 ## Installing
@@ -22,17 +23,20 @@ dotnet add package Bitwarden.Server.Sdk.Idempotency
 
 ## Configuration
 
-| Setting                           | Default    | What it does                                                                                                                                                                                                                                        |
-| --------------------------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Idempotency:Enabled`             | `true`     | Whether keys are honored at all.                                                                                                                                                                                                                    |
-| `Idempotency:Retention`           | `00:10:00` | How long a completed write's answer is kept for its key. A repeat after that is done again.                                                                                                                                                         |
-| `Idempotency:Lease`               | `00:02:00` | How long a write in progress holds its key. A repeat after that, should the instance running it have stopped, is done again.                                                                                                                        |
-| `Idempotency:MaximumBytes`        | `1048576`  | The largest request body fingerprinted, and the largest answer kept. See "Gotchas and constraints".                                                                                                                                                 |
-| `Idempotency:Redis:Configuration` | None       | The Redis records are kept in. With it, and a shared data protection key ring, records are kept there; otherwise in this process. Outside `Development`, it must name a Redis user of the service's own (`user=...`), or the host refuses to start. |
+| Setting                           | Default    | What it does                                                                                                                                                                                                                                                                    |
+| --------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Idempotency:Enabled`             | `true`     | Whether keys are honored at all.                                                                                                                                                                                                                                                |
+| `Idempotency:Retention`           | `00:10:00` | How long a completed write's answer is kept for its key. A repeat after that is done again.                                                                                                                                                                                     |
+| `Idempotency:Lease`               | `00:02:00` | How long a write in progress holds its key. A repeat after that, should the instance running it have stopped, is done again.                                                                                                                                                    |
+| `Idempotency:MaximumBytes`        | `1048576`  | The largest request body fingerprinted, and the largest answer kept. See "Gotchas and constraints".                                                                                                                                                                             |
+| `Idempotency:RecordSecret`        | None       | The secret that storage keys and request fingerprints are derived with: base64 of 32 random bytes, the same on every instance of the service. Required outside `Development` when `Idempotency:Redis:Configuration` is set. Never another secret, such as `Idempotency:Secret`. |
+| `Idempotency:Redis:Configuration` | None       | The Redis records are kept in. With it, and a shared data protection key ring, records are kept there; otherwise in this process. Outside `Development`, it must name a Redis user of the service's own (`user=...`), or the host refuses to start.                             |
 
-- **A Redis shared with other services.** Records are kept as `{service}:idempotency:{SHA-256 of the caller, the key
-and the context's owners}`. Every key starts with `{service}:`, so a Redis user that may write only the service's
-  own prefix can keep them, with the same login as any other Redis the service writes under that prefix.
+- **A Redis shared with other services.** Records are kept as `{service}:idempotency:{digest}`, where the digest is
+  derived from the service, the caller, the key and the context's organization, user and provider with
+  `CacheKey.DeriveCacheKey` and `Idempotency:RecordSecret`. Every key starts with `{service}:`, so a Redis user that may
+  write only the service's own prefix can keep them, with the same login as any other Redis the service writes under
+  that prefix.
 - **Each keyed write** costs two round trips to the store and holds its answer there for `Idempotency:Retention`.
 
 ## Key concepts
@@ -161,6 +165,8 @@ second answer carries `Idempotency-Replayed: true`, and the handler ran once.
   default user any holder of the connection could claim the service's keys or overwrite its records and so refuse its
   writes. Outside `Development` a host whose `Idempotency:Redis:Configuration` names no user, or names `default`,
   refuses to start, without echoing the connection string.
+- **Changing `Idempotency:RecordSecret`** leaves every kept record unfindable, so a repeat of a write done under the old
+  secret runs again. Instances holding different secrets don't see each other's records.
 - **While Redis is away**, a keyed write runs as if it carried no key.
 - **Past `MaximumBytes`**, a request runs as if it carried no key, and an answer is not kept, so its repeat runs again.
 - **A host without Bitwarden.Server.Sdk.Resources' error handler** answers a different request with the same key `500`

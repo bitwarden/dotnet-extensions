@@ -22,7 +22,7 @@ public static class IdempotencyServiceCollectionExtensions
     /// Records are kept in Redis (<c>Idempotency:Redis:Configuration</c>) when it is set and the service's data
     /// protection key ring is shared, so every instance sees them; otherwise in this process. Settings are read from
     /// <c>Idempotency:*</c>. Outside <c>Development</c>, a host whose <c>Idempotency:Redis:Configuration</c> names no
-    /// Redis user of the service's own refuses to start.
+    /// Redis user of the service's own, or that sets it without <c>Idempotency:RecordSecret</c>, refuses to start.
     /// </para>
     /// <para>
     /// The middleware is added with <see cref="IdempotencyApplicationBuilderExtensions.UseIdempotencyKeys"/>.
@@ -41,6 +41,14 @@ public static class IdempotencyServiceCollectionExtensions
             .Configure<IConfiguration, IHostEnvironment>((check, configured, environment) =>
                 check.OwnUser = RedisUserCheck.Require(
                     configured[IdempotencyOptions.RedisConfigurationKey], IdempotencyOptions.RedisConfigurationKey, environment.EnvironmentName))
+            .ValidateOnStart();
+
+        services.AddOptions<RecordSecret>()
+            .Configure<IConfiguration, IHostEnvironment>((secret, configured, environment) =>
+                secret.Value = RecordSecret.Read(
+                    configured[IdempotencyOptions.RecordSecretKey],
+                    configured[IdempotencyOptions.RedisConfigurationKey],
+                    environment.EnvironmentName))
             .ValidateOnStart();
 
         // Seals what is kept, with the key ring the host configures, if any.

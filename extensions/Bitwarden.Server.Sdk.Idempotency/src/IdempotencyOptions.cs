@@ -20,6 +20,16 @@ public sealed class IdempotencyOptions
     public const string RedisConfigurationKey = "Idempotency:Redis:Configuration";
 
     /// <summary>
+    /// The configuration key of the secret records' storage keys and request fingerprints are derived with:
+    /// <c>Idempotency:RecordSecret</c>.
+    /// </summary>
+    /// <remarks>
+    /// Base64 of 32 bytes, the same on every instance of the service. Required outside <c>Development</c> when
+    /// <see cref="RedisConfigurationKey"/> is set.
+    /// </remarks>
+    public const string RecordSecretKey = "Idempotency:RecordSecret";
+
+    /// <summary>
     /// How long a completed write's answer is kept for its key: a repeat after that is done again. 10 minutes by
     /// default.
     /// </summary>

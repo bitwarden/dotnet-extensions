@@ -22,6 +22,12 @@
         "resolved": "0.1.0",
         "contentHash": "abVwb8LU0nZ+E+MvSLna5JHAYA5n3IczsdDcF4plQ41Y4hPih1TuGopaol3J308lwLdw+BtXIVlMOpmubS7M0g=="
       },
+      "Bitwarden.Server.Sdk.CryptoPrimitives": {
+        "type": "Direct",
+        "requested": "[0.2.0, )",
+        "resolved": "0.2.0",
+        "contentHash": "PgRDAwRuRAX0BG536VJQEjC4SGgL8+CnpzK13Wta1gunJM7SCh+p9A5GdVAMG/oji95xVa+iPg7RctdmB6y3xg=="
+      },
       "Bitwarden.Server.Sdk.Errors": {
         "type": "Direct",
         "requested": "[0.1.0, )",
@@ -36,6 +42,15 @@
         "dependencies": {
           "Bitwarden.Server.Sdk.CryptoPrimitives": "0.1.0",
           "Bitwarden.Server.Sdk.Resources.Caching.Abstractions": "0.1.0"
+        }
+      },
+      "Bitwarden.Server.Sdk.Resources.Caching.Abstractions": {
+        "type": "Direct",
+        "requested": "[0.2.0, )",
+        "resolved": "0.2.0",
+        "contentHash": "Xg8eeew5d5gOkpuXXTPSWYcD1T9cZ7sxR1kfFJCBd77MiIZa82vP4EOFkvvJlqJqJX7QqveTojyIjJc2dGwZLQ==",
+        "dependencies": {
+          "Bitwarden.Server.Sdk.CryptoPrimitives": "0.1.0"
         }
       },
       "StackExchange.Redis": {
@@ -54,19 +69,6 @@
         "contentHash": "EY2NtEt9OxAqNSJcUCf6NgVShhAgbC29QtSkUoZUaCC5zHGaT94k7O+bJBRg94LfqMRPrxRzva8BRovw9xH9GQ==",
         "dependencies": {
           "Microsoft.AspNetCore.Authentication.JwtBearer": "8.0.20"
-        }
-      },
-      "Bitwarden.Server.Sdk.CryptoPrimitives": {
-        "type": "Transitive",
-        "resolved": "0.1.0",
-        "contentHash": "g67cxy1PRAWWqEbTFxTP+hnttXZWHUPgBKtTHc9g8rlylDhtyisbRnX6Omixvpmj8bUujCUjrRO3Oterq5O/Kw=="
-      },
-      "Bitwarden.Server.Sdk.Resources.Caching.Abstractions": {
-        "type": "Transitive",
-        "resolved": "0.1.0",
-        "contentHash": "NT8HCbEpIIashuIoLuSW4xngShuQu6O4aGIhR53nuXc7c9yQtI7PcKhHShSkCJRqGGMCWBmpYI5Jkbd4zN9UiQ==",
-        "dependencies": {
-          "Bitwarden.Server.Sdk.CryptoPrimitives": "0.1.0"
         }
       },
       "Microsoft.AspNetCore.Authentication.JwtBearer": {

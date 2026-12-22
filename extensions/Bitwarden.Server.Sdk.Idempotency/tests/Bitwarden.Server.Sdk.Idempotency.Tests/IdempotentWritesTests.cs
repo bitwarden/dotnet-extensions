@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using Bitwarden.Server.Sdk.Authorization;
 using Bitwarden.Server.Sdk.Context;
+using Bitwarden.Server.Sdk.CryptoPrimitives;
 using Bitwarden.Server.Sdk.Errors;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
@@ -24,6 +25,8 @@ public sealed class IdempotentWritesTests
     private const string Caller = "internal.gadget-service";
 
     private const string Path = "/api/v1/widgets";
+
+    private static readonly CacheSecret Secret = new(Enumerable.Repeat((byte)7, CacheSecret.Length).ToArray());
 
     private readonly IdempotencyOptions _settings = new();
 
@@ -51,7 +54,7 @@ public sealed class IdempotentWritesTests
     [Fact]
     public void StorageKey_StartsWithThePrefix()
     {
-        var key = IdempotentWrites.StorageKey("widget-service", "internal.gadget-service", "k");
+        var key = IdempotentWrites.StorageKey(Secret, "widget-service", "internal.gadget-service", "k");
 
         Assert.StartsWith(IdempotentWrites.Prefix("widget-service"), key, StringComparison.Ordinal);
     }
@@ -60,11 +63,11 @@ public sealed class IdempotentWritesTests
     [Fact]
     public void StorageKey_IsPerCallerAndHidesTheCaller()
     {
-        var key = IdempotentWrites.StorageKey("widget-service", "internal.gadget-service", "k");
+        var key = IdempotentWrites.StorageKey(Secret, "widget-service", "internal.gadget-service", "k");
 
         Assert.DoesNotContain("internal.gadget-service", key, StringComparison.Ordinal);
-        Assert.NotEqual(key, IdempotentWrites.StorageKey("widget-service", "internal.widget-service", "k"));
-        Assert.NotEqual(key, IdempotentWrites.StorageKey("widget-service", "internal.gadget-service", "l"));
+        Assert.NotEqual(key, IdempotentWrites.StorageKey(Secret, "widget-service", "internal.widget-service", "k"));
+        Assert.NotEqual(key, IdempotentWrites.StorageKey(Secret, "widget-service", "internal.gadget-service", "l"));
     }
 
     [Theory]
@@ -244,7 +247,7 @@ public sealed class IdempotentWritesTests
         Assert.Equal(0, _store.Releases);
         Assert.Equal(TimeSpan.FromMinutes(5), _store.LastLease);
         Assert.Equal(TimeSpan.FromHours(3), _store.LastRetention);
-        Assert.Equal(IdempotentWrites.StorageKey(Service, Caller, "key-1"), _store.LastKey);
+        Assert.Equal(IdempotentWrites.StorageKey(Secret, Service, Caller, "key-1"), _store.LastKey);
     }
 
     // The fingerprint reads the body first; the operation still reads all of it.
@@ -572,16 +575,72 @@ public sealed class IdempotentWritesTests
         Assert.Equal(1, _operation.Runs);
     }
 
+    // Computed outside .NET: a changed derivation would leave every kept record unfindable.
     [Fact]
-    public void StorageKey_DiffersByOwnersAndIsUnchangedWithoutThem()
+    public void StorageKey_AboutNobody_IsTheKnownAnswer()
     {
-        var bare = IdempotentWrites.StorageKey(Service, Caller, "k");
+        Assert.Equal(
+            "widget-service:idempotency:f06e37a9e35ed1fbc57463b901a15e356fc7d5980ea6c9a220eed1d702561c1b",
+            IdempotentWrites.StorageKey(Secret, Service, Caller, "key-1"));
+    }
 
-        Assert.Equal(bare, IdempotentWrites.StorageKey(Service, Caller, "k", owners: null));
-        Assert.NotEqual(bare, IdempotentWrites.StorageKey(Service, Caller, "k", owners: "a"));
-        Assert.NotEqual(
-            IdempotentWrites.StorageKey(Service, Caller, "k", owners: "a"),
-            IdempotentWrites.StorageKey(Service, Caller, "k", owners: "b"));
+    [Fact]
+    public void StorageKey_AboutAnOrganizationUserAndProvider_IsTheKnownAnswer()
+    {
+        var owners = new Owners(
+            Guid.Parse("11111111-1111-1111-1111-111111111111"),
+            Guid.Parse("22222222-2222-2222-2222-222222222222"),
+            Guid.Parse("33333333-3333-3333-3333-333333333333"));
+
+        Assert.Equal(
+            "widget-service:idempotency:55913b50993627bdeeabcf044e97565fb8eb201be1cbf539c31525a65eba3d23",
+            IdempotentWrites.StorageKey(Secret, Service, Caller, "key-1", owners));
+    }
+
+    [Fact]
+    public void StorageKey_OfOneIdentifierAsOrganizationUserOrProvider_Differs()
+    {
+        var id = Guid.NewGuid();
+
+        string[] keys =
+        [
+            IdempotentWrites.StorageKey(Secret, Service, Caller, "key-1", new Owners(id, null)),
+            IdempotentWrites.StorageKey(Secret, Service, Caller, "key-1", new Owners(null, id)),
+            IdempotentWrites.StorageKey(Secret, Service, Caller, "key-1", new Owners(null, null, id)),
+        ];
+
+        Assert.Distinct(keys);
+    }
+
+    [Fact]
+    public async Task Fingerprint_IsTheKnownAnswer()
+    {
+        var fingerprint = await IdempotentWrites.FingerprintAsync(Secret, Request(query: "?extra=1").Request, _settings.MaximumBytes);
+
+        Assert.Equal("dfc6d8893ff794596a62ce55adc7612ee02d37e3c7aed89baa1f18c8defcfaa5", fingerprint);
+    }
+
+    [Fact]
+    public async Task WhatIsKept_HoldsTheFingerprintDerivedWithTheConfiguredSecret()
+    {
+        await SendAsync(Request());
+
+        var unsealed = _keyRing.CreateProtector("Bitwarden.Server.Sdk.Service.Idempotency.v1").Unprotect(_store.LastAnswer!);
+        using var record = JsonDocument.Parse(unsealed);
+        Assert.Equal(
+            await IdempotentWrites.FingerprintAsync(Secret, Request().Request, _settings.MaximumBytes),
+            record.RootElement.GetProperty("f").GetString());
+    }
+
+    // Routing decodes %3F in a path, so a path can hold the text another request sends as its query.
+    [Fact]
+    public async Task AKeyReusedWithTheQueryInsideThePath_IsRefused422()
+    {
+        await SendAsync(Request(query: "?extra=1"));
+
+        await Assert.ThrowsAsync<InvalidRequestException>(() => SendAsync(Request(path: Path + "?extra=1")));
+
+        Assert.Equal(1, _operation.Runs);
     }
 
     private static DefaultHttpContext About(DefaultHttpContext http, Guid? organization = null, Guid? user = null)
@@ -601,6 +660,7 @@ public sealed class IdempotentWritesTests
             keyRing ?? _keyRing,
             new WidgetService(),
             new Settings(_settings),
+            Options.Create(new RecordSecret { Value = Secret }),
             NullLogger<IdempotentWrites>.Instance);
 
         await writes.InvokeAsync(http);
@@ -762,13 +822,13 @@ public sealed class IdempotentWritesTests
         public object? GetService(Type serviceType) => serviceType == typeof(IContext) ? context : null;
     }
 
-    private sealed class Owners(Guid? organization, Guid? user) : IContext
+    private sealed class Owners(Guid? organization, Guid? user, Guid? provider = null) : IContext
     {
         public Guid? OrganizationId => organization;
 
         public Guid? UserId => user;
 
-        public Guid? ProviderId => null;
+        public Guid? ProviderId => provider;
     }
 
     private sealed class WidgetService : IServiceIdentity

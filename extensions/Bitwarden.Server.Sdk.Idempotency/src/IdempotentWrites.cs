@@ -1,9 +1,9 @@
 using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Bitwarden.Server.Sdk.Authorization;
 using Bitwarden.Server.Sdk.Context;
+using Bitwarden.Server.Sdk.CryptoPrimitives;
 using Bitwarden.Server.Sdk.Errors;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
@@ -45,8 +45,15 @@ internal sealed class IdempotentWrites(
     IDataProtectionProvider protection,
     IServiceIdentity identity,
     IOptionsMonitor<IdempotencyOptions> options,
+    IOptions<RecordSecret> secret,
     ILogger<IdempotentWrites> logger)
 {
+    // The first parameter of each derivation, so a storage key and a fingerprint never share an input. The version moves
+    // if a derivation's parameters ever change.
+    private const string StorageKeyPurpose = "bitwarden.idempotency.storage-key.v1";
+
+    private const string FingerprintPurpose = "bitwarden.idempotency.fingerprint.v1";
+
     /// <summary>
     /// The headers a replay carries beside the body, as the first answer had them.
     /// </summary>
@@ -79,14 +86,15 @@ internal sealed class IdempotentWrites(
                 StatusCodes.Status400BadRequest);
         }
 
-        if (await FingerprintAsync(http.Request, settings.MaximumBytes) is not { } fingerprint)
+        if (await FingerprintAsync(secret.Value.Value, http.Request, settings.MaximumBytes) is not { } fingerprint)
         {
             await next(http);
             return;
         }
 
         var caller = http.User.FindFirst(InternalCaller.ClientClaim)!.Value;
-        var key = StorageKey(identity.Name, caller, values[0]!, Owners(http));
+        var key = StorageKey(
+            secret.Value.Value, identity.Name, caller, values[0]!, http.RequestServices?.GetService(typeof(IContext)) as IContext);
         var pending = Seal(new Record { Fingerprint = fingerprint, Nonce = Guid.NewGuid().ToString("N") });
         var claim = await store.ClaimAsync(key, pending, settings.Lease);
 
@@ -149,26 +157,29 @@ internal sealed class IdempotentWrites(
     }
 
     /// <summary>
-    /// The storage key: the service's own prefix, and a digest of the caller, its key and whom the call is about.
+    /// The storage key: the service's own prefix, and a keyed digest of the service, the caller, its key and whom the
+    /// call is about.
     /// </summary>
     /// <remarks>
-    /// Whom the call is about (<paramref name="owners"/>) is part of the key, so a caller that sends one key for two
-    /// people's requests runs both, and never answers one person with the other's answer. A call about nobody keeps
-    /// the digest of the caller and its key alone.
+    /// Whom the call is about (the organization, user and provider <paramref name="context"/> names) is part of the
+    /// key, so a caller that sends one key for two people's requests runs both, and never answers one person with the
+    /// other's answer.
     /// </remarks>
-    internal static string StorageKey(string service, string caller, string idempotencyKey, string? owners = null) =>
+    internal static string StorageKey(
+        CacheSecret secret, string service, string caller, string idempotencyKey, IContext? context = null) =>
         Prefix(service)
-        + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(
-            string.IsNullOrEmpty(owners) ? $"{caller}\n{idempotencyKey}" : $"{caller}\n{idempotencyKey}\n{owners}")));
+        + Derive(
+            secret,
+            StorageKeyPurpose,
+            service,
+            caller,
+            idempotencyKey,
+            context?.OrganizationId?.ToString() ?? "",
+            context?.UserId?.ToString() ?? "",
+            context?.ProviderId?.ToString() ?? "");
 
-    /// <summary>
-    /// The organization, user and provider the call's verified context names, or null when it names none.
-    /// </summary>
-    internal static string? Owners(HttpContext http) =>
-        http.RequestServices?.GetService(typeof(IContext)) is IContext { } context
-        && (context.OrganizationId is not null || context.UserId is not null || context.ProviderId is not null)
-            ? $"{context.OrganizationId}\n{context.UserId}\n{context.ProviderId}"
-            : null;
+    private static string Derive(CacheSecret secret, params ReadOnlySpan<string> parameters) =>
+        Convert.ToHexStringLower(CacheKey.DeriveCacheKey(secret, parameters).AsSpan());
 
     private async Task RunAndRecordAsync(HttpContext http, string key, string pending, string fingerprint, IdempotencyOptions settings)
     {
@@ -260,13 +271,12 @@ internal sealed class IdempotentWrites(
     }
 
     /// <summary>
-    /// A digest of the method, the path and query, and the body; or null when the body is past
+    /// A keyed digest of the method, the path, the query and the body's SHA-256; or null when the body is past
     /// <paramref name="limit"/>. Leaves the body where the operation will read it from.
     /// </summary>
-    internal static async Task<string?> FingerprintAsync(HttpRequest request, int limit)
+    internal static async Task<string?> FingerprintAsync(CacheSecret secret, HttpRequest request, int limit)
     {
-        using var digest = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        digest.AppendData(Encoding.UTF8.GetBytes($"{request.Method}\n{request.Path}{request.QueryString}\n"));
+        using var bodyDigest = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
 
         request.EnableBuffering();
         var buffer = new byte[16 * 1024];
@@ -283,7 +293,7 @@ internal sealed class IdempotentWrites(
                     return null;
                 }
 
-                digest.AppendData(buffer, 0, count);
+                bodyDigest.AppendData(buffer, 0, count);
             }
         }
         finally
@@ -291,7 +301,13 @@ internal sealed class IdempotentWrites(
             request.Body.Position = 0;
         }
 
-        return Convert.ToHexStringLower(digest.GetHashAndReset());
+        return Derive(
+            secret,
+            FingerprintPurpose,
+            request.Method,
+            request.Path.Value ?? "",
+            request.QueryString.Value ?? "",
+            Convert.ToHexStringLower(bodyDigest.GetHashAndReset()));
     }
 
     private static bool IsWrite(string method) =>
