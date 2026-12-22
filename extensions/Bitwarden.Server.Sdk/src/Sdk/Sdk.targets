@@ -11,17 +11,30 @@
     Only include our entrypoint file if the consuming project is using the Web SDK.
     If they aren't, they aren't guaranteed that they will have the necessary
     packages we need to reference and they likely aren't going to use the entrypoint anyways.
+    The light preset is for libraries, generators and analyzers, which never need it.
   -->
-  <ItemGroup Condition="'$(UsingMicrosoftNETSdkWeb)' == 'true'">
+  <ItemGroup Condition="'$(UsingMicrosoftNETSdkWeb)' == 'true' and '$(BitSdkPreset)' != 'light'">
     <Compile Include="$(SdkContentRoot)/HostBuilderExtensions.cs" />
   </ItemGroup>
 
-  <PropertyGroup>
-    <ImplicitUsings>true</ImplicitUsings>
+  <!--
+    The light preset turns every package off by default, so a project only gets the ones it opts back in to.
+    These run before the defaults below, which then leave any value already set alone.
+  -->
+  <PropertyGroup Label="Light preset defaults" Condition="'$(BitSdkPreset)' == 'light'">
+    <BitIncludeTelemetry Condition="'$(BitIncludeTelemetry)' == ''">false</BitIncludeTelemetry>
+    <BitIncludeFeatures Condition="'$(BitIncludeFeatures)' == ''">false</BitIncludeFeatures>
+    <BitIncludeAuthentication Condition="'$(BitIncludeAuthentication)' == ''">false</BitIncludeAuthentication>
+    <BitIncludeCaching Condition="'$(BitIncludeCaching)' == ''">false</BitIncludeCaching>
+    <BitIncludeWebEssentials Condition="'$(BitIncludeWebEssentials)' == ''">false</BitIncludeWebEssentials>
+    <BitIncludeEnvironment Condition="'$(BitIncludeEnvironment)' == ''">false</BitIncludeEnvironment>
+    <BitIncludeAnalyzers Condition="'$(BitIncludeAnalyzers)' == ''">true</BitIncludeAnalyzers>
   </PropertyGroup>
 
   <!-- TODO Use the constants in places to avoid any configuration that doesn't compile -->
   <PropertyGroup Label="Define feature defaults and constants">
+    <!-- Analyzers default to on for the light preset (set above), off otherwise -->
+    <BitIncludeAnalyzers Condition="'$(BitIncludeAnalyzers)' == ''">false</BitIncludeAnalyzers>
     <!-- Telemetry defaults to on for executables, off otherwise -->
     <BitIncludeTelemetry Condition="'$(BitIncludeTelemetry)' == '' and '$(OutputType)' == 'Exe'">true</BitIncludeTelemetry>
     <BitIncludeTelemetry Condition="'$(BitIncludeTelemetry)' == ''">false</BitIncludeTelemetry>
@@ -90,11 +103,28 @@
     <PackageReference Include="Microsoft.Extensions.ServiceDiscovery" Version="10.11.0" />
   </ItemGroup>
 
+  <!--
+    An MSBuild SDK package gets none of NuGet's asset handling, so the analyzers packed into its analyzers folder only
+    reach a project through these items.
+  -->
+  <ItemGroup Condition="'$(BitIncludeAnalyzers)' == 'true'">
+    <Analyzer Include="$(MSBuildThisFileDirectory)../analyzers/dotnet/cs/Bitwarden.Server.Sdk.Analyzers.dll" />
+    <Analyzer Include="$(MSBuildThisFileDirectory)../analyzers/dotnet/cs/Bitwarden.Server.Sdk.CodeFixers.dll" />
+  </ItemGroup>
+
   <Target Name="CheckBitwardenEnvironmentCompatibility" BeforeTargets="Build">
     <Warning
       Code="BW0004"
       Condition="'$(BitIncludeEnvironment)' == 'false' and ('$(BitIncludeFeatures)' == 'true' or '$(BitIncludeWebEssentials)' == 'true')"
       Text="BitIncludeEnvironment is false but BitIncludeFeatures or BitIncludeWebEssentials is true. Those packages depend on Bitwarden.Server.Sdk.Environment, so the type will still be available transitively and AddBitwardenEnvironment() will not be called by UseBitwardenSdk(). Set BitIncludeEnvironment to true or disable the dependent packages." />
+  </Target>
+
+  <!-- Any value other than light would otherwise be ignored, and the project would get every default package. -->
+  <Target Name="CheckBitwardenSdkPreset" BeforeTargets="Build">
+    <Error
+      Code="BW0029"
+      Condition="'$(BitSdkPreset)' != '' and '$(BitSdkPreset)' != 'light'"
+      Text="BitSdkPreset is set to '$(BitSdkPreset)', which isn't a preset. Set it to light, or remove it to use the SDK's defaults." />
   </Target>
 
   <!-- Internal target that recursively collects deployment files from this project and all
@@ -117,7 +147,7 @@
     <Error
       Code="BW0028"
       Condition="'@(_ReferencedProjectWithoutBitwardenSdk)' != ''"
-      Text="$(MSBuildProjectFile) references projects that don't use Bitwarden.Server.Sdk, so their files can't be listed as deployment files: @(_ReferencedProjectWithoutBitwardenSdk, ', '). Add &lt;Sdk Name=&quot;Bitwarden.Server.Sdk&quot; /&gt; to each of them." />
+      Text="$(MSBuildProjectFile) references projects that don't use Bitwarden.Server.Sdk, so their files can't be listed as deployment files: @(_ReferencedProjectWithoutBitwardenSdk, ', '). Add &lt;Sdk Name=&quot;Bitwarden.Server.Sdk&quot; /&gt; to each of them, and set &lt;BitSdkPreset&gt;light&lt;/BitSdkPreset&gt; in libraries that don't need the SDK's packages." />
     <PropertyGroup>
       <!-- NuGetLockFilePath is only populated from restore-generated props, so default it
            here to the same path NuGet would use if it hasn't been resolved yet. -->

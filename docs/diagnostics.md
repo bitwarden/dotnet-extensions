@@ -771,11 +771,43 @@ Reported by the `ListDeploymentFiles` and `WriteDeploymentFiles` targets when a 
 </ItemGroup>
 ```
 
-**Fix:** Add the SDK to each referenced project the error names:
+**Fix:** Add the SDK to each referenced project the error names. For a library, source generator or analyzer project, also set the [light preset](https://github.com/bitwarden/dotnet-extensions/blob/main/extensions/Bitwarden.Server.Sdk/src/PACKAGE.md#light-preset), so the project doesn't get the SDK's package references. Those packages only support net10.0, so a `netstandard2.0` project fails to restore without it:
 
 ```xml
 <Project Sdk="Microsoft.NET.Sdk">
   <Sdk Name="Bitwarden.Server.Sdk" />
+  <PropertyGroup>
+    <BitSdkPreset>light</BitSdkPreset>
+  </PropertyGroup>
   ...
 </Project>
+```
+
+Leave the preset off for a project that wants the SDK's packages.
+
+---
+
+## BW0029
+
+**Title:** BitSdkPreset isn't a preset
+**Severity:** Error
+**Category:** Configuration
+**Package:** `Bitwarden.Server.Sdk`
+**Code fix available:** No
+
+### Summary
+
+Reported when a project sets `BitSdkPreset` to a value other than `light`, the only preset. Without this error, the SDK would ignore the value, and the project would get every default package instead of the preset it asked for.
+
+### Example
+
+```xml
+<!-- BW0029: "lite" isn't a preset -->
+<BitSdkPreset>lite</BitSdkPreset>
+```
+
+**Fix:** Set `BitSdkPreset` to `light`, or remove it to use the SDK's defaults:
+
+```xml
+<BitSdkPreset>light</BitSdkPreset>
 ```

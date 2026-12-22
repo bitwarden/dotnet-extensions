@@ -10,6 +10,45 @@ but it is not intended to be consumed solely by itself and instead expected to b
 `Microsoft.NET.Sdk.Web` SDK. The most common way will be to import `<Sdk Name="Bitwarden.Server.Sdk" />`
 right underneath the top level `<Project>` element in your `.csproj` file.
 
+## Light preset
+
+Libraries, source generators, and analyzer projects can use the SDK without any of its package
+references by setting the light preset:
+
+```xml
+<PropertyGroup>
+  <BitSdkPreset>light</BitSdkPreset>
+</PropertyGroup>
+```
+
+The light preset:
+
+- Turns every package feature off by default: Telemetry, Features, Authentication, Caching,
+  Web Essentials, and Environment. Set any of the `BitInclude*` properties below to `true` to
+  opt one back in.
+- Doesn't add the `UseBitwardenSdk()` entrypoint, even in a `Microsoft.NET.Sdk.Web` project.
+- Turns the SDK's [analyzers](#analyzers) on by default.
+- Keeps the SDK's MSBuild targets and checks.
+
+`light` is the only preset. Any other value fails the build with
+[BW0029](https://github.com/bitwarden/dotnet-extensions/blob/main/docs/diagnostics.md#bw0029).
+
+A `netstandard2.0` project, the usual target for source generators and analyzers, can use the light
+preset without any other changes.
+
+## Analyzers
+
+The SDK includes Roslyn analyzers, such as
+[BW0003](https://github.com/bitwarden/dotnet-extensions/blob/main/docs/diagnostics.md#bw0003). They're
+on by default for the [light preset](#light-preset) and off otherwise. Turn them on or off with
+`<BitIncludeAnalyzers>true</BitIncludeAnalyzers>` or `<BitIncludeAnalyzers>false</BitIncludeAnalyzers>`.
+
+## Implicit usings
+
+The SDK doesn't set `ImplicitUsings`, so your project decides. Set
+`<ImplicitUsings>enable</ImplicitUsings>` in your project, or in a `Directory.Build.props` file,
+to use implicit usings. The `UseBitwardenSdk()` entrypoint compiles either way.
+
 ## Telemetry
 
 Enabled by default for executable projects (`OutputType=Exe`) and disabled by default otherwise.
@@ -124,7 +163,8 @@ The following are included automatically:
 Every referenced project must also use `Bitwarden.Server.Sdk`, because only projects that use it
 can list their files. If a project references one that doesn't, both targets fail with
 [BW0028](https://github.com/bitwarden/dotnet-extensions/blob/main/docs/diagnostics.md#bw0028)
-instead of leaving that project's files out of the list.
+instead of leaving that project's files out of the list. Libraries, source generators and analyzer
+projects can use the SDK with the [light preset](#light-preset), which adds no package references.
 
 To manually include additional files — such as SQL migration scripts, Dockerfiles, or
 configuration templates — add them to the `BitDeploymentInput` item group:

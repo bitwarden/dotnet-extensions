@@ -5,7 +5,7 @@ paths:
 
 # Lessons from Code Review: tests
 
-Reviewers raised each of these on a pull request. Check every test change against them before opening or updating a pull request. How a lesson is added or removed is under Lessons from Code Review in `.claude/CLAUDE.md`.
+Reviewers raised each of these on a pull request. Check every test change against them before opening or updating a pull request. How a lesson is added or removed is in the `recording-review-lessons` skill.
 
 -   For theory cases holding code, SQL or other long strings, use a `TheoryData` class with `[ClassData]`, not `[InlineData]`. Name each case with a `TheoryDataRow` whose `TestDisplayName` says what it is, and lay out long code in a raw string literal. Prefer `TestDisplayName` over a description passed as a value: a value the test never uses is xUnit1026, which this repo builds as an error. Keep `[InlineData]` for short values such as numbers, names or one-word strings. (#514)
 

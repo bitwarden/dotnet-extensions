@@ -628,7 +628,7 @@
       "bitwarden.server.sdk.database.testing": {
         "type": "Project",
         "dependencies": {
-          "Bitwarden.Server.Sdk.Database": "[0.3.0, )",
+          "Bitwarden.Server.Sdk.Database": "[0.5.0, )",
           "Testcontainers.MsSql": "[4.16.0, )",
           "Testcontainers.MySql": "[4.16.0, )",
           "Testcontainers.PostgreSql": "[4.16.0, )",

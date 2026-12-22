@@ -43,6 +43,157 @@ public class SdkTests
         Assert.True(project.HasConstant("BIT_INCLUDE_ENVIRONMENT"));
     }
 
+    [Theory]
+    [InlineData("Microsoft.NET.Sdk")]
+    [InlineData("Microsoft.NET.Sdk.Web")]
+    public void LightPreset_TurnsOffEveryPackage(string sdk)
+    {
+        using var project = new TempDotNetProject(sdk);
+        project.WithProperty("BitSdkPreset", "light");
+
+        foreach (var feature in new[] { "TELEMETRY", "FEATURES", "AUTHENTICATION", "CACHING", "WEB_ESSENTIALS", "ENVIRONMENT" })
+        {
+            Assert.False(project.HasConstant($"BIT_INCLUDE_{feature}"), $"BIT_INCLUDE_{feature} is defined");
+        }
+    }
+
+    [Fact]
+    public void UnknownPreset_Fails()
+    {
+        using var project = new TempDotNetProject("Microsoft.NET.Sdk");
+        project.WithProperty("BitSdkPreset", "lite");
+
+        var result = project.Build();
+
+        Assert.False(result.Succeeded, result.GetConsoleLog());
+        var error = Assert.Single(result.Errors);
+        Assert.Equal("BW0029", error.Code);
+        Assert.Equal(
+            "BitSdkPreset is set to 'lite', which isn't a preset. Set it to light, or remove it to use the SDK's defaults.",
+            error.Message);
+    }
+
+    [Fact]
+    public void LightPreset_CanOptBackIntoAPackage()
+    {
+        using var project = new TempDotNetProject("Microsoft.NET.Sdk");
+        project.WithProperty("BitSdkPreset", "light");
+        project.WithProperty("BitIncludeFeatures", bool.TrueString);
+
+        Assert.True(project.HasConstant("BIT_INCLUDE_FEATURES"));
+        Assert.False(project.HasConstant("BIT_INCLUDE_ENVIRONMENT"));
+    }
+
+    [Fact]
+    public void LightPreset_NetStandardProject_CanBuild()
+    {
+        // The shape of a source generator or analyzer project, which leaves ImplicitUsings unset.
+        using var project = new TempDotNetProject("Microsoft.NET.Sdk");
+        project.WithProperty("BitSdkPreset", "light");
+        project.WithProperty("TargetFramework", "netstandard2.0");
+        project.WithProperty("ImplicitUsings", "");
+        project.WithFile("Generator.cs", "public class Generator { }");
+
+        var result = project.Build();
+
+        Assert.True(result.Succeeded, result.GetConsoleLog());
+    }
+
+    [Fact]
+    public void LightPreset_WebProject_HasNoEntryPoint()
+    {
+        using var project = new TempDotNetProject();
+        project.WithProperty("BitSdkPreset", "light");
+        project.WithDefaultProgramCs();
+
+        var result = project.Build();
+
+        Assert.False(result.Succeeded, result.GetConsoleLog());
+        Assert.Contains(result.Errors, error => error.Code == "CS1061" && error.Message.Contains("'UseBitwardenSdk'"));
+    }
+
+    [Fact]
+    public void ImplicitUsingsNotSet_StaysUnset()
+    {
+        using var project = new TempDotNetProject("Microsoft.NET.Sdk");
+        project.WithProperty("ImplicitUsings", "");
+
+        Assert.Null(project.GetProperty("ImplicitUsings"));
+    }
+
+    [Fact]
+    public void ImplicitUsingsDisabled_StaysDisabled()
+    {
+        using var project = new TempDotNetProject("Microsoft.NET.Sdk");
+        project.WithProperty("ImplicitUsings", "disable");
+
+        Assert.Equal("disable", project.GetProperty("ImplicitUsings"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EntryPoint_CompilesWithoutImplicitUsings(bool everyFeatureOn)
+    {
+        using var project = new TempDotNetProject();
+        project.WithProperty("ImplicitUsings", "disable");
+        if (everyFeatureOn)
+        {
+            project.WithProperty("BitIncludeCaching", bool.TrueString);
+            project.WithProperty("BitAspireIntegration", "enabled");
+        }
+
+        project.WithFile("Program.cs", """
+            using Microsoft.AspNetCore.Builder;
+            using Microsoft.Extensions.Hosting;
+
+            var builder = WebApplication.CreateBuilder(args);
+            builder.UseBitwardenSdk();
+            var app = builder.Build();
+            app.Run();
+            """);
+
+        var result = project.Build();
+
+        Assert.True(result.Succeeded, result.GetConsoleLog());
+    }
+
+    [Fact]
+    public void LightPreset_ReportsSdkAnalyzerDiagnostics()
+    {
+        using var project = CreateProjectRegisteringASingleton();
+        project.WithProperty("BitSdkPreset", "light");
+
+        var result = project.Build();
+
+        Assert.True(result.Succeeded, result.GetConsoleLog());
+        var warning = Assert.Single(result.Warnings, warning => warning.Code == "BW0003");
+        Assert.Equal("Should use TryAddSingleton overload instead", warning.Message);
+    }
+
+    [Fact]
+    public void DefaultPreset_DoesNotReportSdkAnalyzerDiagnostics()
+    {
+        using var project = CreateProjectRegisteringASingleton();
+
+        var result = project.Build();
+
+        Assert.True(result.Succeeded, result.GetConsoleLog());
+        Assert.DoesNotContain(result.Warnings, warning => warning.Code == "BW0003");
+    }
+
+    [Fact]
+    public void DefaultPreset_WithAnalyzersOn_ReportsSdkAnalyzerDiagnostics()
+    {
+        using var project = CreateProjectRegisteringASingleton();
+        project.WithProperty("BitIncludeAnalyzers", bool.TrueString);
+
+        var result = project.Build();
+
+        Assert.True(result.Succeeded, result.GetConsoleLog());
+        Assert.Contains(result.Warnings, warning => warning.Code == "BW0003");
+    }
+
     [Fact]
     public void ShouldBuildWithNoWarningsIfProjectHasNullableDisabled()
     {
@@ -277,6 +428,18 @@ public class SdkTests
         var result = project.Build();
 
         Assert.True(result.Succeeded, result.GetConsoleLog());
+    }
+
+    // A web project whose only BW0003 trigger is one AddSingleton call.
+    private static TempDotNetProject CreateProjectRegisteringASingleton()
+    {
+        var project = new TempDotNetProject();
+        project.WithFile("Program.cs", """
+            var builder = WebApplication.CreateBuilder(args);
+            builder.Services.AddSingleton(new object());
+            builder.Build().Run();
+            """);
+        return project;
     }
 }
 
