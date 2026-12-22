@@ -300,7 +300,7 @@ public class AzureServiceBusFixture : IAsyncLifetime
     private string? _configFile;
 
     private const string SqlPassword = "Password!123";
-    private const string SqlAlias = "sqledge";
+    private const string SqlAlias = "sqlserver";
 
     public string GetConnectionString()
     {
@@ -314,7 +314,7 @@ public class AzureServiceBusFixture : IAsyncLifetime
         await _network.CreateAsync(TestContext.Current.CancellationToken);
 
         _sqlContainer = new ContainerBuilder()
-            .WithImage("mcr.microsoft.com/azure-sql-edge")
+            .WithImage(ServiceBusTestEmulator.SqlServerImage)
             .WithEnvironment("ACCEPT_EULA", "Y")
             .WithEnvironment("MSSQL_SA_PASSWORD", SqlPassword)
             .WithNetwork(_network)
@@ -545,7 +545,7 @@ public class AzureServiceBusFixture : IAsyncLifetime
             """);
 
         _emulatorContainer = new ContainerBuilder()
-            .WithImage("mcr.microsoft.com/azure-messaging/servicebus-emulator:latest")
+            .WithImage(ServiceBusTestEmulator.EmulatorImage)
             .WithEnvironment("ACCEPT_EULA", "Y")
             .WithEnvironment("SQL_SERVER", SqlAlias)
             .WithEnvironment("MSSQL_SA_PASSWORD", SqlPassword)
