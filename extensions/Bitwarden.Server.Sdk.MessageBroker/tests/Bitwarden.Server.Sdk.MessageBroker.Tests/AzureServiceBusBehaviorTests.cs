@@ -3,6 +3,7 @@ using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Containers;
 using DotNet.Testcontainers.Networks;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 
 namespace Bitwarden.Server.Sdk.MessageBroker.Tests;
@@ -107,6 +108,53 @@ public class AzureServiceBusBehaviorTests : BehaviorTests
         TrySetupDroppableBrokerAsync() =>
         Task.FromResult<(Dictionary<string, string?>, Func<Task>)?>(
             (CreateBrokerDownConfig()!, () => Task.CompletedTask));
+
+    [Fact(Timeout = 60 * 1000)]
+    public async Task HostedConsumerOnAQuietSubscription_IsReportedHealthy()
+    {
+        var host = await BuildHostAsync(services =>
+        {
+            services.AddHealthChecks();
+            services.AddSingleton<ItemRecorder>();
+            services.AddMessageConsumer<MyItemPayload, MyItem, RecordingItemConsumer>(TopicName, SubscriptionName);
+        });
+
+        var report = await WaitForHealthAsync(host, report => report.Status == HealthStatus.Healthy);
+
+        Assert.Equal(HealthStatus.Healthy, report.Status);
+        Assert.Empty(host.Services.GetRequiredService<ItemRecorder>().Received);
+    }
+
+    [Fact(Timeout = 60 * 1000)]
+    public async Task HostedConsumerThatCannotReachTheBroker_IsReportedFailing()
+    {
+        var failing = $"'{SubscriptionKey}' cannot receive from the message broker, and is trying again.";
+        var host = await BuildHostAsync(CreateBrokerDownConfig(), services =>
+        {
+            services.AddHealthChecks();
+            services.AddSingleton<ItemRecorder>();
+            services.AddMessageConsumer<MyItemPayload, MyItem, RecordingItemConsumer>(TopicName, SubscriptionName);
+        });
+
+        var report = await WaitForHealthAsync(host, report => report.Entries.Single().Value.Description == failing);
+
+        Assert.Equal(HealthStatus.Degraded, report.Status);
+        Assert.Equal(failing, report.Entries.Single().Value.Description);
+    }
+
+    private static async Task<HealthReport> WaitForHealthAsync(IHost host, Func<HealthReport, bool> reached)
+    {
+        var health = host.Services.GetRequiredService<HealthCheckService>();
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(40);
+        var report = await health.CheckHealthAsync(TestContext.Current.CancellationToken);
+        while (!reached(report) && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(200, TestContext.Current.CancellationToken);
+            report = await health.CheckHealthAsync(TestContext.Current.CancellationToken);
+        }
+
+        return report;
+    }
 
     [Fact(Timeout = 60 * 1000)]
     public async Task OversizedMessageThrows()

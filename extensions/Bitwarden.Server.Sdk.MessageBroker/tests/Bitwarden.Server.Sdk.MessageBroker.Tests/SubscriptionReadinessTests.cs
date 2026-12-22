@@ -40,7 +40,7 @@ public class SubscriptionReadinessTests
     }
 
     [Fact]
-    public void ACheckNamesEveryConsumerNotYetReceiving()
+    public void Check_NamesEveryConsumerNotYetReceiving()
     {
         var readiness = new SubscriptionReadiness();
         readiness.Expect("orders/billing");

@@ -215,7 +215,7 @@ public sealed class RabbitOutageTests : IAsyncLifetime
     }
 
     [Fact(Timeout = 120 * 1000)]
-    public async Task AConsumerThatCannotReachItsBrokerIsReportedDegraded()
+    public async Task ConsumerThatCannotReachItsBroker_IsReportedDegraded()
     {
         // An address that doesn't answer, so each attempt to connect runs until its timeout.
         var host = new HostBuilder()
