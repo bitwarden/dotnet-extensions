@@ -33,7 +33,7 @@ sequenceDiagram
         Receiver->>Handler: Hand over the raw command
         Handler->>Consumer: Decoded envelope, fresh scope
         Consumer-->>Handler: Returns or throws
-        Handler->>Broker: Complete; after a throw, return for redelivery<br/>while MaxDeliveries allows, else dead-letter
+        Handler->>Broker: Complete, or after a throw return for redelivery<br/>while MaxDeliveries allows, else dead-letter
     else No consumer for the family
         Receiver->>Broker: Dead-letter
     end
