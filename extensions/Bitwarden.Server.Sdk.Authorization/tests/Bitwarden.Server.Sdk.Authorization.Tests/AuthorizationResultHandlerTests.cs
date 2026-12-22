@@ -62,7 +62,7 @@ public sealed class AuthorizationResultHandlerTests
     public async Task Handle_ForbiddenWithAReason_Forbidden403SayingTheFirstReason()
     {
         var http = Request();
-        var handler = new AnyScopeHandler(new NoContext());
+        var handler = new AnyScopeHandler(new NoContext(), new TestServiceIdentity(isProductService: false));
         var failure = AuthorizationFailure.Failed(
         [
             new AuthorizationFailureReason(handler, "The 'vault.read' scope is required."),
@@ -77,6 +77,36 @@ public sealed class AuthorizationResultHandlerTests
         Assert.Equal(ErrorCodes.Forbidden, error.GetProperty("code").GetString());
         Assert.Equal(ErrorTitles.Forbidden, error.GetProperty("title").GetString());
         Assert.Equal("The 'vault.read' scope is required.", error.GetProperty("detail").GetString());
+    }
+
+    // Another handler's reason may say anything, so it is never the detail, even when it comes first: the detail is this
+    // package's own reason, given later.
+    [Fact]
+    public async Task Handle_ForbiddenWithAnotherHandlersReasonFirst_Forbidden403SayingThisPackagesReason()
+    {
+        var http = Request();
+        var failure = AuthorizationFailure.Failed(
+        [
+            new AuthorizationFailureReason(new OtherHandler(), "Widget 'Payroll' belongs to another team."),
+            new AuthorizationFailureReason(new AnyScopeHandler(new NoContext(), new TestServiceIdentity(isProductService: false)), "The 'vault.read' scope is required."),
+        ]);
+
+        await new AuthorizationResultHandler().HandleAsync(Unreached, http, Policy, PolicyAuthorizationResult.Forbid(failure));
+
+        Assert.Equal(StatusCodes.Status403Forbidden, http.Response.StatusCode);
+        Assert.Equal("The 'vault.read' scope is required.", (await Error(http)).GetProperty("detail").GetString());
+    }
+
+    [Fact]
+    public async Task Handle_ForbiddenWithOnlyAnotherHandlersReason_Forbidden403WithTheStandardDetail()
+    {
+        var http = Request();
+        var failure = AuthorizationFailure.Failed(
+            [new AuthorizationFailureReason(new OtherHandler(), "Widget 'Payroll' belongs to another team.")]);
+
+        await new AuthorizationResultHandler().HandleAsync(Unreached, http, Policy, PolicyAuthorizationResult.Forbid(failure));
+
+        Assert.Equal(ErrorDetails.Forbidden, (await Error(http)).GetProperty("detail").GetString());
     }
 
     [Fact]
@@ -99,5 +129,13 @@ public sealed class AuthorizationResultHandlerTests
         public Guid? UserId => null;
 
         public Guid? ProviderId => null;
+    }
+
+    /// <summary>
+    /// A service's own handler, whose reasons this package knows nothing of.
+    /// </summary>
+    private sealed class OtherHandler : IAuthorizationHandler
+    {
+        public Task HandleAsync(AuthorizationHandlerContext context) => Task.CompletedTask;
     }
 }

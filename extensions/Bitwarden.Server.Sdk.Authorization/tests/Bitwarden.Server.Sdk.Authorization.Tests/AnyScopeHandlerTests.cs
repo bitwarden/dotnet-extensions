@@ -16,10 +16,10 @@ public sealed class AnyScopeHandlerTests
         new(new ClaimsIdentity(scopes.Select(scope => new Claim("scope", scope)), "Bearer"));
 
     private static async Task<AuthorizationHandlerContext> Handle(
-        AnyScopeRequirement requirement, ClaimsPrincipal caller, Guid? provider = null)
+        AnyScopeRequirement requirement, ClaimsPrincipal caller, Guid? provider = null, bool productService = false)
     {
         var context = new AuthorizationHandlerContext([requirement], caller, resource: null);
-        await new AnyScopeHandler(new StatedContext(provider)).HandleAsync(context);
+        await new AnyScopeHandler(new StatedContext(provider), new TestServiceIdentity(productService)).HandleAsync(context);
         return context;
     }
 
@@ -64,6 +64,19 @@ public sealed class AnyScopeHandlerTests
         Assert.True(context.HasFailed);
         Assert.Equal(
             $"The '{BitwardenHeaders.Provider}' header is not accepted by this operation.",
+            Assert.Single(context.FailureReasons).Message);
+    }
+
+    // At a product service the provider is the session's, never a header's, so the refusal says so.
+    [Fact]
+    public async Task Handle_ASessionNamingAProviderWhereForbidden_AtAProductService_SaysTheSessionNamesIt()
+    {
+        var context = await Handle(
+            ReadOrInvite with { ForbidsProvider = true }, Caller("vault.read"), provider: Guid.NewGuid(), productService: true);
+
+        Assert.True(context.HasFailed);
+        Assert.Equal(
+            "This operation does not accept a session that names a provider.",
             Assert.Single(context.FailureReasons).Message);
     }
 

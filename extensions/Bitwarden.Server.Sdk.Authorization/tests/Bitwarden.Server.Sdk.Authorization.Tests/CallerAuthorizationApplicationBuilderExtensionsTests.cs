@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Bitwarden.Server.Sdk.Context;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
@@ -59,10 +60,113 @@ public sealed class CallerAuthorizationApplicationBuilderExtensionsTests
         Assert.Equal(OrganizationRole.Owner, seen?.Role);
     }
 
+    // The kind of service is read from IServiceIdentity, the one place it is said, so a host never states it again. The
+    // refusal comes first, so a refused request never asks for the person's standing.
+    [Fact]
+    public async Task UseCallerContext_ProductService_RefusesAHeaderOnlyServicesSendThenResolvesTheStanding()
+    {
+        var standing = new OwnerEverywhere();
+        var services = new ServiceCollection()
+            .AddSingleton<IServiceIdentity>(new TestServiceIdentity(isProductService: true))
+            .AddSingleton<ICurrentStanding>(standing)
+            .BuildServiceProvider();
+        var app = new ApplicationBuilder(services);
+        CallerStanding? seen = null;
+
+        app.UseCallerContext();
+        app.Run(http =>
+        {
+            seen = CallerStanding.Of(http);
+            return Task.CompletedTask;
+        });
+        var pipeline = app.Build();
+
+        var refused = PersonsRequest(services);
+        refused.Request.Headers[BitwardenHeaders.Organization] = Organization.ToString();
+        await pipeline(refused);
+
+        Assert.Equal(StatusCodes.Status400BadRequest, refused.Response.StatusCode);
+        Assert.Null(seen);
+        Assert.Equal(0, standing.Asked);
+
+        await pipeline(PersonsRequest(services));
+
+        Assert.Equal(OrganizationRole.Owner, seen?.Role);
+        Assert.Equal(1, standing.Asked);
+    }
+
+    [Fact]
+    public void UseCallerContext_ProductServiceWithoutCurrentStanding_PipelineFailsToBuild()
+    {
+        var app = new ApplicationBuilder(new ServiceCollection()
+            .AddSingleton<IServiceIdentity>(new TestServiceIdentity(isProductService: true))
+            .BuildServiceProvider());
+
+        app.UseCallerContext();
+
+        Assert.Throws<InvalidOperationException>(() => app.Build());
+    }
+
+    // A domain service believes another service's context only from the call's context token: one asserted in a header
+    // alone is refused.
+    [Fact]
+    public async Task UseCallerContext_DomainService_RefusesAServicesContextWithoutItsToken()
+    {
+        var services = new ServiceCollection()
+            .AddSingleton<IServiceIdentity>(new TestServiceIdentity(isProductService: false))
+            .BuildServiceProvider();
+        var app = new ApplicationBuilder(services);
+        var reached = false;
+
+        app.UseCallerContext();
+        app.Run(_ =>
+        {
+            reached = true;
+            return Task.CompletedTask;
+        });
+
+        var http = new DefaultHttpContext
+        {
+            RequestServices = services,
+            Response = { Body = new MemoryStream() },
+            User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(InternalCaller.ClientClaim, "internal.caller")], "Bearer")),
+        };
+        http.Request.Headers[BitwardenHeaders.Organization] = Organization.ToString();
+        await app.Build()(http);
+
+        Assert.Equal(StatusCodes.Status401Unauthorized, http.Response.StatusCode);
+        Assert.False(reached);
+    }
+
+    private static DefaultHttpContext PersonsRequest(IServiceProvider services)
+    {
+        var http = new DefaultHttpContext
+        {
+            RequestServices = services,
+            Response = { Body = new MemoryStream() },
+            User = new ClaimsPrincipal(new ClaimsIdentity(
+                [
+                    new Claim(CurrentContext.SubjectClaim, Person.ToString()),
+                    new Claim(CallerRole.OrganizationClaim, Organization.ToString()),
+                ],
+                "Bearer")),
+        };
+        http.SetEndpoint(new Endpoint(null, new EndpointMetadataCollection(), "GetWidget"));
+        return http;
+    }
+
+    /// <summary>
+    /// An owner of every organization, counting how often a person's membership is asked for.
+    /// </summary>
     private sealed class OwnerEverywhere : ICurrentStanding
     {
-        public Task<MemberStanding?> MembershipAsync(Guid person, Guid organization, CancellationToken cancellationToken = default) =>
-            Task.FromResult<MemberStanding?>(MemberStanding.Of(OrganizationRole.Owner));
+        public int Asked { get; private set; }
+
+        public Task<MemberStanding?> MembershipAsync(Guid person, Guid organization, CancellationToken cancellationToken = default)
+        {
+            Asked++;
+            return Task.FromResult<MemberStanding?>(MemberStanding.Of(OrganizationRole.Owner));
+        }
 
         public Task<Guid?> ProviderOfAsync(Guid organization, CancellationToken cancellationToken = default) =>
             Task.FromResult<Guid?>(null);

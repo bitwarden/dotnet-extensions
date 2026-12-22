@@ -83,7 +83,22 @@ internal sealed class CurrentStandingCheck
             && endpoint.Metadata.GetMetadata<IAllowAnonymous>() is null
             && CurrentContext.Subject(http) is { } person)
         {
-            http.Features.Set(await ResolveAsync(http, person, http.RequestAborted));
+            try
+            {
+                http.Features.Set(await ResolveAsync(http, person, http.RequestAborted));
+            }
+            catch (NotFoundException)
+            {
+                // Written here, as the package's authorization and context refusals are, so a host needs no exception
+                // handler of its own to answer it.
+                await ErrorDocument.WriteAsync(http, StatusCodes.Status404NotFound, ErrorDetails.NotFound);
+                return;
+            }
+            catch (ForbiddenException refused)
+            {
+                await ErrorDocument.WriteAsync(http, StatusCodes.Status403Forbidden, refused.Message);
+                return;
+            }
         }
 
         await _next(http);

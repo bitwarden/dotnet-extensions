@@ -17,11 +17,11 @@ namespace Bitwarden.Server.Sdk.Authorization;
 /// <para>
 /// <b>A product service</b> holds people's sessions, and reads its context from the session it
 /// validated and nowhere else: the person is the token's <c>sub</c>, the organization
-/// its <c>organization</c> claim, the provider a provider session's <c>provider</c> claim, the
-/// credential the kind of token it is; the client's address is the connection's, through the
-/// proxies it trusts; the device is the session's signed <c>device</c> claim, then the client's
+/// its <c>organization</c> claim (an organization's API key's <c>client_sub</c>), the provider a provider
+/// session's <c>provider</c> claim, the credential the kind of token it is; the client's address is the
+/// connection's, through the proxies it trusts; the device is the session's signed <c>device</c> claim, then the client's
 /// <c>Device-Identifier</c> header. It refuses every header only services send before
-/// authentication (<see cref="ContextRefusal"/>), so there is nothing here to ignore.
+/// authorization (<see cref="ContextRefusal"/>), so there is nothing here to ignore.
 /// </para>
 /// <para>
 /// <b>A domain service</b> is called by other services, and reads its context from the call's
@@ -41,11 +41,6 @@ internal sealed class CurrentContext(IHttpContextAccessor accessor, bool isProdu
     /// The claim naming the person a session token was issued to.
     /// </summary>
     internal const string SubjectClaim = "sub";
-
-    /// <summary>
-    /// The claim naming the device a session was signed in on, as its client identifies it.
-    /// </summary>
-    internal const string DeviceClaim = ClientHeaders.DeviceClaim;
 
     /// <summary>
     /// The claim Identity lists a person's confirmed organizations in on a product token, one value each.
@@ -86,7 +81,7 @@ internal sealed class CurrentContext(IHttpContextAccessor accessor, bool isProdu
     public Guid? ProviderId => Http is { } http
         ? isProductService
             ? Session(http) is { } session && IssuedFor(session) is null
-                && Guid.TryParse(session.FindFirst(CallerRole.ProviderClaim)?.Value, out var provider)
+                && TokenClients.Identifier(session.FindFirst(CallerRole.ProviderClaim)?.Value) is { } provider
                     ? provider
                     : null
             : Signed(http)?.Provider
@@ -155,11 +150,11 @@ internal sealed class CurrentContext(IHttpContextAccessor accessor, bool isProdu
 
     /// <inheritdoc />
     /// <remarks>
-    /// In a product service, the kind of token it validated: a person's session (<c>sub</c>) is
-    /// <see cref="CallerCredential.User"/>; a machine account's token (<c>service_account</c>) is
-    /// <see cref="CallerCredential.Machine"/>; an organization's API key (<c>organization</c> and no
-    /// <c>sub</c>) is <see cref="CallerCredential.Organization"/>; anything else, a Send's token
-    /// included, none. A domain service reads what the calling service carried.
+    /// In a product service, the kind of token it validated, as <see cref="TokenClients.KindOf"/> reads it: a
+    /// person's session is <see cref="CallerCredential.User"/>; a machine account's or access connector's token
+    /// is <see cref="CallerCredential.Machine"/>; an organization's API key is
+    /// <see cref="CallerCredential.Organization"/>; anything else, a Send's token included, none. A domain service
+    /// reads what the calling service carried.
     /// </remarks>
     public CallerCredential? Credential => Http is { } http
         ? isProductService
@@ -186,7 +181,7 @@ internal sealed class CurrentContext(IHttpContextAccessor accessor, bool isProdu
     public Guid? RecordedProviderId => Http is { } http
         ? isProductService
             ? Session(http) is { } session && IssuedFor(session) is not null
-                && Guid.TryParse(session.FindFirst(CallerRole.ProviderClaim)?.Value, out var provider)
+                && TokenClients.Identifier(session.FindFirst(CallerRole.ProviderClaim)?.Value) is { } provider
                     ? provider
                     : null
             : Carried(http)?.RecordedProvider
@@ -266,41 +261,34 @@ internal sealed class CurrentContext(IHttpContextAccessor accessor, bool isProdu
     private static FlagSubject FlagSubjectOf(HttpContext http) =>
         Session(http) is { } session ? FlagSubject.Of(session) : FlagSubject.Anonymous;
 
-    private static CallerCredential? CredentialOf(ClaimsPrincipal session)
+    /// <summary>
+    /// The kind of credential a validated token is, as <see cref="TokenClients.KindOf"/> reads it. A Send's names no
+    /// party, whatever else it carries.
+    /// </summary>
+    private static CallerCredential? CredentialOf(ClaimsPrincipal session) => TokenClients.KindOf(session) switch
     {
-        if (session.FindFirst(SubjectClaim) is not null)
-        {
-            return CallerCredential.User;
-        }
-
-        if (session.FindFirst(ServiceAccountClaim) is not null)
-        {
-            return CallerCredential.Machine;
-        }
-
-        return IssuedFor(session) is not null ? CallerCredential.Organization : null;
-    }
+        TokenClientKind.Person => CallerCredential.User,
+        TokenClientKind.Organization => CallerCredential.Organization,
+        TokenClientKind.ServiceAccount or TokenClientKind.AccessConnector => CallerCredential.Machine,
+        _ => null,
+    };
 
     /// <summary>
-    /// The organization a validated token was issued for: its <c>organization</c> claim.
+    /// The organization a validated token was issued for (<see cref="TokenClients.IssuedFor"/>).
     /// </summary>
-    private static Guid? IssuedFor(ClaimsPrincipal session) =>
-        Guid.TryParse(session.FindFirst(CallerRole.OrganizationClaim)?.Value, out var organization)
-            ? organization
-            : null;
+    private static Guid? IssuedFor(ClaimsPrincipal session) => TokenClients.IssuedFor(session);
 
     /// <summary>
     /// The validated session, or null before authentication has run or without one.
     /// </summary>
-    private static ClaimsPrincipal? Session(HttpContext http) =>
-        http.User.Identity?.IsAuthenticated == true ? http.User : null;
+    private static ClaimsPrincipal? Session(HttpContext http) => CallerSession.Of(http);
 
     /// <summary>
     /// The request, when a domain service believes what its headers assert: the caller presented
     /// an internal service token.
     /// </summary>
     private static HttpRequest? Asserted(HttpContext http) =>
-        InternalCaller.Is(http.User) ? http.Request : null;
+        InternalCaller.Is(CallerSession.Of(http)) ? http.Request : null;
 
     /// <summary>
     /// The call's context, when it is believed: as the context token Identity signed for it says,
@@ -320,8 +308,5 @@ internal sealed class CurrentContext(IHttpContextAccessor accessor, bool isProdu
     /// has run or when the request presented no session.
     /// </summary>
     internal static Guid? Subject(HttpContext http) =>
-        http.User.Identity?.IsAuthenticated == true
-        && Guid.TryParse(http.User.FindFirst(SubjectClaim)?.Value, out var value)
-            ? value
-            : null;
+        CallerSession.Of(http) is { } session ? TokenClients.PersonOf(session) : null;
 }

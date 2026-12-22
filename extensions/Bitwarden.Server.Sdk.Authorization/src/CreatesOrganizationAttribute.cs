@@ -18,7 +18,7 @@ namespace Bitwarden.Server.Sdk.Authorization;
 /// operation may state it on its calls. The platform allows that only here, only while the request
 /// itself names no organization, and only for one organization per request: the first one stated
 /// is the only one any later call may name. The operation must forbid an organization and require a
-/// person; the service refuses to start otherwise.
+/// person; <see cref="OperationAuthorization.CheckCreatesOrganization"/> refuses it otherwise.
 /// </para>
 /// </remarks>
 [AttributeUsage(AttributeTargets.Method, AllowMultiple = false)]

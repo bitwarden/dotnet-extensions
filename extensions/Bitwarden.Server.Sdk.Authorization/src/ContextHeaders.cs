@@ -16,18 +16,21 @@ namespace Bitwarden.Server.Sdk.Authorization;
 /// refuses a call whose token or headers can't be believed, before the operation runs.
 /// </para>
 /// <para>
-/// An asserted context naming a person is refused <c>403</c> unless the operation accepts it from
-/// this caller (<see cref="AcceptsAssertedContextAttribute"/>).
+/// An asserted context naming a person is refused <c>403</c> on its first hop unless the operation accepts
+/// it from this caller (<see cref="AcceptsAssertedContextAttribute"/>). A later hop is not asked again: the
+/// context was admitted where it was first asserted.
 /// </para>
 /// </remarks>
 /// <param name="next">The rest of the pipeline.</param>
 internal sealed class ContextHeaders(RequestDelegate next)
 {
-    private static readonly object Key = new();
-
     public async Task InvokeAsync(HttpContext http)
     {
-        if (InternalCaller.Is(http.User))
+        // The feature is public so a test can set it on a request it builds by hand. In a host, only what this
+        // middleware verified is believed, whatever an earlier step set.
+        http.Features.Set<IVerifiedContextFeature>(null);
+
+        if (InternalCaller.Is(CallerSession.Of(http)))
         {
             var verified = await CallerDelegation.VerifyAsync(http);
 
@@ -44,7 +47,7 @@ internal sealed class ContextHeaders(RequestDelegate next)
                     http.RequestServices.GetRequiredService<ILogger<ContextHeaders>>().LogWarning(
                         "Refused an asserted context naming a person: {Operation} accepts only a delegated one. Called by {Client}.",
                         http.GetEndpoint()?.DisplayName,
-                        http.User.FindFirst(InternalCaller.ClientClaim)?.Value);
+                        CallerSession.Of(http)?.FindFirst(InternalCaller.ClientClaim)?.Value);
 
                     await RefuseAsync(
                         http,
@@ -76,24 +79,20 @@ internal sealed class ContextHeaders(RequestDelegate next)
         }
 
         var accepted = http.GetEndpoint()?.Metadata.GetMetadata<AcceptsAssertedContextAttribute>();
-        return accepted is null || !accepted.Admits(http.User.FindFirst(InternalCaller.ClientClaim)?.Value);
+        return accepted is null || !accepted.Admits(CallerSession.Of(http)?.FindFirst(InternalCaller.ClientClaim)?.Value);
     }
 
     /// <summary>
-    /// Keeps a call's verified context for the rest of the request.
+    /// Keeps a call's verified context for the rest of the request, in place of anything set before.
     /// </summary>
-    internal static void Keep(HttpContext http, VerifiedContext verified) => http.Items[Key] = verified;
+    internal static void Keep(HttpContext http, VerifiedContext verified) =>
+        http.Features.Set<IVerifiedContextFeature>(new VerifiedContextFeature { Context = verified });
 
     /// <summary>
     /// The verified context of a call from another service, or null when there is none.
     /// </summary>
     internal static VerifiedContext? Verified(HttpContext http) =>
-        http.Items.TryGetValue(Key, out var verified) ? verified as VerifiedContext : null;
-
-    /// <summary>
-    /// What <see cref="BitwardenHeaders.Context"/> carried, as the context token signed it.
-    /// </summary>
-    internal static ContextValue? Read(HttpContext http) => Verified(http)?.Context;
+        http.Features.Get<IVerifiedContextFeature>()?.Context;
 
     /// <summary>
     /// Answers <c>400</c> (or the status given) in the standard error shape, pointing at the header.

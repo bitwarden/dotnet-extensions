@@ -16,9 +16,10 @@ namespace Bitwarden.Server.Sdk.Authorization;
 /// the attribute says nothing about the acting user or the organization, so the operation checks
 /// <see cref="CallerScopes.Holds"/> itself and narrows what each scope may ask. An operation marked
 /// with it must declare its organization and user optional, and no role or permission, because the
-/// requirement it replaces would have checked them; the service refuses to start otherwise, rather
-/// than drop a check silently. Its provider may be optional, or left forbidden, the default; a
-/// forbidden provider is still refused.
+/// requirement it replaces would have checked them; <see cref="OperationAuthorization.ApplyAnyScope"/>
+/// refuses it otherwise, rather than drop a check silently. Without that call the attribute does
+/// nothing. Its provider may be optional, or left forbidden, the default; a forbidden provider is
+/// still refused, as is a person whose current standing wasn't resolved.
 /// </para>
 /// </remarks>
 /// <param name="scopes">The scopes, any one of which admits the caller.</param>

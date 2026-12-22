@@ -22,7 +22,8 @@ namespace Bitwarden.Server.Sdk.Authorization;
 /// <list type="bullet">
 /// <item>The session must name no organization (<c>Organization = Forbidden</c>) and must name a
 /// person (<c>User = Required</c>), and the operation demands no role or permission: the person
-/// holds none in the organization named. The service refuses to start otherwise.</item>
+/// holds none in the organization named. <see cref="OperationAuthorization.CheckNamesOwner"/> refuses
+/// it otherwise.</item>
 /// <item>The organization never enters this service's own <see cref="IContext"/>: authorization never
 /// sees it, and nothing a role would allow is allowed. It is carried only on the operation's
 /// downstream calls (<see cref="IRequestNamedOwner"/>), so the domain service's row filter keeps the

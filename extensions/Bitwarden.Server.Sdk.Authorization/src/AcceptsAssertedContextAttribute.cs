@@ -11,8 +11,9 @@ namespace Bitwarden.Server.Sdk.Authorization;
 /// <see cref="Bitwarden.Server.Sdk.Context.ContextToken.Delegated"/> token is chained to the person's own token, so it names only a
 /// person whose request it is. An asserted one is the calling service's word: any holder of a service credential could
 /// have one signed naming anybody. So an operation refuses an asserted context that names a person (a
-/// <c>Bitwarden-User</c>) unless it carries this attribute, saying why the system calls it about somebody. An asserted
-/// context naming nobody (the service's own call, about an organization or none) is accepted everywhere, as the
+/// <c>Bitwarden-User</c>) unless it carries this attribute, saying why the system calls it about somebody. That is
+/// asked where the context is first asserted, its first hop; an operation a later hop reaches accepts it without the
+/// attribute. An asserted context naming nobody (the service's own call, about an organization or none) is accepted everywhere, as the
 /// operation's scopes already bound it.
 /// </para>
 /// <para>

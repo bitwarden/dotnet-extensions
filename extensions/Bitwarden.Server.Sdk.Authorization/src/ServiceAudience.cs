@@ -17,8 +17,8 @@ namespace Bitwarden.Server.Sdk.Authorization;
 /// </para>
 /// <para>
 /// The expected audience is <see cref="IServiceIdentity.Audience"/>: the service names itself once,
-/// in its constructor. A token naming
-/// several audiences is accepted when one of them is this service's, as RFC 7519 reads <c>aud</c>.
+/// in its constructor. A token naming several audiences is accepted when one of them is this
+/// service's, as RFC 7519 reads <c>aud</c>.
 /// </para>
 /// <para>
 /// A service that must also accept another audience, at one surface it hosts, adds it to

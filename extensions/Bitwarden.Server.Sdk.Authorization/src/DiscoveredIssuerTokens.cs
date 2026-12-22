@@ -17,7 +17,8 @@ namespace Bitwarden.Server.Sdk.Authorization;
 /// document and keys are read on first use and kept, refreshed as <see cref="ConfigurationManager{T}"/> refreshes them.
 /// A token naming a key not yet seen asks for them to be read again, as a bearer handler does, and is tried once more
 /// against what is then current; the manager reads in the background, so an issuer's new key is followed within
-/// moments. Requires HTTPS for an <c>https</c> authority only.
+/// moments. The authority and every address it publishes must be HTTPS unless the caller turns that off, as a bearer
+/// handler's <c>RequireHttpsMetadata</c> is turned off for development only.
 /// </para>
 /// <para>
 /// The token is never logged or kept. The caller reads what it needs from the result's claims.
@@ -33,16 +34,28 @@ public sealed class DiscoveredIssuerTokens
     /// </summary>
     /// <param name="authority">The issuer's address; its discovery document is at <c>/.well-known/openid-configuration</c>.</param>
     /// <param name="http">Reads the document and keys; the caller owns it.</param>
-    public DiscoveredIssuerTokens(Uri authority, HttpClient http)
+    /// <param name="requireHttps">
+    /// Whether the authority and the addresses it publishes must be HTTPS. Pass the bearer scheme's own
+    /// <c>RequireHttpsMetadata</c>, which development alone turns off.
+    /// </param>
+    /// <exception cref="ArgumentException">HTTPS is required and <paramref name="authority"/> isn't HTTPS.</exception>
+    public DiscoveredIssuerTokens(Uri authority, HttpClient http, bool requireHttps = true)
     {
         ArgumentNullException.ThrowIfNull(authority);
         ArgumentNullException.ThrowIfNull(http);
+
+        if (requireHttps && authority.Scheme != Uri.UriSchemeHttps)
+        {
+            throw new ArgumentException(
+                $"The issuer's authority '{authority}' isn't HTTPS. Use its HTTPS address, or pass requireHttps: false in development.",
+                nameof(authority));
+        }
 
         var discovery = new Uri(authority.AbsoluteUri.TrimEnd('/') + "/.well-known/openid-configuration");
         _configuration = new ConfigurationManager<OpenIdConnectConfiguration>(
             discovery.AbsoluteUri,
             new OpenIdConnectConfigurationRetriever(),
-            new HttpDocumentRetriever(http) { RequireHttps = discovery.Scheme == Uri.UriSchemeHttps });
+            new HttpDocumentRetriever(http) { RequireHttps = requireHttps });
     }
 
     /// <summary>
