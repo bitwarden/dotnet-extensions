@@ -43,7 +43,7 @@ public sealed class IdempotencyOptions
     public int MaximumBytes { get; set; } = 1024 * 1024;
 
     /// <summary>
-    /// Whether keys are honoured at all. On by default.
+    /// Whether keys are honored at all. On by default.
     /// </summary>
     public bool Enabled { get; set; } = true;
 }

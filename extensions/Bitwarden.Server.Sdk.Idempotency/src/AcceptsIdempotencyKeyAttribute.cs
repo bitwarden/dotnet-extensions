@@ -6,7 +6,7 @@ namespace Bitwarden.Server.Sdk.Idempotency;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Keys are honoured only where this is declared, and the service's contract says so
+/// Keys are honored only where this is declared, and the service's contract says so
 /// (<c>x-bitwarden-idempotency-key</c>), so a client package sends a key only to these operations. Declare it on an
 /// operation whose repeat can't be told from a new request by the state it leaves: one that creates with an identifier
 /// it chooses itself, charges or buys, sends a message or a mail, issues a new secret, or adds to a count. Leave it off
