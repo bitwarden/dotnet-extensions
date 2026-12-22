@@ -268,6 +268,35 @@ public sealed class RabbitOutageTests : IAsyncLifetime
         await WaitForHealthAsync(health, HealthStatus.Healthy);
     }
 
+    [Fact(Timeout = 180 * 1000)]
+    public async Task ConsumerWhoseQueueIsDeleted_IsReportedDegradedUntilTheQueueIsDeclaredAgain()
+    {
+        await StartBrokerAsync();
+        await DeclareTopologyAsync();
+        var host = await StartHostAsync();
+        var health = host.Services.GetRequiredService<HealthCheckService>();
+        await WaitForHealthAsync(health, HealthStatus.Healthy);
+
+        // Deleting a queue makes RabbitMQ cancel its consumers and leave their channels open.
+        var factory = new ConnectionFactory { Uri = new Uri($"amqp://guest:guest@localhost:{_port}/") };
+        await using (var conn = await ConnectAsync(factory))
+        await using (var channel = await conn.CreateChannelAsync(cancellationToken: TestContext.Current.CancellationToken))
+        {
+            await channel.QueueDeleteAsync($"{_topic}.outage", ifUnused: false, ifEmpty: false,
+                cancellationToken: TestContext.Current.CancellationToken);
+        }
+
+        var down = await WaitForHealthAsync(health, HealthStatus.Degraded);
+        Assert.Equal(
+            $"'{_topic}/outage' cannot receive from the message broker, and is trying again.",
+            down.Entries.Single().Value.Description);
+
+        await DeclareTopologyAsync();
+        await WaitForHealthAsync(health, HealthStatus.Healthy);
+        await SendBothAsync(host, _topic, Queue, 1);
+        await WaitForBothAsync(host, 1);
+    }
+
     private static async Task<HealthReport> WaitForHealthAsync(HealthCheckService health, HealthStatus status)
     {
         var deadline = DateTime.UtcNow + RecoveryTimeout;
