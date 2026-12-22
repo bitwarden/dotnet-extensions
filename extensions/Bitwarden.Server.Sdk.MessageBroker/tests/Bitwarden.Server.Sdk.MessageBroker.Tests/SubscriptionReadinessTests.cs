@@ -51,7 +51,6 @@ public class SubscriptionReadinessTests
         var result = readiness.Check();
 
         Assert.Equal(HealthStatus.Degraded, result.Status);
-        Assert.Contains("notification.commands", result.Description);
-        Assert.DoesNotContain("orders/billing", result.Description);
+        Assert.Equal("'notification.commands' cannot receive from the message broker, and is trying again.", result.Description);
     }
 }
