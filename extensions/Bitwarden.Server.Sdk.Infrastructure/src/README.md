@@ -50,5 +50,6 @@ flowchart LR
   delegates never run and the requirements are never created.
 - `InfrastructureOptions` is public so libraries can use the options pattern directly, for example
   `Configure<TDep>` to decide at collection time whether a requirement exists.
-- No well-known kinds are defined yet. Typed helpers that build the `JsonObject` for a kind can be
-  added once kinds have stabilized, without changing the model.
+- This package defines no kinds. The library that needs the infrastructure owns its kinds and the
+  properties each one carries, as `Bitwarden.Server.Sdk.MessageBroker` does with
+  `MessagingRequirements`.
