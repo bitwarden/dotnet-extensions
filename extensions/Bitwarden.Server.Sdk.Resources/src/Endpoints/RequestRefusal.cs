@@ -1,0 +1,336 @@
+using System.ComponentModel;
+using System.ComponentModel.DataAnnotations;
+using System.Globalization;
+using System.Reflection;
+using Bitwarden.Server.Sdk.Errors;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Metadata;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Primitives;
+using JsonOptions = Microsoft.AspNetCore.Http.Json.JsonOptions;
+
+namespace Bitwarden.Server.Sdk.Resources.Endpoints;
+
+/// <summary>
+/// Finds what is wrong with a request's values and builds its refusal.
+/// </summary>
+/// <remarks>
+/// Must match the messages, keys and order of an ASP.NET Core MVC controller's model state.
+/// </remarks>
+internal static class RequestRefusal
+{
+    /// <summary>
+    /// The <c>422</c> for every failure found, in model state order.
+    /// </summary>
+    /// <param name="errors">The failures.</param>
+    /// <param name="sources">The source of each key that names a route, query or header value.</param>
+    /// <param name="parameters">The handler's parameters.</param>
+    public static IResult Unprocessable(
+        IReadOnlyList<ModelError> errors,
+        IReadOnlyDictionary<string, ErrorSource> sources,
+        IReadOnlyList<RequestParameter> parameters)
+    {
+        var plainData = parameters.Any(parameter => BulkBodies.HasPlainData(parameter.Underlying));
+
+        return Errors(StatusCodes.Status422UnprocessableEntity, [.. ModelValidation.InModelStateOrder(errors)
+            .Select(error => new Error
+            {
+                Status = StatusCodes.Status422UnprocessableEntity.ToString(),
+                Code = ErrorCodes.InvalidValue,
+                Title = ErrorTitles.InvalidValue,
+                Detail = error.Message,
+                Source = sources.TryGetValue(error.Key, out var source)
+                    ? source
+                    : new ErrorSource { Pointer = RequestPointer.For(error.Key, plainData) },
+            })]);
+    }
+
+    /// <summary>
+    /// Adds what is wrong with a route, query or header value: it is missing, does not convert, or fails the
+    /// parameter's validation attributes.
+    /// </summary>
+    public static void CheckSimple(
+        HttpContext http,
+        RequestParameter parameter,
+        List<ModelError> errors,
+        Dictionary<string, ErrorSource> sources)
+    {
+        var (values, fromQuery) = Read(http, parameter);
+        var source = fromQuery
+            ? new ErrorSource { Parameter = parameter.ModelName }
+            : new ErrorSource { Pointer = RequestPointer.For(parameter.ModelName) };
+
+        if (values.Count == 0)
+        {
+            if (parameter.Required)
+            {
+                errors.Add(new ModelError(parameter.ModelName, Required(parameter.DisplayName)));
+                sources[parameter.ModelName] = source;
+            }
+
+            // MVC validates a missing value, as null, only when it is [Required] or cannot be null.
+            else if (parameter.Validators.Count > 0
+                && (parameter.Validators.Any(validator => validator is RequiredAttribute)
+                    || Nullable.GetUnderlyingType(parameter.Info.ParameterType) is null && parameter.Info.ParameterType.IsValueType))
+            {
+                Validate(http, parameter, value: null, errors, sources, source);
+            }
+
+            return;
+        }
+
+        var isArray = parameter.Info.ParameterType.IsArray;
+        var declared = isArray ? parameter.Info.ParameterType.GetElementType()! : parameter.Info.ParameterType;
+        var element = Nullable.GetUnderlyingType(declared) ?? declared;
+        var bound = new List<object?>();
+        var refused = false;
+
+        // The framework cannot bind whitespace to a nullable value type, so it is refused here by name.
+        var nullableValue = Nullable.GetUnderlyingType(declared) is not null;
+
+        // MVC binds the first value sent for a single value, and names every one in its refusal.
+        foreach (var value in isArray ? values : [values[0]])
+        {
+            var named = isArray || values.Count == 1 ? value : new StringValues([.. values]).ToString();
+
+            if (nullableValue ? string.IsNullOrEmpty(value) : string.IsNullOrWhiteSpace(value))
+            {
+                if (declared.IsValueType && !nullableValue)
+                {
+                    errors.Add(new ModelError(parameter.ModelName, $"The value '{named}' is invalid."));
+                    refused = true;
+                    continue;
+                }
+
+                if (parameter.Required)
+                {
+                    errors.Add(new ModelError(parameter.ModelName, Required(parameter.DisplayName)));
+                    sources[parameter.ModelName] = source;
+                    return;
+                }
+
+                bound.Add(null);
+                continue;
+            }
+
+            if (!RequestParameters.Converts(element, value))
+            {
+                errors.Add(new ModelError(parameter.ModelName, $"The value '{named}' is not valid."));
+                refused = true;
+                continue;
+            }
+
+            var converted = Convert(element, value);
+
+            if (RequestParameters.IsUndefinedEnum(converted))
+            {
+                errors.Add(new ModelError(parameter.ModelName, $"The value '{named}' is invalid."));
+                refused = true;
+                continue;
+            }
+
+            bound.Add(converted);
+        }
+
+        if (refused)
+        {
+            sources[parameter.ModelName] = source;
+            return;
+        }
+
+        if (parameter.Validators.Count == 0)
+        {
+            return;
+        }
+
+        if (isArray)
+        {
+            var array = Array.CreateInstance(declared, bound.Count);
+
+            for (var valueIndex = 0; valueIndex < bound.Count; valueIndex++)
+            {
+                array.SetValue(bound[valueIndex], valueIndex);
+            }
+
+            Validate(http, parameter, array, errors, sources, source);
+        }
+        else
+        {
+            Validate(http, parameter, bound[0], errors, sources, source);
+        }
+    }
+
+    /// <summary>
+    /// Adds a failure for each member of a form or query model that does not convert, keyed by the name it is sent
+    /// under.
+    /// </summary>
+    public static void CheckMembers(
+        HttpContext http,
+        RequestParameter parameter,
+        List<ModelError> errors)
+    {
+        foreach (var property in SimpleMembers(parameter.Underlying))
+        {
+            var name = ModelValidation.BoundName(property);
+            var raw = parameter.Info.IsDefined(typeof(FromFormAttribute), inherit: true)
+                ? (http.Request.HasFormContentType ? http.Request.Form[name].FirstOrDefault() : null)
+                : http.Request.RouteValues.TryGetValue(name, out var routed)
+                ? routed?.ToString()
+                : ModelValidation.AttributesOf(property).OfType<IFromHeaderMetadata>().Any()
+                    ? http.Request.Headers[name].FirstOrDefault()
+                    : http.Request.Query[name].FirstOrDefault();
+
+            if (string.IsNullOrEmpty(raw))
+            {
+                continue;
+            }
+
+            var target = Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType;
+
+            if (!RequestParameters.Converts(target, raw))
+            {
+                errors.Add(new ModelError(name, $"The value '{raw}' is not valid for {property.Name}."));
+            }
+            else if (RequestParameters.IsUndefinedEnum(Convert(target, raw)))
+            {
+                errors.Add(new ModelError(name, $"The value '{raw}' is invalid."));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Sets a form model's members from the fields their <c>[FromForm(Name = …)]</c> names, which the framework
+    /// ignores.
+    /// </summary>
+    public static void FillFromForm(HttpContext http, RequestParameter parameter, object model)
+    {
+        if (!parameter.Info.IsDefined(typeof(FromFormAttribute), inherit: true)
+            || !http.Request.HasFormContentType)
+        {
+            return;
+        }
+
+        foreach (var property in SimpleMembers(model.GetType()))
+        {
+            var values = http.Request.Form[ModelValidation.BoundName(property)];
+
+            if (values.Count == 0)
+            {
+                continue;
+            }
+
+            // MVC binds the first value sent, and a blank one as null.
+            if (values[0] is not { } raw || string.IsNullOrWhiteSpace(raw))
+            {
+                if (!property.PropertyType.IsValueType || Nullable.GetUnderlyingType(property.PropertyType) is not null)
+                {
+                    property.SetValue(model, null);
+                }
+
+                continue;
+            }
+
+            var target = Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType;
+
+            if (RequestParameters.Converts(target, raw))
+            {
+                property.SetValue(model, Convert(target, raw));
+            }
+        }
+    }
+
+    public static string Required(string name) => $"The {name} field is required.";
+
+    public static IResult Errors(int status, IReadOnlyList<Error> errors) =>
+        new ErrorResult(status, new ErrorResponse { Errors = errors });
+
+    /// <summary>
+    /// A simple value's raw text, and whether it came from the query.
+    /// </summary>
+    internal static (IReadOnlyList<string?> Values, bool FromQuery) Read(HttpContext http, RequestParameter parameter)
+    {
+        switch (parameter.Place)
+        {
+            // MVC splits a header at commas for an array, and joins every one sent for a single value.
+            case ValuePlace.Header:
+                if (parameter.Info.ParameterType.IsArray)
+                {
+                    return (http.Request.Headers.GetCommaSeparatedValues(parameter.ModelName), false);
+                }
+
+                var header = http.Request.Headers[parameter.ModelName];
+                if (header.Count == 0)
+                {
+                    return ([], false);
+                }
+
+                return ([header.ToString()], false);
+
+            case ValuePlace.Query:
+                return ([.. http.Request.Query[parameter.ModelName]], true);
+
+            default:
+                if (http.Request.RouteValues.TryGetValue(parameter.ModelName, out var routed))
+                {
+                    return ([routed?.ToString()], false);
+                }
+
+                return parameter.Place == ValuePlace.Route
+                    ? ([], false)
+                    : ([.. http.Request.Query[parameter.ModelName]], true);
+        }
+    }
+
+    /// <summary>
+    /// Runs the parameter's validation attributes against a simple value, recording its source if one fails.
+    /// </summary>
+    private static void Validate(
+        HttpContext http,
+        RequestParameter parameter,
+        object? value,
+        List<ModelError> errors,
+        Dictionary<string, ErrorSource> sources,
+        ErrorSource source)
+    {
+        var errorsBefore = errors.Count;
+
+        ModelValidation.ValidateParameter(parameter, value, parameter.ModelName, http.RequestServices, errors);
+
+        if (errors.Count > errorsBefore)
+        {
+            sources[parameter.ModelName] = source;
+        }
+    }
+
+    /// <summary>
+    /// Converts a value that is not blank by its type's converter, in the invariant culture.
+    /// </summary>
+    private static object? Convert(Type type, string value) =>
+        type == typeof(string)
+            ? value
+            : TypeDescriptor.GetConverter(type).ConvertFromString(null, CultureInfo.InvariantCulture, value);
+
+    /// <summary>
+    /// The members of a model that are bound from a single value.
+    /// </summary>
+    private static IEnumerable<PropertyInfo> SimpleMembers(Type model) =>
+        model.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+            .Where(property => property.SetMethod is not null && RequestParameters.IsSimple(property.PropertyType));
+
+    /// <summary>
+    /// The standard error document, written with the application's JSON options.
+    /// </summary>
+    private sealed class ErrorResult(int status, ErrorResponse response) : IResult
+    {
+        public Task ExecuteAsync(HttpContext httpContext)
+        {
+            httpContext.Response.StatusCode = status;
+
+            return httpContext.Response.WriteAsJsonAsync(response, httpContext.RequestServices
+                .GetRequiredService<IOptions<JsonOptions>>()
+                .Value.SerializerOptions);
+        }
+    }
+}

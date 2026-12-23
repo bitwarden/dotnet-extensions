@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization.Metadata;
@@ -246,7 +247,7 @@ internal static class ResourceDocumentBinding
             return;
         }
 
-        if (value is JsonObject entries && DictionaryValueType(target) is { } entryType)
+        if (value is JsonObject entries && DictionaryTypes.ValueTypeOf(target) is { } entryType)
         {
             foreach (var entry in entries)
             {
@@ -483,7 +484,7 @@ internal static class ResourceDocumentBinding
     /// </summary>
     private static JsonTypeInfo? ObjectInfo(Type type, JsonSerializerOptions options)
     {
-        if (IsDictionary(type) || type == typeof(JsonElement) || typeof(JsonNode).IsAssignableFrom(type))
+        if (DictionaryTypes.IsDictionary(type) || type == typeof(JsonElement) || typeof(JsonNode).IsAssignableFrom(type))
         {
             return null;
         }
@@ -512,14 +513,6 @@ internal static class ResourceDocumentBinding
     }
 
     /// <summary>
-    /// A generic dictionary type's value type, or null if it is not one.
-    /// </summary>
-    private static Type? DictionaryValueType(Type type) =>
-        type.GetInterfaces().Append(type)
-            .FirstOrDefault(candidate => candidate.IsGenericType && IsDictionaryDefinition(candidate.GetGenericTypeDefinition()))
-            ?.GetGenericArguments()[1];
-
-    /// <summary>
     /// The permitted values, when a value is not one of them; otherwise null.
     /// </summary>
     private static IReadOnlyList<string>? Unrecognized(Type type, JsonNode? value)
@@ -546,10 +539,17 @@ internal static class ResourceDocumentBinding
         property.Set is not null || property.AssociatedParameter is not null;
 
     private static bool IsReadOnly(JsonPropertyInfo property) =>
-        property.AttributeProvider?.GetCustomAttributes(typeof(ReadOnlyAttribute), inherit: true).Length > 0;
+        IsMarked<ReadOnlyAttribute>(property);
 
     private static bool IsVerbatim(JsonPropertyInfo property) =>
-        property.AttributeProvider?.GetCustomAttributes(typeof(VerbatimAttribute), inherit: true).Length > 0;
+        IsMarked<VerbatimAttribute>(property);
+
+    /// <summary>
+    /// Whether the property, or one it overrides, has the attribute.
+    /// </summary>
+    private static bool IsMarked<TAttribute>(JsonPropertyInfo property)
+        where TAttribute : Attribute =>
+        property.AttributeProvider is MemberInfo member && Attribute.IsDefined(member, typeof(TAttribute), inherit: true);
 
     /// <summary>
     /// A member is absent if it is missing, null, or an empty or blank string.
@@ -597,7 +597,7 @@ internal static class ResourceDocumentBinding
         }
 
         // Before the sequence check, because a dictionary is a sequence too.
-        if (IsDictionary(target))
+        if (DictionaryTypes.IsDictionary(target))
         {
             return (kind == JsonValueKind.Object, "an object");
         }
@@ -609,14 +609,6 @@ internal static class ResourceDocumentBinding
 
         return (kind == JsonValueKind.Object, "an object");
     }
-
-    private static bool IsDictionary(Type type) =>
-        typeof(System.Collections.IDictionary).IsAssignableFrom(type)
-        || type.GetInterfaces().Append(type).Any(candidate =>
-            candidate.IsGenericType && IsDictionaryDefinition(candidate.GetGenericTypeDefinition()));
-
-    private static bool IsDictionaryDefinition(Type definition) =>
-        definition == typeof(IDictionary<,>) || definition == typeof(IReadOnlyDictionary<,>);
 
     /// <summary>
     /// Detail for a value of the right JSON kind that the member's type cannot hold.

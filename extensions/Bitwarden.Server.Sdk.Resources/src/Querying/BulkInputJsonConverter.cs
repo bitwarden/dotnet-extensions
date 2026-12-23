@@ -16,18 +16,31 @@ internal sealed class BulkInputJsonConverter<TInput> : JsonConverter<BulkInput<T
             return null;
         }
 
-        if (reader.TokenType == JsonTokenType.StartArray)
+        try
         {
+            if (reader.TokenType == JsonTokenType.StartArray)
+            {
+                return new BulkInput<TInput>
+                {
+                    Each = JsonSerializer.Deserialize<List<TInput>>(ref reader, options) ?? [],
+                };
+            }
+
             return new BulkInput<TInput>
             {
-                Each = JsonSerializer.Deserialize<List<TInput>>(ref reader, options) ?? [],
+                Every = JsonSerializer.Deserialize<TInput>(ref reader, options),
             };
         }
-
-        return new BulkInput<TInput>
+        // A nested read's path starts at the input, and the serializer keeps a path already set.
+        catch (JsonException unreadable) when (unreadable.Path is { } path)
         {
-            Every = JsonSerializer.Deserialize<TInput>(ref reader, options),
-        };
+            throw new JsonException(
+                unreadable.Message,
+                $"$.{ResourceEnvelope.Data}{path[1..]}",
+                unreadable.LineNumber,
+                unreadable.BytePositionInLine,
+                unreadable);
+        }
     }
 
     public override void Write(

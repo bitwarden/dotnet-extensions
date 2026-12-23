@@ -443,6 +443,20 @@ public sealed class ResourceDocumentBindingTests
     }
 
     [Fact]
+    public void TryBind_MembersThatOverrideAReadOnlyAndAVerbatimOne_TreatedAsTheyAre()
+    {
+        var failure = ResourceDocumentBinding.TryBind(
+            """{ "data": { "type": "overriding-gadget", "attributes": { "owner": "x", "exact": " padded " } } }""",
+            Options.GetTypeInfo(typeof(OverridingGadget)),
+            "overriding-gadget",
+            new HashSet<string>(),
+            out var document);
+
+        Assert.Null(failure);
+        Assert.Equal("""{"exact":" padded "}""", document!["data"]!["attributes"]!.ToJsonString());
+    }
+
+    [Fact]
     public void TryBind_AnArrayInAnObjectMember_StillRefused()
     {
         var failure = BindFreeForm("""{ "data": { "type": "gadget", "attributes": { "part": [] } } }""");
@@ -564,6 +578,22 @@ public sealed class ResourceDocumentBindingTests
     public sealed record RequiredGadget : Resource
     {
         public required string? Note { get; init; }
+    }
+
+    public abstract record OwnedGadget : Resource
+    {
+        [ReadOnly]
+        public virtual string? Owner { get; init; }
+
+        [Verbatim]
+        public virtual string? Exact { get; init; }
+    }
+
+    public sealed record OverridingGadget : OwnedGadget
+    {
+        public override string? Owner { get; init; }
+
+        public override string? Exact { get; init; }
     }
 
     public sealed record NestedGadget : Resource
