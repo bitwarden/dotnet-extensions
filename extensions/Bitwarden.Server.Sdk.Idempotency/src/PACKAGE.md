@@ -47,7 +47,8 @@ dotnet add package Bitwarden.Server.Sdk.Idempotency
   compose a host yourself.
 - **What is kept** is what the operation already answered the caller: Protected Data or metadata, never Vault Data in
   the clear, which no service holds. Because other services may read the service's prefix of a shared Redis, every
-  record is sealed with the service's data protection keys before it is stored.
+  record is sealed with the service's data protection keys before it is stored, and opens only under the storage key it
+  was kept for.
 - **Whose record it is.** A record is keyed by the calling service's `client_id`, its key, and the organization, user
   and provider its verified context names, so one service can't replay another's answers, and a service that sends one
   key for two people's requests runs both rather than answering one with the other's answer.
@@ -169,7 +170,8 @@ second answer carries `Idempotency-Replayed: true`, and the handler ran once.
   pipeline's own authorization still runs on every request.
 - **Register `IContext`.** `AddCallerAuthorization()` does. Without it a record is kept by caller and key alone, so one key
   sent for two people's identical requests answers the second with the first's.
-- **A record this instance can't open** is taken as still running and refused `409`, never run past.
+- **A record this instance can't open**, because it lacks the data protection key or the record was moved from another
+  storage key, is taken as still running and refused `409`, never run past. The host logs a warning.
 - **A Redis user of the service's own.** Records are sealed, so no other service can read or forge one, but as Redis's
   default user any holder of the connection could claim the service's keys or overwrite its records and so refuse its
   writes. Outside `Development` a host whose `Idempotency:Redis:Configuration` names no user, or names `default`,

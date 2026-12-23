@@ -26,8 +26,9 @@ references without ASP.NET Core. Publishing the mark in a service's contract liv
   which the Redis store returns, with a warning, while it is not connected and on a `RedisException` or timeout, runs
   the request without a key.
 - **The `409` is written, not thrown,** because the exception handler would clear `Retry-After`.
-- **Sealing.** Purpose `Bitwarden.Server.Sdk.Service.Idempotency.v1`; it isn't this package's name, and must stay as it
-  is, or every kept answer becomes unopenable.
+- **Sealing.** Purpose `Bitwarden.Server.Sdk.Service.Idempotency.v1`, then the record's storage key as a sub-purpose, so
+  a record moved to another key can't be opened there. The purpose isn't this package's name, and must stay as it is, or
+  every kept answer becomes unopenable.
 - **Choosing the store.** `AddIdempotencyKeys` checks `KeyManagementOptions.XmlRepository`.
 
 ## Testing
@@ -44,6 +45,6 @@ The middleware is also tested inside a whole service host, in Bitwarden.Server.S
 - **At most once.** A write never runs twice for one caller and key while its record is kept, even across instances
   and when a record can't be opened.
 - **Failures never replayed.** Only an answer below `500`, written by the operation, is kept.
-- **Records sealed, under the protector's original purpose.**
+- **Records sealed, under the protector's original purpose and their own storage key.**
 - **Between services only.** A browser's write is never recorded.
 - **Opt-in.** An operation without `[AcceptsIdempotencyKey]` is never recorded, whatever it carries.

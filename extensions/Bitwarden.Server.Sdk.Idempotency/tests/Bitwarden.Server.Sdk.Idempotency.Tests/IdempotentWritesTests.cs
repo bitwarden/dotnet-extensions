@@ -398,6 +398,20 @@ public sealed class IdempotentWritesTests
         Assert.Equal(1, _operation.Runs);
     }
 
+    [Fact]
+    public async Task AKeyReusedForAnotherRequestWhileTheFirstRuns_IsRefused422()
+    {
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _operation.Respond = _ => gate.Task;
+
+        var running = SendAsync(Request());
+        await Assert.ThrowsAsync<InvalidRequestException>(() => SendAsync(Request(query: "?extra=1")));
+
+        gate.SetResult();
+        await running;
+        Assert.Equal(1, _operation.Runs);
+    }
+
     [Theory]
     [InlineData(StatusCodes.Status500InternalServerError)]
     [InlineData(StatusCodes.Status503ServiceUnavailable)]
@@ -552,6 +566,21 @@ public sealed class IdempotentWritesTests
     }
 
     [Fact]
+    public async Task ACompletedRecordMovedToAnotherPersonsKey_IsRefusedAsRunningAndLogged()
+    {
+        await SendAsync(About(Request(), user: Guid.NewGuid()));
+
+        var refused = await SendAsync(About(Request(), user: Guid.NewGuid()), store: new Holding(_store.LastAnswer!));
+
+        Assert.Equal(StatusCodes.Status409Conflict, refused.Response.StatusCode);
+        Assert.Equal(InProgress, Detail(refused));
+        Assert.False(refused.Response.Headers.ContainsKey(IdempotencyKeys.ReplayedHeader));
+        Assert.Equal(1, _operation.Runs);
+        const string expected = "A write's idempotency record could not be opened (a data protection key this instance lacks, or a record moved from another storage key); it is refused as still running.";
+        Assert.Equal([(LogLevel.Warning, expected)], _logger.Recorded);
+    }
+
+    [Fact]
     public async Task ARecordThatIsNotOne_IsRefusedAsRunning()
     {
         var refused = await SendAsync(Request(), store: new Holding("not a sealed record"));
@@ -566,7 +595,8 @@ public sealed class IdempotentWritesTests
     [InlineData("{\"s\":201}")]
     public async Task ARecordThatUnsealsButIsNotOne_IsRefusedAsRunning(string unsealed)
     {
-        var sealedRecord = _keyRing.CreateProtector("Bitwarden.Server.Sdk.Service.Idempotency.v1").Protect(unsealed);
+        var key = IdempotentWrites.StorageKey(Secret, Service, Caller, "key-1");
+        var sealedRecord = Sealer(key).Protect(unsealed);
 
         var refused = await SendAsync(Request(), store: new Holding(sealedRecord));
 
@@ -660,7 +690,7 @@ public sealed class IdempotentWritesTests
     {
         await SendAsync(Request());
 
-        var unsealed = _keyRing.CreateProtector("Bitwarden.Server.Sdk.Service.Idempotency.v1").Unprotect(_store.LastAnswer!);
+        var unsealed = Sealer(_store.LastKey!).Unprotect(_store.LastAnswer!);
         using var record = JsonDocument.Parse(unsealed);
         Assert.Equal(
             await IdempotentWrites.FingerprintAsync(Secret, Request().Request, _settings.MaximumBytes),
@@ -683,6 +713,9 @@ public sealed class IdempotentWritesTests
         http.RequestServices = new ContextServices(new Owners(organization, user));
         return http;
     }
+
+    private IDataProtector Sealer(string key) =>
+        _keyRing.CreateProtector("Bitwarden.Server.Sdk.Service.Idempotency.v1", key);
 
     private async Task<HttpContext> SendAsync(
         HttpContext http,

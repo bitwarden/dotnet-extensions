@@ -36,7 +36,7 @@ namespace Bitwarden.Server.Sdk.Idempotency;
 /// <para>
 /// What is kept is what the operation already answered the caller: Protected Data or metadata, never plaintext Vault
 /// Data, which no service ever holds. It is sealed with the service's data protection keys before it is stored, since
-/// the services that call this one may read its prefix of a shared Redis.
+/// the services that call this one may read its prefix of a shared Redis, and opens only under its own storage key.
 /// </para>
 /// </remarks>
 internal sealed class IdempotentWrites(
@@ -106,7 +106,7 @@ internal sealed class IdempotentWrites(
         var caller = http.User.FindFirst(InternalCaller.ClientClaim)!.Value;
         var key = StorageKey(
             secret.Value, identity.Name, caller, values[0]!, http.RequestServices?.GetService(typeof(IContext)) as IContext);
-        var pending = Seal(new Record { Fingerprint = fingerprint, Nonce = Guid.NewGuid().ToString("N") });
+        var pending = Seal(key, new Record { Fingerprint = fingerprint, Nonce = Guid.NewGuid().ToString("N") });
         var claim = await store.ClaimAsync(key, pending, settings.Lease);
 
         if (claim.Outcome == ClaimOutcome.Unavailable)
@@ -117,12 +117,12 @@ internal sealed class IdempotentWrites(
 
         if (claim.Outcome == ClaimOutcome.Found)
         {
-            // A record this instance can't open (a data protection key it lacks) is taken as held, never run past:
-            // running it could do the write twice.
-            if (Open(claim.Existing!) is not { } found)
+            // A record this instance can't open (a data protection key it lacks, or a record moved from another storage
+            // key) is taken as held, never run past: running it could do the write twice.
+            if (Open(key, claim.Existing!) is not { } found)
             {
                 logger.LogWarning(
-                    "A write's idempotency record could not be opened (a data protection key this instance lacks); it is refused as still running.");
+                    "A write's idempotency record could not be opened (a data protection key this instance lacks, or a record moved from another storage key); it is refused as still running.");
                 await InProgressAsync(http);
                 return;
             }
@@ -288,7 +288,7 @@ internal sealed class IdempotentWrites(
             Body = capture.Captured,
         };
 
-        await store.CompleteAsync(key, Seal(answer), settings.Retention);
+        await store.CompleteAsync(key, Seal(key, answer), settings.Retention);
     }
 
     /// <summary>
@@ -339,14 +339,15 @@ internal sealed class IdempotentWrites(
     private static bool IsWrite(string method) =>
         !HttpMethods.IsGet(method) && !HttpMethods.IsHead(method) && !HttpMethods.IsOptions(method) && !HttpMethods.IsTrace(method);
 
-    private string Seal(Record record) =>
-        _sealer.Protect(JsonSerializer.Serialize(record, IdempotencyJsonContext.Default.Record));
+    private string Seal(string key, Record record) =>
+        _sealer.CreateProtector(key).Protect(JsonSerializer.Serialize(record, IdempotencyJsonContext.Default.Record));
 
-    private Record? Open(string sealedRecord)
+    private Record? Open(string key, string sealedRecord)
     {
         try
         {
-            return JsonSerializer.Deserialize(_sealer.Unprotect(sealedRecord), IdempotencyJsonContext.Default.Record);
+            return JsonSerializer.Deserialize(
+                _sealer.CreateProtector(key).Unprotect(sealedRecord), IdempotencyJsonContext.Default.Record);
         }
         catch (Exception failure) when (failure is CryptographicException or JsonException)
         {
