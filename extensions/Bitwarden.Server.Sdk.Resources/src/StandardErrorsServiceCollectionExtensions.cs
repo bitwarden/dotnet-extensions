@@ -1,4 +1,5 @@
 using Bitwarden.Server.Sdk.Resources;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 

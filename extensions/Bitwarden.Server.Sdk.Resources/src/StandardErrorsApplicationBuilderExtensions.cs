@@ -1,6 +1,6 @@
-using Microsoft.AspNetCore.Builder;
+using Bitwarden.Server.Sdk.Resources;
 
-namespace Bitwarden.Server.Sdk.Resources;
+namespace Microsoft.AspNetCore.Builder;
 
 /// <summary>
 /// Answers a failure that set a status and wrote no body with the standard error document.
