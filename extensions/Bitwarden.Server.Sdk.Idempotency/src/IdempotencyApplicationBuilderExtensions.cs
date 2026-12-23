@@ -1,6 +1,6 @@
-using Microsoft.AspNetCore.Builder;
+using Bitwarden.Server.Sdk.Idempotency;
 
-namespace Bitwarden.Server.Sdk.Idempotency;
+namespace Microsoft.AspNetCore.Builder;
 
 /// <summary>
 /// Adds idempotency keys to the pipeline.
