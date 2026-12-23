@@ -1,64 +1,10 @@
-namespace Bitwarden.Server.Sdk.Common.Tests;
+namespace Bitwarden.Server.Sdk.Resources.Tests;
 
 public sealed class EncryptedStringFormatTests
 {
-    [Theory]
-    [InlineData("AAECAwQFBgcICQoLDA0ODw==|Y3Q=", true)]
-    [InlineData("AAECAwQFBgcICQoLDA0ODw==|Y3Q=|AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=", true)]
-    [InlineData("0.AAECAwQFBgcICQoLDA0ODw==|QmFzZTY0UGFydA==", true)]
-    [InlineData("2.AAECAwQFBgcICQoLDA0ODw==|QmFzZTY0UGFydA==|AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=", true)]
-    [InlineData("3.QmFzZTY0UGFydA==", true)]
-    [InlineData("4.QmFzZTY0UGFydA==", true)]
-    [InlineData("5.QmFzZTY0UGFydA==|QmFzZTY0UGFydA==", true)]
-    [InlineData("6.QmFzZTY0UGFydA==|QmFzZTY0UGFydA==", true)]
-    [InlineData("7.QmFzZTY0UGFydA==", true)]
-    [InlineData("0.AAECAwQFBgcICQoLDA0ODw==|AAAA", true)]
-    [InlineData("AAECAwQFBgcICQoLDA0OD/==|lGD=", true)]
-    [InlineData("2.AAECAwQFBgcICQoLDA0OD/==|lGD=|AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh/=", true)]
-    [InlineData("0.AAECAwQFBgcICQoLDA0ODw==|QmFzZTY0UGFydB==", true)]
-    [InlineData("Test", false)]
-    [InlineData("Hello World", false)]
-    [InlineData("SecretPassword123", false)]
-    [InlineData("", false)]
-    [InlineData(".", false)]
-    [InlineData("|", false)]
-    [InlineData("||", false)]
-    [InlineData("!|!", false)]
-    [InlineData("254.QmFzZTY0UGFydA==", false)]
-    [InlineData("0.QmFzZTY0UGFydA==|QmFzZTY0UGFydA==|QmFzZTY0UGFydA==", false)]
-    [InlineData("1.AAECAwQFBgcICQoLDA0ODw==|QmFzZTY0UGFydA==|AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=", false)]
-    [InlineData("2.QmFzZTY0UGFydA==|QmFzZTY0UGFydA==|QmFzZTY0UGFydA==|QmFzZTY0UGFydA==", false)]
-    [InlineData("3.QmFzZTY0UGFydA==|QmFzZTY0UGFydA==", false)]
-    [InlineData("4.QmFzZTY0UGFydA==|QmFzZTY0UGFydA==", false)]
-    [InlineData("5.QmFzZTY0UGFydA==|QmFzZTY0UGFydA==|QmFzZTY0UGFydA==", false)]
-    [InlineData("6.QmFzZTY0UGFydA==|QmFzZTY0UGFydA==|QmFzZTY0UGFydA==", false)]
-    [InlineData("0.AA!!AB==|Y3Q=", false)]
-    [InlineData("0.AAAAB==|Y3Q=", false)]
-    [InlineData("0.====|Y3Q=", false)]
-    [InlineData("2.AAECAw==|Y3Q=|AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=", false)]
-    [InlineData("0.AAECAw==|Y3Q=", false)]
-    [InlineData("AAECAw==|Y3Q=", false)]
-    [InlineData("0.AAAA|Y3Q=", false)]
-    [InlineData("0.AAECAwQFBgcICQoLDA0ODxA=|Y3Q=", false)]
-    [InlineData("2.AAECAwQFBgcICQoLDA0ODw==|Y3Q=|AAECAw==", false)]
-    [InlineData("AAECAwQFBgcICQoLDA0ODw==|Y3Q=|AAECAw==", false)]
-    [InlineData("2.lGD=|lGD=|lGD=", false)]
-    [InlineData("P|CfDJ8AAAAAAAAAAAAAAAAAAAAAAAA", false)]
-    // Named types: type 1 is gone and type 7's old name isn't the server's; and pieces too short for an IV or a MAC.
-    [InlineData("AesCbc128_HmacSha256_B64.AAECAwQFBgcICQoLDA0ODw==|Y3Q=|AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=", false)]
-    [InlineData("XChaCha20Poly1305_B64.QmFzZTY0UGFydA==", false)]
-    [InlineData("CoseEncrypt0B64.QmFzZTY0UGFydA==", true)]
-    [InlineData("2.AAAA|AAAA|AAAA", false)]
-    [InlineData("AAAA|AAAA", false)]
-    public void IsWellFormed_TheServersOwnTestCases_IsTheServersVerdict(string value, bool server)
-    {
-        Assert.Equal(server, EncryptedStringFormat.IsWellFormed(value));
-    }
-
     // Expected values were recorded from the server's EncryptedStringAttribute. On a mismatch, fix IsWellFormed, not the table.
     public static TheoryData<string, bool> ServerVerdicts => new()
     {
-        { "", false },
         { "\u0009+1 .AAAA|AAAA|AAAA", false },
         { "\u00095.+oADWC2mEEQGFH8IsGsy7w==|7A==", true },
         { "\u00096.lf8i+AU4RMHDutkyqcLjmg==|ARaPN2c=", true },
@@ -94,7 +40,6 @@ public sealed class EncryptedStringFormatTests
         { " \u3000AesCbc128_HmacSha256_B64 \u200b.AAAA", false },
         { " \u3000Rsa2048_OaepSha1_B64\u000a\u2028.AAAA|AAAA", false },
         { "+1\u3000.AAAA|AAAA|AAAA", false },
-        { ".", false },
         { "0.H2UeavgFUGtnLZEZcerq2g==|3xwX", true },
         { "0.jsw=|WPA=|KWqu", false },
         { "0.lpKITw==|3Q\u000a==", false },
@@ -114,7 +59,6 @@ public sealed class EncryptedStringFormatTests
         { "2.AAAA|AAAA|AA= =", false },
         { "2.AAAA|AAAA|AA==\u000a", false },
         { "2.AAAA|AAAA|AA=A", false },
-        { "2.AAAA|AAAA|AAAA", false },
         { "2.AAAA|AAAA|AAAA ", false },
         { "2.AAAA|AAAA|AB==", false },
         { "2.AAAA|AAAA|ABC=", false },
@@ -189,10 +133,83 @@ public sealed class EncryptedStringFormatTests
     };
 
     [Theory]
+    [InlineData("AAECAwQFBgcICQoLDA0ODw==|Y3Q=", true)]
+    [InlineData("AAECAwQFBgcICQoLDA0ODw==|Y3Q=|AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=", true)]
+    [InlineData("0.AAECAwQFBgcICQoLDA0ODw==|QmFzZTY0UGFydA==", true)]
+    [InlineData("2.AAECAwQFBgcICQoLDA0ODw==|QmFzZTY0UGFydA==|AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=", true)]
+    [InlineData("3.QmFzZTY0UGFydA==", true)]
+    [InlineData("4.QmFzZTY0UGFydA==", true)]
+    [InlineData("5.QmFzZTY0UGFydA==|QmFzZTY0UGFydA==", true)]
+    [InlineData("6.QmFzZTY0UGFydA==|QmFzZTY0UGFydA==", true)]
+    [InlineData("7.QmFzZTY0UGFydA==", true)]
+    [InlineData("0.AAECAwQFBgcICQoLDA0ODw==|AAAA", true)]
+    [InlineData("AAECAwQFBgcICQoLDA0OD/==|lGD=", true)]
+    [InlineData("2.AAECAwQFBgcICQoLDA0OD/==|lGD=|AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh/=", true)]
+    [InlineData("0.AAECAwQFBgcICQoLDA0ODw==|QmFzZTY0UGFydB==", true)]
+    [InlineData("Test", false)]
+    [InlineData("Hello World", false)]
+    [InlineData("SecretPassword123", false)]
+    [InlineData("", false)]
+    [InlineData(".", false)]
+    [InlineData("|", false)]
+    [InlineData("||", false)]
+    [InlineData("!|!", false)]
+    [InlineData("254.QmFzZTY0UGFydA==", false)]
+    [InlineData("0.QmFzZTY0UGFydA==|QmFzZTY0UGFydA==|QmFzZTY0UGFydA==", false)]
+    [InlineData("1.AAECAwQFBgcICQoLDA0ODw==|QmFzZTY0UGFydA==|AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=", false)]
+    [InlineData("2.QmFzZTY0UGFydA==|QmFzZTY0UGFydA==|QmFzZTY0UGFydA==|QmFzZTY0UGFydA==", false)]
+    [InlineData("3.QmFzZTY0UGFydA==|QmFzZTY0UGFydA==", false)]
+    [InlineData("4.QmFzZTY0UGFydA==|QmFzZTY0UGFydA==", false)]
+    [InlineData("5.QmFzZTY0UGFydA==|QmFzZTY0UGFydA==|QmFzZTY0UGFydA==", false)]
+    [InlineData("6.QmFzZTY0UGFydA==|QmFzZTY0UGFydA==|QmFzZTY0UGFydA==", false)]
+    [InlineData("0.AA!!AB==|Y3Q=", false)]
+    [InlineData("0.AAAAB==|Y3Q=", false)]
+    [InlineData("0.====|Y3Q=", false)]
+    [InlineData("2.AAECAw==|Y3Q=|AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=", false)]
+    [InlineData("0.AAECAw==|Y3Q=", false)]
+    [InlineData("AAECAw==|Y3Q=", false)]
+    [InlineData("0.AAAA|Y3Q=", false)]
+    [InlineData("0.AAECAwQFBgcICQoLDA0ODxA=|Y3Q=", false)]
+    [InlineData("2.AAECAwQFBgcICQoLDA0ODw==|Y3Q=|AAECAw==", false)]
+    [InlineData("AAECAwQFBgcICQoLDA0ODw==|Y3Q=|AAECAw==", false)]
+    [InlineData("2.lGD=|lGD=|lGD=", false)]
+    [InlineData("P|CfDJ8AAAAAAAAAAAAAAAAAAAAAAAA", false)]
+    [InlineData("AesCbc128_HmacSha256_B64.AAECAwQFBgcICQoLDA0ODw==|Y3Q=|AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=", false)]
+    [InlineData("XChaCha20Poly1305_B64.QmFzZTY0UGFydA==", false)]
+    [InlineData("CoseEncrypt0B64.QmFzZTY0UGFydA==", true)]
+    [InlineData("2.AAAA|AAAA|AAAA", false)]
+    [InlineData("AAAA|AAAA", false)]
+    public void IsWellFormed_TheServersOwnTestCases_IsTheServersVerdict(string value, bool server)
+    {
+        Assert.Equal(server, new EncryptedStringFormat().IsWellFormed(value));
+    }
+
+    [Theory]
+    [InlineData("2GCEAAECAw==", true)]
+    [InlineData("2GCE", false)]
+    [InlineData("2GCEAAEC!!==", false)]
+    [InlineData("2GBEAAECAw==", false)]
+    [InlineData("2GCEAAECAw==|2GCEAAECAw==", false)]
+    [InlineData("CoseUnsignedSharedKey", false)]
+    public void IsWellFormed_AnUnprefixedCoseEncrypt_IsTheServersVerdict(string value, bool server)
+    {
+        Assert.Equal(server, new EncryptedStringFormat().IsWellFormed(value));
+    }
+
+    [Fact]
+    public void IsWellFormed_AnUnprefixedCoseUnsignedSharedKey_IsWellFormed()
+    {
+        const string key = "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";
+
+        Assert.DoesNotContain(".", key);
+        Assert.True(new EncryptedStringFormat().IsWellFormed(key));
+    }
+
+    [Theory]
     [MemberData(nameof(ServerVerdicts))]
     public void IsWellFormed_FurtherStrings_IsTheServersVerdict(string value, bool server)
     {
-        Assert.Equal(server, EncryptedStringFormat.IsWellFormed(value));
+        Assert.Equal(server, new EncryptedStringFormat().IsWellFormed(value));
     }
 
     [Theory]
@@ -203,36 +220,39 @@ public sealed class EncryptedStringFormatTests
     [InlineData("9.AAAA", false)]
     [InlineData("2.AAAAAAAAAAAAAAAAAAAAAA==|AAA|AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", false)]
     [InlineData("", false)]
-    // A type's name is matched case-sensitively, and names joined by a comma combine their numbers (3 | 4 is 7),
-    // as the server parses them.
+    // The server combines the numbers of names joined by a comma: 3 | 4 is 7.
     [InlineData("aescbc256_b64.AAECAwQFBgcICQoLDA0ODw==|Y3Q=", false)]
     [InlineData("AesCbc256_B64.AAECAwQFBgcICQoLDA0ODw==|Y3Q=", true)]
     [InlineData("Rsa2048_OaepSha256_B64,Rsa2048_OaepSha1_B64.AAAA", true)]
-    public void IsWellFormed_AsTheServersAttribute(string value, bool wellFormed)
+    public void IsWellFormed_TypesByNumberAndName_IsTheServersVerdict(string value, bool wellFormed)
     {
-        Assert.Equal(wellFormed, EncryptedStringFormat.IsWellFormed(value));
+        Assert.Equal(wellFormed, new EncryptedStringFormat().IsWellFormed(value));
+    }
+
+    [Fact]
+    public void IsWellFormed_Null_IsNotWellFormed()
+    {
+        Assert.False(new EncryptedStringFormat().IsWellFormed(null!));
     }
 
     [Fact]
     public void IsWellFormed_ArbitraryInput_NeverThrows()
     {
-        // A fixed seed keeps the run repeatable. Each string starts with a header of the kinds the server's
-        // verdicts above exercise, then random pieces of base64 characters, padding, separators and whitespace.
         string[] headers = ["", "0.", "2.", "7.", "255.", " 4 .", "-1.", "AesCbc256_B64.", "Rsa2048_OaepSha1_B64, Bogus.", "\u00a0\u0662."];
         const string alphabet = "AQgw09+/=|. \t\u00a0";
         var random = new Random(20261105);
         var buffer = new char[60];
 
-        for (var i = 0; i < 20_000; i++)
+        for (var attempt = 0; attempt < 20_000; attempt++)
         {
             var length = random.Next(buffer.Length + 1);
-            for (var j = 0; j < length; j++)
+            for (var characterIndex = 0; characterIndex < length; characterIndex++)
             {
-                buffer[j] = alphabet[random.Next(alphabet.Length)];
+                buffer[characterIndex] = alphabet[random.Next(alphabet.Length)];
             }
 
             var value = headers[random.Next(headers.Length)] + new string(buffer, 0, length);
-            var exception = Record.Exception(() => EncryptedStringFormat.IsWellFormed(value));
+            var exception = Record.Exception(() => new EncryptedStringFormat().IsWellFormed(value));
             Assert.True(exception is null, $"\"{value}\" threw {exception}");
         }
     }

@@ -47,6 +47,16 @@ public sealed class BulkInputJsonConverterTests
         Assert.Equal(3, JsonSerializer.Deserialize<BulkInput<int>>("3", JsonSerializerOptions.Web)!.Every);
     }
 
+    [Theory]
+    [InlineData("""{ "folder": 5 }""", "$.data.folder")]
+    [InlineData("""[{ "folder": "f" }, { "folder": 5 }]""", "$.data[1].folder")]
+    public void Read_UnreadableValue_PathStartsAtTheRequest(string json, string path)
+    {
+        var actual = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<BulkInput<Move>>(json, JsonSerializerOptions.Web));
+
+        Assert.Equal(path, actual.Path);
+    }
+
     [Fact]
     public void Write_Every_IsTheObject()
     {

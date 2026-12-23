@@ -163,6 +163,8 @@ app.Run();
   the tie-break, so page only by values the caller may see. It records the sort it was issued under
   and is refused under another, but it doesn't record the filters. Apply the operation's filters and
   its authorization to the query before `Page`, on every request.
+- **A resource's string member holds at most 255 characters** unless it declares `[StringLength]`, `[MaxLength]` or
+  `[Encrypted]`. A longer value is refused `422`.
 - **`[Encrypted(WellFormed = true)]` needs an `IEncryptedStringFormat`.** Validation resolves it from
   the request's services, and throws `InvalidOperationException` when none is registered. Service
   registers one; a host built without it calls `AddEncryptedStringFormat()`.
