@@ -26,6 +26,8 @@ public sealed class IdempotentWritesTests
 
     private const string Path = "/api/v1/widgets";
 
+    private const string InProgress = "A request with this Idempotency-Key is still being processed. Try again once it has finished.";
+
     private static readonly CacheSecret Secret = new(Enumerable.Repeat((byte)7, CacheSecret.Length).ToArray());
 
     private readonly IdempotencyOptions _settings = new();
@@ -35,8 +37,6 @@ public sealed class IdempotentWritesTests
     private readonly IDataProtectionProvider _keyRing = new EphemeralDataProtectionProvider();
 
     private readonly Operation _operation = new();
-
-    private const string InProgress = "A request with this Idempotency-Key is still being processed. Try again once it has finished.";
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
