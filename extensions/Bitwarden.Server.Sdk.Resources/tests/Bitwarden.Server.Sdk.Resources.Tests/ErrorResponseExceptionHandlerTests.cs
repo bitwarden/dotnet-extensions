@@ -140,7 +140,6 @@ public sealed class ErrorResponseExceptionHandlerTests
         ServiceUnavailableException.Answered("pricing-service", 503),
     ];
 
-    // The one exception whose own message reaches the caller: it names what is missing.
     [Fact]
     public async Task Handle_PendingService_NotImplementedWithItsMessage()
     {

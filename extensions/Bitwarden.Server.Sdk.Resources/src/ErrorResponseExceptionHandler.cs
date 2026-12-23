@@ -103,8 +103,9 @@ internal sealed class ErrorResponseExceptionHandler(
     /// <remarks>
     /// The message of an exception a service raises deliberately (not found, forbidden,
     /// unauthenticated, conflict, invalid request, pending service) reaches the caller as written,
-    /// so it must hold nothing the caller may not read. Anything else is a bug, and a bug's detail is for the log rather than the
-    /// caller: what would help them diagnose it would help an attacker just as much.
+    /// so it must hold nothing the caller may not read. Anything else is a bug, and a bug's detail
+    /// is for the log rather than the caller: what would help them diagnose it would help an attacker
+    /// just as much.
     /// </remarks>
     internal static (int Status, string Code, string Title, string Detail, string? Pointer) Describe(Exception exception) =>
         exception switch
