@@ -14,6 +14,16 @@
           "Microsoft.Extensions.Options": "10.0.9"
         }
       },
+      "Bitwarden.Server.Sdk.Infrastructure": {
+        "type": "Direct",
+        "requested": "[0.2.0, )",
+        "resolved": "0.2.0",
+        "contentHash": "pcL4cFt4Yn2fLvFkn97t0qB7YrCmMShlhOrbHnvXTbXFzBVkMzuHEorREn4AemO6bdgqP/bDzcYTuzOtJRDNeg==",
+        "dependencies": {
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.14",
+          "Microsoft.Extensions.Options": "10.0.14"
+        }
+      },
       "Microsoft.AspNetCore.Mvc.Testing": {
         "type": "Direct",
         "requested": "[10.0.14, )",
@@ -318,13 +328,6 @@
         "type": "Transitive",
         "resolved": "10.0.14",
         "contentHash": "O/RzNwWoDzehkLlAG9hR8xooY5L41U7VUaYlcKvE3+FhHohBJqF10oLUzuv0v59VeJ62hv3uw9VoeX12zej7Sg=="
-      },
-      "bitwarden.server.sdk.infrastructure": {
-        "type": "Project",
-        "dependencies": {
-          "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.14, )",
-          "Microsoft.Extensions.Options": "[10.0.14, )"
-        }
       }
     }
   }

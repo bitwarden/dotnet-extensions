@@ -19,11 +19,8 @@
 
   <ItemGroup>
     <PackageReference Include="Bitwarden.Server.Sdk.Environment" Version="0.1.0" />
+    <PackageReference Include="Bitwarden.Server.Sdk.Infrastructure" Version="0.2.0" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.14" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <ProjectReference Include="..\..\Bitwarden.Server.Sdk.Infrastructure\src\Bitwarden.Server.Sdk.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>
