@@ -241,18 +241,18 @@ Give each service its own broker user, with only the rights its registrations de
 - **write:** its own topic exchanges, and the exchanges of the command queues it sends to.
 - **read:** its own subscription queues and its own command queue.
 
-Both brokers check these as regular expressions over resource names, so anchor them and escape the
+RabbitMQ checks these as regular expressions over resource names, so anchor them and escape the
 dots in names (`^user-events$`, `^notification\.commands$`).
 
-Remove the default `guest` user, or at least change its password and limit it, on both brokers:
-both official images accept `guest` from outside the container. A service sharing one administrator
-login can publish to any queue and read any other service's messages, whatever the rules above say.
+Remove the default `guest` user, or at least change its password and limit it: the official image
+accepts `guest` from outside the container. A service sharing one administrator login can publish to
+any queue and read any other service's messages, whatever the rules above say.
 
 Keep users and their credentials out of the topology file that ships with a release or sits in a
 repository: create them from a secret store, or through the management API when deploying. A
 `password_hash` in a definitions file is a credential, and so is the `RabbitUri` a service is given.
 
-### Command queues
+### Command queues (RabbitMQ)
 
 For each unique `queue` passed to `AddCommandConsumer<TPayload, TCeiling, TConsumer>(queue)`:
 
