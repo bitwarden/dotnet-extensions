@@ -1,3 +1,4 @@
+using Bitwarden.Server.Sdk.Infrastructure;
 using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Containers;
 using Microsoft.Extensions.Configuration;
@@ -29,13 +30,15 @@ public class RabbitBehaviorTests : BehaviorTests, IClassFixture<RabbitBehaviorTe
     protected override Dictionary<string, string?> CreateConfig() =>
         new() { { "RabbitUri", _fixture.GetUri() } };
 
-    // Declares the exchanges, queues and bindings that AddPublisher / AddSubscriber register in
-    // DI as BrokerTopologyDeclaration records. Connection failures are swallowed so the
+    // Declares the exchanges, queues and bindings that AddPublisher / AddSubscriber declare as
+    // infrastructure requirements. Connection failures are swallowed so the
     // "broker is down" tests still exercise their intended error paths.
     protected override async Task PreStartAsync(IHost host, CancellationToken cancellationToken)
     {
-        var declarations = host.Services.GetServices<BrokerTopologyDeclaration>().ToList();
-        if (declarations.Count == 0)
+        var requirements = host.Services.GetRequiredService<IOptions<InfrastructureOptions>>().Value.Requirements;
+        var topics = requirements.GetValueOrDefault(MessagingRequirements.Topic, []);
+        var subscriptions = requirements.GetValueOrDefault(MessagingRequirements.Subscription, []);
+        if (topics.Count == 0 && subscriptions.Count == 0)
         {
             return;
         }
@@ -51,22 +54,23 @@ public class RabbitBehaviorTests : BehaviorTests, IClassFixture<RabbitBehaviorTe
             var factory = new ConnectionFactory { Uri = new Uri(uri) };
             await using var conn = await factory.CreateConnectionAsync(cancellationToken);
             await using var channel = await conn.CreateChannelAsync(cancellationToken: cancellationToken);
-            foreach (var decl in declarations)
+            // topic (not fanout): subscription queues bind with the family wire name as
+            // routing key so each subscription only receives one family's messages.
+            foreach (var topicName in topics.Concat(subscriptions).Select(requirement => $"{requirement["topic"]}").Distinct())
             {
-                // topic (not fanout): subscription queues bind with the family wire name as
-                // routing key so each subscription only receives one family's messages.
-                await channel.ExchangeDeclareAsync(decl.TopicName, ExchangeType.Topic, durable: true,
+                await channel.ExchangeDeclareAsync(topicName, ExchangeType.Topic, durable: true,
                     cancellationToken: cancellationToken);
-                if (decl.SubscriptionName is not null)
-                {
-                    var queueName = $"{decl.TopicName}.{decl.SubscriptionName}";
-                    await channel.QueueDeclareAsync(queueName, durable: true, exclusive: false,
-                        autoDelete: false,
-                        arguments: new Dictionary<string, object?> { ["x-queue-type"] = "quorum" },
-                        cancellationToken: cancellationToken);
-                    await channel.QueueBindAsync(queueName, decl.TopicName, routingKey: decl.FamilyWireName,
-                        cancellationToken: cancellationToken);
-                }
+            }
+
+            foreach (var subscription in subscriptions)
+            {
+                var queueName = $"{subscription["topic"]}.{subscription["subscription"]}";
+                await channel.QueueDeclareAsync(queueName, durable: true, exclusive: false,
+                    autoDelete: false,
+                    arguments: new Dictionary<string, object?> { ["x-queue-type"] = "quorum" },
+                    cancellationToken: cancellationToken);
+                await channel.QueueBindAsync(queueName, $"{subscription["topic"]}", routingKey: $"{subscription["family"]}",
+                    cancellationToken: cancellationToken);
             }
         }
         catch (BrokerUnreachableException)

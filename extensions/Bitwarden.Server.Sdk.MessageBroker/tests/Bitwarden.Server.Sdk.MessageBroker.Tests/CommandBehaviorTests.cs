@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using Azure.Messaging.ServiceBus;
+using Bitwarden.Server.Sdk.Infrastructure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -371,7 +372,8 @@ public class RabbitCommandBehaviorTests : CommandBehaviorTests, IClassFixture<Ra
         var factory = new ConnectionFactory { Uri = new Uri(uri) };
         await using var conn = await factory.CreateConnectionAsync(TestContext.Current.CancellationToken);
         await using var channel = await conn.CreateChannelAsync(cancellationToken: TestContext.Current.CancellationToken);
-        foreach (var queue in host.Services.GetServices<CommandQueueDeclaration>().Where(d => d.IsConsumer).Select(d => d.QueueName).Distinct())
+        var requirements = host.Services.GetRequiredService<IOptions<InfrastructureOptions>>().Value.Requirements;
+        foreach (var queue in requirements.GetValueOrDefault(MessagingRequirements.CommandQueue, []).Select(requirement => $"{requirement["queue"]}"))
         {
             await channel.ExchangeDeclareAsync(queue, ExchangeType.Direct, durable: true,
                 cancellationToken: TestContext.Current.CancellationToken);
@@ -506,7 +508,7 @@ public class CommandRegistrationTests
         services.AddCommandConsumer<SendMailPayload, SendMail, SendMailConsumer>("notification.commands");
         services.AddCommandConsumer<SendMailPayload, SendMail, SendMailConsumer>("notification.commands");
 
-        Assert.Single(services, d => d.ServiceType == typeof(CommandQueueDeclaration));
+        Assert.Single(services, d => d.ServiceType == typeof(ICommandFamilyHandler));
     }
 
     [Fact]

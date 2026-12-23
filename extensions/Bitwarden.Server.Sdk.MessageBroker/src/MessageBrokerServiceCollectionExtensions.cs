@@ -51,7 +51,6 @@ public static class MessageBrokerServiceCollectionExtensions
                 options.MaxDeliveryCount, sp.GetRequiredService<ILogger<ChannelPublisher<TPayload, TCeiling>>>());
         });
 
-        services.AddSingleton(new BrokerTopologyDeclaration(name, TPayload.WireName));
         MessagingRequirements.DeclarePublisher(services, name, TPayload.WireName);
 
         return services;
@@ -122,7 +121,6 @@ public static class MessageBrokerServiceCollectionExtensions
 
         services.AddSingleton(new ChannelSubscriberDescriptor(typeof(TPayload), subscriptionKey));
 
-        services.AddSingleton(new BrokerTopologyDeclaration(name, TPayload.WireName, subscriptionName));
         MessagingRequirements.DeclareSubscription(services, name, subscriptionName, TPayload.WireName);
 
         return services;
@@ -270,7 +268,6 @@ public static class MessageBrokerServiceCollectionExtensions
             return new ChannelCommandSender<TPayload, TCeiling>(sp.GetRequiredKeyedService<ChannelCommandQueue>(queueName), queueName, serializer, metrics);
         });
 
-        services.AddSingleton(new CommandQueueDeclaration(queueName, TPayload.WireName, IsConsumer: false));
         MessagingRequirements.DeclareCommandSend(services, queueName, TPayload.WireName);
         return services;
     }
@@ -349,7 +346,6 @@ public static class MessageBrokerServiceCollectionExtensions
             AddSubscriptionHealthCheck(services);
         }
 
-        services.AddSingleton(new CommandQueueDeclaration(queueName, TPayload.WireName, IsConsumer: true));
         MessagingRequirements.DeclareCommandConsumer(services, queueName, TPayload.WireName);
         return services;
     }

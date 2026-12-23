@@ -32,33 +32,6 @@ public class InfrastructureRequirementTests
             Values(requirements, MessagingRequirements.CommandConsume, "queue", "family"));
     }
 
-    [Fact]
-    public void Requirements_AgreeWithTheDeclarationsTheTestHarnessesProvisionFrom()
-    {
-        var services = new ServiceCollection();
-        services.AddPublisher<UserCreatedPayload, UserCreated>("user.events");
-        services.AddSubscriber<UserDeletedPayload, UserDeleted>("user.events", "vault");
-        services.AddCommandSender<SendMailPayload, SendMail>("notification.commands");
-        services.AddCommandConsumer<SendPushPayload, SendPush, SendPushConsumer>("vault.commands");
-        using var provider = services.BuildServiceProvider();
-        var requirements = provider.GetRequiredService<IOptions<InfrastructureOptions>>().Value.Requirements;
-        var topology = provider.GetServices<BrokerTopologyDeclaration>().ToList();
-        var commands = provider.GetServices<CommandQueueDeclaration>().ToList();
-
-        Assert.Equal(
-            topology.Where(declaration => declaration.SubscriptionName is null).Select(declaration => $"{declaration.TopicName} {declaration.FamilyWireName}").Distinct().Order(StringComparer.Ordinal),
-            Values(requirements, MessagingRequirements.Publish, "topic", "family"));
-        Assert.Equal(
-            topology.Where(declaration => declaration.SubscriptionName is not null).Select(declaration => $"{declaration.TopicName} {declaration.SubscriptionName} {declaration.FamilyWireName}").Distinct().Order(StringComparer.Ordinal),
-            Values(requirements, MessagingRequirements.Subscription, "topic", "subscription", "family"));
-        Assert.Equal(
-            commands.Where(declaration => !declaration.IsConsumer).Select(declaration => $"{declaration.QueueName} {declaration.FamilyWireName}").Distinct().Order(StringComparer.Ordinal),
-            Values(requirements, MessagingRequirements.CommandSend, "queue", "family"));
-        Assert.Equal(
-            commands.Where(declaration => declaration.IsConsumer).Select(declaration => $"{declaration.QueueName} {declaration.FamilyWireName}").Distinct().Order(StringComparer.Ordinal),
-            Values(requirements, MessagingRequirements.CommandConsume, "queue", "family"));
-    }
-
     private static List<string> Values(IReadOnlyDictionary<string, IReadOnlyList<JsonObject>> requirements, string kind, params string[] keys) =>
         requirements.TryGetValue(kind, out var list)
             ? [.. list.Select(requirement => string.Join(' ', keys.Select(key => (string)requirement[key]!))).Order(StringComparer.Ordinal)]
