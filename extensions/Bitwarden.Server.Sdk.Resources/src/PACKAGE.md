@@ -32,21 +32,17 @@ The package reads no settings of its own. `[SelfHostedOnly]` and `[NotSelfHosted
 
 - **A resource and its document.** `Resource`, `ResourceDocument<T>` and the list documents wrap and
   unwrap the envelope (`data`, `attributes`, `meta`), so a handler takes and returns plain records.
-  See [Payload shape](https://contributing.bitwarden.com/contributing/server-sdk/payloads-and-responses/payload-shape).
 - **Standard operations.** `[StandardCreate]`, `[StandardReadOne]` and the rest, applied by
   `WithStandards()`, bind and validate the request before the handler runs, set the status and
-  `Location`, name the operation and settle its authorization. See
-  [Verbs](https://contributing.bitwarden.com/contributing/server-sdk/operations/verbs).
+  `Location`, name the operation and settle its authorization.
 - **Startup checks.** A handler mapped against its attribute or an operation identifier used twice
-  stops the service at startup, every problem listed at once. See
-  [Keep the Map line and the attribute in step](https://contributing.bitwarden.com/contributing/server-sdk/operations/verbs#keep-the-map-line-and-the-attribute-in-step).
+  stops the service at startup, every problem listed at once.
 - **Paging.** A list takes `PageNumber` and `PageSize` parameters and builds its page with
   `new Page(pageNumber, pageSize)`. A page holds at most 200 (`Page.MaximumSize`) unless the
   operation declares more with `[MaximumPageSize(1000)]` on its `PageSize` parameter, as a list a
   client reads whole may; binding, the farthest page a caller may ask for and the OpenAPI document
-  follow it. See [Paging](https://contributing.bitwarden.com/contributing/server-sdk/querying/paging).
-- **The standard error document** is written for every refusal and every exception. See
-  [Errors](https://contributing.bitwarden.com/contributing/server-sdk/payloads-and-responses/errors).
+  follow it.
+- **The standard error document** is written for every refusal and every exception.
 - **Zero knowledge.** Bitwarden services store and synchronize Vault Data only as Protected Data,
   encrypted on the client. `[Encrypted(maxLength)]` marks a member that holds it, and replaces the
   default string limit with the bound it declares, which validation enforces and the OpenAPI
@@ -144,9 +140,6 @@ app.Run();
   standard operation carries an authorization requirement), `IBitwardenEnvironment`, and Service's
   serializer settings. Documents are written with the host's JSON options, so without Service's an
   error document carries members such as `"id": null`.
-- The project file settings that let handlers compile ahead of time and their XML comments reach
-  the document are in
-  [OpenAPI](https://contributing.bitwarden.com/contributing/server-sdk/contracts/openapi#turn-on-the-document).
 
 ## Gotchas and constraints
 
@@ -167,67 +160,4 @@ app.Run();
 - **The package doesn't enforce every API standard.** It accepts some requests the standards refuse,
   and its startup checks miss some mistakes.
   [Known limitations](https://github.com/bitwarden/dotnet-extensions/blob/main/extensions/Bitwarden.Server.Sdk.Resources/src/README.md#known-limitations)
-  lists each, and the developer guide gives the workaround where there is one.
-
-## Developer guide
-
-The [developer guide](https://contributing.bitwarden.com/contributing/server-sdk/),
-in Bitwarden.Server.Sdk.Service, covers this package one topic per page.
-
-**Running a service**
-
-- [Keep an operation to one kind of install](https://contributing.bitwarden.com/contributing/server-sdk/running-a-service/configuration-and-self-hosting#keep-an-operation-to-one-kind-of-install): `[SelfHostedOnly]` and `[NotSelfHostedOnly]`.
-- [Add to the standard endpoints from a package](https://contributing.bitwarden.com/contributing/server-sdk/running-a-service/caching-and-extensions#add-to-the-standard-endpoints-from-a-package): `IStandardEndpointFilterProvider` and `IStandardEndpointCheck`.
-
-**Contracts**
-
-- [OpenAPI](https://contributing.bitwarden.com/contributing/server-sdk/contracts/openapi): the generated document, operation identifiers and committing the contract.
-- [API paths](https://contributing.bitwarden.com/contributing/server-sdk/contracts/api-paths): collection and resource paths, and checking your own at startup.
-- [Breaking changes and versioning](https://contributing.bitwarden.com/contributing/server-sdk/contracts/breaking-changes-and-versioning)
-- [Unrecognized fields, query parameters, and headers](https://contributing.bitwarden.com/contributing/server-sdk/contracts/unrecognized-fields-query-parameters-and-headers)
-- [Deprecation](https://contributing.bitwarden.com/contributing/server-sdk/contracts/deprecation)
-
-**Payloads and responses**
-
-- [Payload shape](https://contributing.bitwarden.com/contributing/server-sdk/payloads-and-responses/payload-shape): resources, the document envelope and resource fields.
-- [JSON](https://contributing.bitwarden.com/contributing/server-sdk/payloads-and-responses/json): dates, enumerations and free-form values.
-- [Naming conventions](https://contributing.bitwarden.com/contributing/server-sdk/payloads-and-responses/naming-conventions)
-- [Standard fields](https://contributing.bitwarden.com/contributing/server-sdk/payloads-and-responses/standard-fields): `id`, `type`, `version` and the audit fields.
-- [Content negotiation](https://contributing.bitwarden.com/contributing/server-sdk/payloads-and-responses/content-negotiation)
-- [Standard responses](https://contributing.bitwarden.com/contributing/server-sdk/payloads-and-responses/standard-responses): the response helpers and status codes.
-- [Request validation](https://contributing.bitwarden.com/contributing/server-sdk/payloads-and-responses/request-validation)
-- [Errors](https://contributing.bitwarden.com/contributing/server-sdk/payloads-and-responses/errors): the error document and the exceptions that produce it.
-
-**Operations**
-
-- [Verbs](https://contributing.bitwarden.com/contributing/server-sdk/operations/verbs): the standard attributes and how routes are checked.
-- [Creating resources](https://contributing.bitwarden.com/contributing/server-sdk/operations/creating-resources)
-- [Reading resources](https://contributing.bitwarden.com/contributing/server-sdk/operations/reading-resources)
-- [Updating resources](https://contributing.bitwarden.com/contributing/server-sdk/operations/updating-resources)
-- [Partial updates](https://contributing.bitwarden.com/contributing/server-sdk/operations/partial-updates)
-- [Optimistic concurrency](https://contributing.bitwarden.com/contributing/server-sdk/operations/optimistic-concurrency)
-- [Deleting resources](https://contributing.bitwarden.com/contributing/server-sdk/operations/deleting-resources), including soft deletes.
-- [Acting upon resources](https://contributing.bitwarden.com/contributing/server-sdk/operations/acting-upon-resources)
-
-**Querying**
-
-- [Filtering](https://contributing.bitwarden.com/contributing/server-sdk/querying/filtering), including multi-value parameters and ranges.
-- [Paging](https://contributing.bitwarden.com/contributing/server-sdk/querying/paging): offset and cursor paging.
-- [Sorting](https://contributing.bitwarden.com/contributing/server-sdk/querying/sorting)
-- [Sparse fieldsets](https://contributing.bitwarden.com/contributing/server-sdk/querying/sparse-fieldsets)
-- [Advanced queries](https://contributing.bitwarden.com/contributing/server-sdk/querying/advanced-queries): searches with filter expressions.
-
-**Bulk and asynchronous work**
-
-- [Bulk operations](https://contributing.bitwarden.com/contributing/server-sdk/bulk-and-asynchronous-work/bulk-operations/)
-    - [Targeting](https://contributing.bitwarden.com/contributing/server-sdk/bulk-and-asynchronous-work/bulk-operations/targeting)
-    - [Per-resource rules](https://contributing.bitwarden.com/contributing/server-sdk/bulk-and-asynchronous-work/bulk-operations/per-resource-rules)
-    - [All-or-nothing and best-effort](https://contributing.bitwarden.com/contributing/server-sdk/bulk-and-asynchronous-work/bulk-operations/all-or-nothing-and-best-effort)
-    - [Synchronous and asynchronous](https://contributing.bitwarden.com/contributing/server-sdk/bulk-and-asynchronous-work/bulk-operations/synchronous-and-asynchronous)
-    - [Bulk responses](https://contributing.bitwarden.com/contributing/server-sdk/bulk-and-asynchronous-work/bulk-operations/bulk-responses)
-    - [Bulk creates](https://contributing.bitwarden.com/contributing/server-sdk/bulk-and-asynchronous-work/bulk-operations/bulk-creates)
-    - [Bulk updates](https://contributing.bitwarden.com/contributing/server-sdk/bulk-and-asynchronous-work/bulk-operations/bulk-updates)
-    - [Bulk replaces](https://contributing.bitwarden.com/contributing/server-sdk/bulk-and-asynchronous-work/bulk-operations/bulk-replaces)
-    - [Bulk deletes](https://contributing.bitwarden.com/contributing/server-sdk/bulk-and-asynchronous-work/bulk-operations/bulk-deletes)
-    - [Bulk actions](https://contributing.bitwarden.com/contributing/server-sdk/bulk-and-asynchronous-work/bulk-operations/bulk-actions)
-- [Jobs](https://contributing.bitwarden.com/contributing/server-sdk/bulk-and-asynchronous-work/jobs)
+  lists each.
