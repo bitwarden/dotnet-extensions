@@ -98,6 +98,7 @@ internal sealed class IdempotentWrites(
 
         if (await FingerprintAsync(secret.Value, http.Request, settings.MaximumBytes) is not { } fingerprint)
         {
+            logger.LogWarning("A write's body is larger than Idempotency:MaximumBytes; it runs without its idempotency key.");
             await next(http);
             return;
         }
@@ -268,6 +269,11 @@ internal sealed class IdempotentWrites(
 
         if (http.Response.StatusCode >= StatusCodes.Status500InternalServerError || capture.Overflowed)
         {
+            if (capture.Overflowed)
+            {
+                logger.LogWarning("A write's answer is larger than Idempotency:MaximumBytes; it is not kept, so a repeat runs again.");
+            }
+
             await store.ReleaseAsync(key, pending);
             return;
         }

@@ -171,6 +171,7 @@ second answer carries `Idempotency-Replayed: true`, and the handler ran once.
   secret runs again. Instances holding different secrets don't see each other's records.
 - **While Redis is away**, a keyed write runs as if it carried no key, and the host logs a warning.
 - **Past `MaximumBytes`**, a request runs as if it carried no key, and an answer is not kept, so its repeat runs again.
+  Either way the host logs a warning.
 - **A host without Bitwarden.Server.Sdk.Resources' error handler** answers a different request with the same key `500`
   rather than `422`.
 

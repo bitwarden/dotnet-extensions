@@ -7,7 +7,7 @@ using Bitwarden.Server.Sdk.CryptoPrimitives;
 using Bitwarden.Server.Sdk.Errors;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using SecurityClaim = System.Security.Claims.Claim;
 
@@ -37,6 +37,8 @@ public sealed class IdempotentWritesTests
     private readonly IDataProtectionProvider _keyRing = new EphemeralDataProtectionProvider();
 
     private readonly Operation _operation = new();
+
+    private readonly RecordingLogger<IdempotentWrites> _logger = new();
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
@@ -475,7 +477,7 @@ public sealed class IdempotentWritesTests
     }
 
     [Fact]
-    public async Task AnAnswerPastTheLimit_IsNotKept()
+    public async Task AnAnswerPastTheLimit_IsNotKeptAndLogged()
     {
         _settings.MaximumBytes = Encoding.UTF8.GetByteCount(Operation.Answer) - 1;
 
@@ -487,6 +489,8 @@ public sealed class IdempotentWritesTests
         Assert.False(repeat.Response.Headers.ContainsKey(IdempotencyKeys.ReplayedHeader));
         Assert.Equal(2, _operation.Runs);
         Assert.Equal(0, _store.Completes);
+        const string expected = "A write's answer is larger than Idempotency:MaximumBytes; it is not kept, so a repeat runs again.";
+        Assert.Equal([(LogLevel.Warning, expected), (LogLevel.Warning, expected)], _logger.Recorded);
     }
 
     [Fact]
@@ -503,7 +507,7 @@ public sealed class IdempotentWritesTests
 
     // A body past the limit is run without a key rather than fingerprinted, and the operation still reads all of it.
     [Fact]
-    public async Task ABodyPastTheLimit_RunsWithoutAKey()
+    public async Task ABodyPastTheLimit_RunsWithoutAKeyAndLogged()
     {
         _settings.MaximumBytes = 10;
         const string body = "{\"name\":\"a widget name longer than ten bytes\"}";
@@ -514,6 +518,8 @@ public sealed class IdempotentWritesTests
         Assert.Equal(2, _operation.Runs);
         Assert.Equal(0, _store.Claims);
         Assert.Equal(body, _operation.LastBody);
+        const string expected = "A write's body is larger than Idempotency:MaximumBytes; it runs without its idempotency key.";
+        Assert.Equal([(LogLevel.Warning, expected), (LogLevel.Warning, expected)], _logger.Recorded);
     }
 
     [Fact]
@@ -690,7 +696,7 @@ public sealed class IdempotentWritesTests
             new WidgetService(),
             new Settings(_settings),
             new RecordSecret(Secret),
-            NullLogger<IdempotentWrites>.Instance);
+            _logger);
 
         await writes.InvokeAsync(http);
         return http;

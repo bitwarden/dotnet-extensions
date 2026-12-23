@@ -137,7 +137,7 @@ public sealed class RedisIdempotencyStoreTests(IdempotencyRedisFixture redis) : 
     [Fact]
     public async Task ConnectionNotUp_IsUnavailableWithoutAskingAndLogged()
     {
-        var logs = new Logs();
+        var logs = new RecordingLogger<RedisIdempotencyStore>();
         var asked = 0;
         var database = Intercepting<IDatabase>.Over(null, (method, args, forward) =>
         {
@@ -226,19 +226,6 @@ public sealed class RedisIdempotencyStoreTests(IdempotencyRedisFixture redis) : 
     private static string Key() => $"test-service:idempotency:{Guid.NewGuid():N}";
 
     private IDatabase Database() => redis.Database;
-
-    private sealed class Logs : ILogger<RedisIdempotencyStore>
-    {
-        public List<(LogLevel Level, string Message)> Recorded { get; } = [];
-
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-
-        public bool IsEnabled(LogLevel logLevel) => true;
-
-        public void Log<TState>(
-            LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
-            Recorded.Add((logLevel, formatter(state, exception)));
-    }
 
     /// <summary>
     /// An <typeparamref name="T"/> that passes each call to <c>intercept</c>, which answers it or forwards it to the
