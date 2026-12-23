@@ -48,6 +48,16 @@ internal sealed class IdempotentWrites(
     RecordSecret secret,
     ILogger<IdempotentWrites> logger)
 {
+    /// <summary>
+    /// The <c>Retry-After</c> of a refusal while the first request runs.
+    /// </summary>
+    internal const int RetryAfterSeconds = 1;
+
+    /// <summary>
+    /// The query parameter by which a write asks only to be checked.
+    /// </summary>
+    internal const string ValidateOnlyParameter = "validateOnly";
+
     // The first parameter of each derivation, so a storage key and a fingerprint never share an input. The version moves
     // if a derivation's parameters ever change.
     private const string StorageKeyPurpose = "bitwarden.idempotency.storage-key.v1";
@@ -178,6 +188,56 @@ internal sealed class IdempotentWrites(
             context?.UserId?.ToString() ?? "",
             context?.ProviderId?.ToString() ?? "");
 
+    /// <summary>
+    /// A keyed digest of the method, the path, the query and the body's SHA-256; or null when the body is past
+    /// <paramref name="limit"/>. Leaves the body where the operation will read it from.
+    /// </summary>
+    internal static async Task<string?> FingerprintAsync(CacheSecret secret, HttpRequest request, int limit)
+    {
+        using var bodyDigest = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+
+        request.EnableBuffering();
+        var buffer = new byte[16 * 1024];
+        long read = 0;
+
+        try
+        {
+            int count;
+            while ((count = await request.Body.ReadAsync(buffer)) > 0)
+            {
+                read += count;
+                if (read > limit)
+                {
+                    return null;
+                }
+
+                bodyDigest.AppendData(buffer, 0, count);
+            }
+        }
+        finally
+        {
+            request.Body.Position = 0;
+        }
+
+        return Derive(
+            secret,
+            FingerprintPurpose,
+            request.Method,
+            request.Path.Value ?? "",
+            request.QueryString.Value ?? "",
+            Convert.ToHexStringLower(bodyDigest.GetHashAndReset()));
+    }
+
+    /// <summary>
+    /// Whether the request asks only to be checked (<c>validateOnly=true</c>): it changes nothing, so it is answered
+    /// afresh every time rather than from a record, which could be older than the state it checks.
+    /// </summary>
+    internal static bool IsValidateOnly(HttpRequest request) =>
+        request.Query.TryGetValue(ValidateOnlyParameter, out var values)
+        && values.Count == 1
+        && bool.TryParse(values[0], out var validateOnly)
+        && validateOnly;
+
     private static string Derive(CacheSecret secret, params ReadOnlySpan<string> parameters) =>
         Convert.ToHexStringLower(CacheKey.DeriveCacheKey(secret, parameters).AsSpan());
 
@@ -252,11 +312,6 @@ internal sealed class IdempotentWrites(
             });
     }
 
-    /// <summary>
-    /// The <c>Retry-After</c> of a refusal while the first request runs.
-    /// </summary>
-    internal const int RetryAfterSeconds = 1;
-
     private static async Task ReplayAsync(HttpContext http, Record answer)
     {
         http.Response.StatusCode = answer.Status!.Value;
@@ -275,63 +330,8 @@ internal sealed class IdempotentWrites(
         }
     }
 
-    /// <summary>
-    /// A keyed digest of the method, the path, the query and the body's SHA-256; or null when the body is past
-    /// <paramref name="limit"/>. Leaves the body where the operation will read it from.
-    /// </summary>
-    internal static async Task<string?> FingerprintAsync(CacheSecret secret, HttpRequest request, int limit)
-    {
-        using var bodyDigest = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-
-        request.EnableBuffering();
-        var buffer = new byte[16 * 1024];
-        long read = 0;
-
-        try
-        {
-            int count;
-            while ((count = await request.Body.ReadAsync(buffer)) > 0)
-            {
-                read += count;
-                if (read > limit)
-                {
-                    return null;
-                }
-
-                bodyDigest.AppendData(buffer, 0, count);
-            }
-        }
-        finally
-        {
-            request.Body.Position = 0;
-        }
-
-        return Derive(
-            secret,
-            FingerprintPurpose,
-            request.Method,
-            request.Path.Value ?? "",
-            request.QueryString.Value ?? "",
-            Convert.ToHexStringLower(bodyDigest.GetHashAndReset()));
-    }
-
     private static bool IsWrite(string method) =>
         !HttpMethods.IsGet(method) && !HttpMethods.IsHead(method) && !HttpMethods.IsOptions(method) && !HttpMethods.IsTrace(method);
-
-    /// <summary>
-    /// Whether the request asks only to be checked (<c>validateOnly=true</c>): it changes nothing, so it is answered
-    /// afresh every time rather than from a record, which could be older than the state it checks.
-    /// </summary>
-    internal static bool IsValidateOnly(HttpRequest request) =>
-        request.Query.TryGetValue(ValidateOnlyParameter, out var values)
-        && values.Count == 1
-        && bool.TryParse(values[0], out var validateOnly)
-        && validateOnly;
-
-    /// <summary>
-    /// The query parameter by which a write asks only to be checked.
-    /// </summary>
-    internal const string ValidateOnlyParameter = "validateOnly";
 
     private string Seal(Record record) =>
         _sealer.Protect(JsonSerializer.Serialize(record, IdempotencyJsonContext.Default.Record));
