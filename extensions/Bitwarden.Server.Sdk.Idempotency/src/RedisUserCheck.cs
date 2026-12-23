@@ -1,3 +1,4 @@
+using Bitwarden.Server.Sdk.Resources.Caching;
 using StackExchange.Redis;
 
 namespace Bitwarden.Server.Sdk.Idempotency;
@@ -14,7 +15,6 @@ namespace Bitwarden.Server.Sdk.Idempotency;
 /// </remarks>
 internal static class RedisUserCheck
 {
-    // Compared as IHostEnvironment.IsDevelopment compares it.
     private const string DevelopmentEnvironment = "Development";
 
     // The user every connection without one of its own is.
@@ -39,7 +39,7 @@ internal static class RedisUserCheck
             return true;
         }
 
-        if (string.Equals(environmentName, DevelopmentEnvironment, StringComparison.OrdinalIgnoreCase))
+        if (!CacheSecretSetting.RequiredIn(environmentName))
         {
             return false;
         }
