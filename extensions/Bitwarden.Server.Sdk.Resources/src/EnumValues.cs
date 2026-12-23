@@ -19,7 +19,7 @@ public static class EnumValues
     public static readonly JsonNamingPolicy Naming = JsonNamingPolicy.SnakeCaseUpper;
 
     /// <summary>
-    /// The published values of an enumeration, in declaration order.
+    /// The published values of an enumeration, ordered by each member's underlying value.
     /// </summary>
     /// <param name="type">The enumeration.</param>
     public static string[] Of(Type type) => [.. Enum.GetNames(type).Select(Naming.ConvertName)];
