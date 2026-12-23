@@ -81,6 +81,16 @@ public sealed class RedisIdempotencyStoreTests(IdempotencyRedisFixture redis) : 
     }
 
     [Fact]
+    public void AConnectionStringThatDoesNotParse_IsRefusedWithoutEchoingIt()
+    {
+        var refusal = Assert.Throws<InvalidOperationException>(
+            () => RedisIdempotencyStore.Connect("127.0.0.1:1,password=first,ssl=second-half"));
+
+        Assert.Equal("Idempotency:Redis:Configuration is not a valid Redis connection string.", refusal.Message);
+        Assert.Null(refusal.InnerException);
+    }
+
+    [Fact]
     public async Task ARecordThatExpiresBetweenTheSetAndTheGet_IsTakenByTheSecondSet()
     {
         var key = Key();

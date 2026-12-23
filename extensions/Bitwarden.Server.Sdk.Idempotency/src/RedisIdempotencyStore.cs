@@ -31,9 +31,20 @@ internal sealed class RedisIdempotencyStore(
     /// its own. A connection string that doesn't parse fails here, at startup, not on a request.
     /// </summary>
     /// <param name="connectionString">The Redis configuration (<c>Idempotency:Redis:Configuration</c>).</param>
+    /// <exception cref="InvalidOperationException">The string doesn't parse. The message names the setting, never the string.</exception>
     public static Func<Task<IConnectionMultiplexer>> Connect(string connectionString)
     {
-        var configuration = ConfigurationOptions.Parse(connectionString);
+        ConfigurationOptions configuration;
+        try
+        {
+            configuration = ConfigurationOptions.Parse(connectionString);
+        }
+        catch (ArgumentException)
+        {
+            // Without the parser's exception, whose message can quote part of the string, a password included.
+            throw new InvalidOperationException($"{IdempotencyOptions.RedisConfigurationKey} is not a valid Redis connection string.");
+        }
+
         configuration.AbortOnConnectFail = false;
 
         return async () => await ConnectionMultiplexer.ConnectAsync(configuration);
