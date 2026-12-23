@@ -74,9 +74,29 @@ services.AddOptions<MessagingOptions>().BindConfiguration("");
 }
 ```
 
-If neither connection string is set the package falls back to an in-memory channel, which is useful
-for local development and testing but loses all messages on process restart. Only one backend may be
-configured at a time; setting both raises a validation error at startup.
+To reach Azure Service Bus without a shared access key, set its namespace instead of a connection
+string, and register the token credential the broker authenticates with under
+`MessageBrokerKeys.Credential`. In Azure that is usually the service's managed identity, from the
+`Azure.Identity` package:
+
+```csharp
+services.AddKeyedSingleton<TokenCredential>(MessageBrokerKeys.Credential,
+    new ManagedIdentityCredential(ManagedIdentityId.FromUserAssignedClientId(clientId)));
+```
+
+The broker has no credential of its own: a host with a namespace and no registered credential
+refuses to start.
+
+```json
+{
+    "AzureServiceBusFullyQualifiedNamespace": "bitwarden.servicebus.windows.net"
+}
+```
+
+If no backend is set the package falls back to an in-memory channel, which is useful for local
+development and testing but loses all messages on process restart. Only one backend may be
+configured at a time, and Azure Service Bus by connection string or by namespace, not both; anything
+else raises a validation error at startup.
 
 ## Broker setup
 
@@ -420,6 +440,14 @@ integrate with any OpenTelemetry-compatible pipeline.
 | `messaging.client.published.messages` | Counter | Messages published, tagged with `messaging.destination.name` and `messaging.payload.family`.                                                                                                                                                       |
 | `messaging.client.consumed.messages`  | Counter | Messages delivered to a consumer, tagged with `messaging.destination.name`, `messaging.payload.family`, and `messaging.variant.name` (wire name of the highest received variant at or below the subscriber's ceiling).                             |
 | `messaging.channel.queued.messages`   | Gauge   | Current number of messages buffered in the in-memory channel, tagged with `messaging.destination.name` and `messaging.payload.family` (one series per family on a topic that carries several).                                                     |
+
+### Readiness
+
+A host that calls `AddHealthChecks()` gets a check named `Message broker subscriptions`, added by
+`AddMessageConsumer` and `AddCommandConsumer`. It reports Degraded, naming each hosted consumer that
+isn't receiving, and is never Unhealthy. It is tagged `monitoring`: a broker outage affects every
+instance alike, so leave it out of a readiness probe that filters by tag. The check never names the
+broker or an error's text, since the probe answers without a credential.
 
 ## Serialization
 

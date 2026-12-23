@@ -33,7 +33,7 @@ sequenceDiagram
         Receiver->>Handler: Hand over the raw command
         Handler->>Consumer: Decoded envelope, fresh scope
         Consumer-->>Handler: Returns or throws
-        Handler->>Broker: Complete; after a throw, return for redelivery<br/>while MaxDeliveries allows, else dead-letter
+        Handler->>Broker: Complete, or after a throw return for redelivery<br/>while MaxDeliveries allows, else dead-letter
     else No consumer for the family
         Receiver->>Broker: Dead-letter
     end
@@ -69,7 +69,7 @@ uniquely names the receiver.
 `AddCommandConsumer<TPayload, TCeiling, TConsumer>`) registers the appropriate backend at service-resolution time
 based on `MessagingOptions`:
 
-1. `AzureServiceBusConnectionString` set → Azure Service Bus
+1. `AzureServiceBusConnectionString` or `AzureServiceBusFullyQualifiedNamespace` set → Azure Service Bus
 2. `RabbitUri` set → RabbitMQ
 3. Neither set → in-memory `System.Threading.Channels`
 
@@ -160,6 +160,24 @@ consume spans share a trace.
 Every publish counter, consume counter, queue-depth gauge, and activity tag carries
 `messaging.payload.family` alongside `messaging.destination.name`, so metrics and traces split by
 family on a topic that carries several.
+
+## Readiness
+
+`SubscriptionReadiness` holds one state for each hosted consumer, and `SubscriptionHealthCheck` reports them together:
+Healthy only when every consumer is receiving. Each arrow is an event, and each note is what the check reports while any
+consumer is in that state.
+
+```mermaid
+stateDiagram-v2
+    [*] --> NotStarted: Hosted consumer is constructed
+    NotStarted --> Receiving: Backend signals subscribed
+    NotStarted --> Failing: Stream fails before subscribing
+    Receiving --> Failing: Stream fails
+    Failing --> Receiving: Subscribes again or handles a message
+    note right of NotStarted: Check reports Degraded
+    note right of Receiving: Check reports Healthy
+    note right of Failing: Check reports Degraded
+```
 
 ## Payload versioning
 
