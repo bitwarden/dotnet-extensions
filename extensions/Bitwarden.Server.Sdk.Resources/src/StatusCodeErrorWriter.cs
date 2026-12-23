@@ -25,6 +25,9 @@ namespace Bitwarden.Server.Sdk.Resources;
 /// </remarks>
 internal static class StatusCodeErrorWriter
 {
+    // A bare 503 names no service, and the error catalog has no detail for that.
+    private const string ServiceUnavailableDetail = "The service is unavailable. Try again later.";
+
     /// <summary>
     /// Writes the error document for the status already set on the response.
     /// </summary>
@@ -75,6 +78,14 @@ internal static class StatusCodeErrorWriter
             ErrorCodes.Unauthenticated, ErrorTitles.Unauthenticated, ErrorDetails.Unauthenticated),
 
         StatusCodes.Status403Forbidden => (ErrorCodes.Forbidden, ErrorTitles.Forbidden, ErrorDetails.Forbidden),
+
+        StatusCodes.Status409Conflict => (ErrorCodes.Conflict, ErrorTitles.Conflict, ErrorDetails.Conflict),
+
+        StatusCodes.Status501NotImplemented => (
+            ErrorCodes.NotImplemented, ErrorTitles.NotImplemented, ErrorDetails.NotImplemented),
+
+        StatusCodes.Status503ServiceUnavailable => (
+            ErrorCodes.ServiceUnavailable, ErrorTitles.ServiceUnavailable, ServiceUnavailableDetail),
 
         >= StatusCodes.Status500InternalServerError => (
             ErrorCodes.InternalError, ErrorTitles.InternalError, ErrorDetails.InternalError),
