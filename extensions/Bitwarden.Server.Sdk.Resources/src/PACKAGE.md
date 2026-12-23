@@ -31,7 +31,7 @@ The package reads no settings of its own. `[SelfHostedOnly]` and `[NotSelfHosted
 ## Key concepts
 
 - **A resource and its document.** `Resource`, `ResourceDocument<T>` and the list documents wrap and
-  unwrap the envelope (`data`, `attributes`, `meta`), so a handler takes and returns plain records.
+  unwrap the envelope (`data`, `attributes`, `meta`), so a handler works with plain records.
 - **Standard operations.** `[StandardCreate]`, `[StandardReadOne]` and the rest, applied by
   `WithStandards()`, bind and validate the request before the handler runs, set the status and
   `Location`, name the operation and settle its authorization.
@@ -39,9 +39,9 @@ The package reads no settings of its own. `[SelfHostedOnly]` and `[NotSelfHosted
   stops the service at startup, every problem listed at once.
 - **Paging.** A list takes `PageNumber` and `PageSize` parameters and builds its page with
   `new Page(pageNumber, pageSize)`. A page holds at most 200 (`Page.MaximumSize`) unless the
-  operation declares more with `[MaximumPageSize(1000)]` on its `PageSize` parameter, as a list a
-  client reads whole may; binding, the farthest page a caller may ask for and the OpenAPI document
-  follow it.
+  operation declares another maximum with `[MaximumPageSize(1000)]` on its `PageSize` parameter, as
+  a list a client reads whole may; binding, the farthest page a caller may ask for and the OpenAPI
+  document follow it.
 - **Paging by cursor.** A list that pages by position takes `PageSize` and `PageAfter` parameters and
   builds a `CursorPage` from them. `query.Page(page, sort, row => row.Id)` narrows the query to the
   rows after the cursor, orders it and reads one row more than the page holds. `rows.ToCursorPage(page,
@@ -53,8 +53,8 @@ The package reads no settings of its own. `[SelfHostedOnly]` and `[NotSelfHosted
   encrypted on the client. `[Encrypted(maxLength)]` marks a member that holds it, and replaces the
   default string limit with the bound it declares, which validation enforces and the OpenAPI
   document publishes as `maxLength`. With `WellFormed = true` it also checks the value's shape
-  through the `IEncryptedStringFormat` the service registers: by default the Bitwarden server's own
-  check. Nothing in the package decrypts or logs an encrypted value.
+  through the `IEncryptedStringFormat` the service registers: by default, one based on the Bitwarden
+  server's check. Nothing in the package decrypts or logs an encrypted value.
 
 ## Getting started
 
@@ -71,7 +71,7 @@ public sealed record Widget : Resource
     [StringLength(100)]
     public required string Name { get; init; }
 
-    // Protected Data, encrypted on the person's device: stored as it arrives, never read.
+    // Protected Data, encrypted on the person's device. The service never decrypts it.
     [Encrypted(10_000)]
     public string? Notes { get; init; }
 }
@@ -106,14 +106,15 @@ public static class WidgetsEndpoints
 
 A name over 100 characters is refused `422` before the handler runs, a create answers `201` with
 `Location`, and a widget that doesn't exist answers `404` in the standard error document. The
-service calls `WidgetsEndpoints.Map` from its `MapEndpoints`, as in Service's
-[Getting started](https://github.com/bitwarden/dotnet-extensions/blob/main/extensions/Bitwarden.Server.Sdk.Service/src/PACKAGE.md#getting-started).
+service calls `WidgetsEndpoints.Map` once, when it maps its endpoints.
 
 ## Set up a host without Service
 
 In `Program.cs`:
 
 ```csharp
+using System.Text.Json.Serialization;
+using Bitwarden.Server.Sdk.Authorization;
 using Bitwarden.Server.Sdk.Resources;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -121,6 +122,13 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddStandardErrors();
 builder.Services.AddProblemDetails();
 builder.Services.AddStandardEndpoints();
+builder.Services.AddSingleton(new AuthorizationDefaults { ReadScope = "widgets.read", WriteScope = "widgets.write" });
+builder.Services.ConfigureHttpJsonOptions(options =>
+{
+    options.SerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
+    options.SerializerOptions.Converters.Add(new JsonStringEnumConverter(EnumValues.Naming));
+    options.SerializerOptions.Converters.Add(new ResourceDocumentJsonConverterFactory());
+});
 builder.Services.AddEncryptedStringFormat();
 builder.Services.AddOpenApi(options => options.DescribeResources());
 
@@ -141,10 +149,13 @@ app.Run();
   answers a bare failure status, such as a routing `404`, with it.
 - `AddEncryptedStringFormat` registers the check `[Encrypted(WellFormed = true)]` makes. An
   `IEncryptedStringFormat` the host registered before it is kept; one registered after it wins.
-- Such a host also needs what Service sets up: authentication and caller authorization (every
-  standard operation carries an authorization requirement), `IBitwardenEnvironment`, and Service's
-  serializer settings. Documents are written with the host's JSON options, so without Service's an
-  error document carries members such as `"id": null`.
+- `ConfigureHttpJsonOptions` sets the wire format. Without `ResourceDocumentJsonConverterFactory` a resource has no
+  `attributes` object, and a valid create is refused.
+- `AuthorizationDefaults` holds the scopes a read and a write demand. `RequireStandards()` stops a host with an operation
+  that isn't open to anybody and demands no scope.
+- Such a host also needs what Service sets up: authentication and caller authorization, as in
+  [Compose a host](https://github.com/bitwarden/dotnet-extensions/blob/main/extensions/Bitwarden.Server.Sdk.Authorization/src/PACKAGE.md#compose-a-host),
+  and `IBitwardenEnvironment`.
 
 ## Gotchas and constraints
 
@@ -162,8 +173,8 @@ app.Run();
   the tie-break, so page only by values the caller may see. It records the sort it was issued under
   and is refused under another, but it doesn't record the filters. Apply the operation's filters and
   its authorization to the query before `Page`, on every request.
-- **A resource's string member holds at most 255 characters** unless it declares `[StringLength]`, `[MaxLength]` or
-  `[Encrypted]`. A longer value is refused `422`.
+- **A resource's own string member holds at most 255 characters** unless it declares `[StringLength]`, `[MaxLength]` or
+  `[Encrypted]`. A longer value is refused `422`. A string in a nested object has no default limit.
 - **`[Encrypted(WellFormed = true)]` needs an `IEncryptedStringFormat`.** Validation resolves it from
   the request's services, and throws `InvalidOperationException` when none is registered. Service
   registers one; a host built without it calls `AddEncryptedStringFormat()`.
