@@ -16,6 +16,8 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Raised above the version Microsoft.IdentityModel.Tokens brings, for GHSA-jhxf-6qff-p2jg (fixed in 10.0.16). -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
     <!-- The host's environment decides whether the service cache's login must name a user of its own. -->
     <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.14" />
     <PackageReference Include="Microsoft.Extensions.Http" Version="10.0.14" />
@@ -25,6 +27,8 @@
     <PackageReference Include="StackExchange.Redis" Version="2.13.17" />
     <!-- Reads a cached answer into the generated client's type, which NSwag generates for Newtonsoft. -->
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
+    <!-- Reads which kind of key a PKCS#8 private key is. -->
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.13" />
   </ItemGroup>
 
   <ItemGroup>
