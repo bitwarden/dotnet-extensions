@@ -30,7 +30,61 @@ public sealed class ErrorResponseExceptionHandlerTests
         var (status, error) = await HandleTranslated(new InvalidOperationException("internal note"), new ToConflict());
 
         Assert.Equal(StatusCodes.Status500InternalServerError, status);
+        Assert.Equal(ErrorCodes.InternalError, error.GetProperty("code").GetString());
+        Assert.Equal(ErrorTitles.InternalError, error.GetProperty("title").GetString());
         Assert.Equal(Bitwarden.Server.Sdk.Errors.ErrorDetails.InternalError, error.GetProperty("detail").GetString());
+    }
+
+    [Fact]
+    public async Task Handle_TwoTranslatorsKnowTheException_TheFirstAnswers()
+    {
+        var (status, _) = await HandleTranslated(new LibraryRefusal(), new ToConflict(), new ToNotFound());
+
+        Assert.Equal(StatusCodes.Status409Conflict, status);
+    }
+
+    [Fact]
+    public async Task Handle_ProvidedErrors_WritesEachUnderTheStatusTheExceptionChose()
+    {
+        var context = new DefaultHttpContext();
+        context.Response.Body = new MemoryStream();
+        var exception = new ProvidedErrors(
+            StatusCodes.Status400BadRequest,
+            [new Error { Code = "first", Detail = "One." }, new Error { Code = "second", Detail = "Two." }]);
+
+        await new ErrorResponseExceptionHandler(NullLogger<ErrorResponseExceptionHandler>.Instance, [])
+            .TryHandleAsync(context, exception, TestContext.Current.CancellationToken);
+
+        context.Response.Body.Position = 0;
+        using var document = await JsonDocument.ParseAsync(context.Response.Body, cancellationToken: TestContext.Current.CancellationToken);
+        var errors = document.RootElement.GetProperty("errors");
+        Assert.Equal(StatusCodes.Status400BadRequest, context.Response.StatusCode);
+        Assert.Equal(["first", "second"], errors.EnumerateArray().Select(error => error.GetProperty("code").GetString()));
+        Assert.Equal(["One.", "Two."], errors.EnumerateArray().Select(error => error.GetProperty("detail").GetString()));
+    }
+
+    [Fact]
+    public async Task Handle_InvalidRequest_UnprocessableWithItsCodeAndPointer()
+    {
+        var (status, error) = await Handle(
+            new InvalidRequestException("A name is required.", "/data/attributes/name", ErrorCodes.FieldRequired));
+
+        Assert.Equal(StatusCodes.Status422UnprocessableEntity, status);
+        Assert.Equal(ErrorCodes.FieldRequired, error.GetProperty("code").GetString());
+        Assert.Equal("A name is required.", error.GetProperty("detail").GetString());
+        Assert.Equal("/data/attributes/name", error.GetProperty("source").GetProperty("pointer").GetString());
+    }
+
+    [Fact]
+    public async Task Handle_NotFound_NotFoundWithItsMessageAndNoErrorId()
+    {
+        var (status, error) = await Handle(new NotFoundException("No widget with that name exists."));
+
+        Assert.Equal(StatusCodes.Status404NotFound, status);
+        Assert.Equal(ErrorCodes.NotFound, error.GetProperty("code").GetString());
+        Assert.Equal(ErrorTitles.NotFound, error.GetProperty("title").GetString());
+        Assert.Equal("No widget with that name exists.", error.GetProperty("detail").GetString());
+        Assert.Equal(JsonValueKind.Null, error.GetProperty("id").ValueKind);
     }
 
     // The standards' 503, never the 500 that says this service has a bug.
@@ -204,12 +258,12 @@ public sealed class ErrorResponseExceptionHandlerTests
         return (context.Response.StatusCode, document.RootElement.GetProperty("errors")[0].Clone());
     }
 
-    private static async Task<(int Status, JsonElement Error)> HandleTranslated(Exception exception, IExceptionTranslator translator)
+    private static async Task<(int Status, JsonElement Error)> HandleTranslated(Exception exception, params IExceptionTranslator[] translators)
     {
         var context = new DefaultHttpContext();
         context.Response.Body = new MemoryStream();
 
-        await new ErrorResponseExceptionHandler(NullLogger<ErrorResponseExceptionHandler>.Instance, [translator])
+        await new ErrorResponseExceptionHandler(NullLogger<ErrorResponseExceptionHandler>.Instance, translators)
             .TryHandleAsync(context, exception, TestContext.Current.CancellationToken);
 
         context.Response.Body.Position = 0;
@@ -219,6 +273,13 @@ public sealed class ErrorResponseExceptionHandlerTests
     }
 
     private sealed class LibraryRefusal : Exception;
+
+    private sealed class ProvidedErrors(int statusCode, IReadOnlyList<Error> errors) : Exception, IProvideErrors
+    {
+        public int StatusCode => statusCode;
+
+        public IReadOnlyList<Error> Errors => errors;
+    }
 
     private sealed class StartedResponse : Microsoft.AspNetCore.Http.Features.HttpResponseFeature
     {
@@ -245,5 +306,10 @@ public sealed class ErrorResponseExceptionHandlerTests
     private sealed class ToConflict : IExceptionTranslator
     {
         public Exception? Translate(Exception exception) => exception is LibraryRefusal ? new ConflictException() : null;
+    }
+
+    private sealed class ToNotFound : IExceptionTranslator
+    {
+        public Exception? Translate(Exception exception) => exception is LibraryRefusal ? new NotFoundException() : null;
     }
 }
