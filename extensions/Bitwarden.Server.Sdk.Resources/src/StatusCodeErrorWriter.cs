@@ -47,6 +47,7 @@ internal static class StatusCodeErrorWriter
                 [
                     new Error
                     {
+                        Id = status >= StatusCodes.Status500InternalServerError ? http.TraceIdentifier : null,
                         Status = status.ToString(),
                         Code = code,
                         Title = title,

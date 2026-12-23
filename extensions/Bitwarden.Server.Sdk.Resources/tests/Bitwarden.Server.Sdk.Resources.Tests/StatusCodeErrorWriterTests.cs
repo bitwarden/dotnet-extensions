@@ -46,9 +46,20 @@ public sealed class StatusCodeErrorWriterTests
         Assert.Equal(detail, error.GetProperty("detail").GetString());
     }
 
+    [Theory]
+    [InlineData(StatusCodes.Status500InternalServerError, "trace-1")]
+    [InlineData(StatusCodes.Status503ServiceUnavailable, "trace-1")]
+    [InlineData(StatusCodes.Status404NotFound, null)]
+    public async Task Write_Status_CarriesTheErrorIdOnlyForAFault(int status, string? id)
+    {
+        var error = await Write(status, HttpMethods.Get);
+
+        Assert.Equal(id, error.GetProperty("id").GetString());
+    }
+
     private static async Task<JsonElement> Write(int status, string method)
     {
-        var http = new DefaultHttpContext();
+        var http = new DefaultHttpContext { TraceIdentifier = "trace-1" };
         http.Request.Method = method;
         http.Response.StatusCode = status;
         http.Response.Body = new MemoryStream();
