@@ -3,6 +3,7 @@ using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Containers;
 using DotNet.Testcontainers.Networks;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 
 namespace Bitwarden.Server.Sdk.MessageBroker.Tests;
@@ -107,6 +108,53 @@ public class AzureServiceBusBehaviorTests : BehaviorTests
         TrySetupDroppableBrokerAsync() =>
         Task.FromResult<(Dictionary<string, string?>, Func<Task>)?>(
             (CreateBrokerDownConfig()!, () => Task.CompletedTask));
+
+    [Fact(Timeout = 60 * 1000)]
+    public async Task HostedConsumerOnAQuietSubscription_IsReportedHealthy()
+    {
+        var host = await BuildHostAsync(services =>
+        {
+            services.AddHealthChecks();
+            services.AddSingleton<ItemRecorder>();
+            services.AddMessageConsumer<MyItemPayload, MyItem, RecordingItemConsumer>(TopicName, SubscriptionName);
+        });
+
+        var report = await WaitForHealthAsync(host, report => report.Status == HealthStatus.Healthy);
+
+        Assert.Equal(HealthStatus.Healthy, report.Status);
+        Assert.Empty(host.Services.GetRequiredService<ItemRecorder>().Received);
+    }
+
+    [Fact(Timeout = 60 * 1000)]
+    public async Task HostedConsumerThatCannotReachTheBroker_IsReportedFailing()
+    {
+        var failing = $"'{SubscriptionKey}' cannot receive from the message broker, and is trying again.";
+        var host = await BuildHostAsync(CreateBrokerDownConfig(), services =>
+        {
+            services.AddHealthChecks();
+            services.AddSingleton<ItemRecorder>();
+            services.AddMessageConsumer<MyItemPayload, MyItem, RecordingItemConsumer>(TopicName, SubscriptionName);
+        });
+
+        var report = await WaitForHealthAsync(host, report => report.Entries.Single().Value.Description == failing);
+
+        Assert.Equal(HealthStatus.Degraded, report.Status);
+        Assert.Equal(failing, report.Entries.Single().Value.Description);
+    }
+
+    private static async Task<HealthReport> WaitForHealthAsync(IHost host, Func<HealthReport, bool> reached)
+    {
+        var health = host.Services.GetRequiredService<HealthCheckService>();
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(40);
+        var report = await health.CheckHealthAsync(TestContext.Current.CancellationToken);
+        while (!reached(report) && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(200, TestContext.Current.CancellationToken);
+            report = await health.CheckHealthAsync(TestContext.Current.CancellationToken);
+        }
+
+        return report;
+    }
 
     [Fact(Timeout = 60 * 1000)]
     public async Task OversizedMessageThrows()
@@ -252,7 +300,7 @@ public class AzureServiceBusFixture : IAsyncLifetime
     private string? _configFile;
 
     private const string SqlPassword = "Password!123";
-    private const string SqlAlias = "sqledge";
+    private const string SqlAlias = "sqlserver";
 
     public string GetConnectionString()
     {
@@ -266,7 +314,7 @@ public class AzureServiceBusFixture : IAsyncLifetime
         await _network.CreateAsync(TestContext.Current.CancellationToken);
 
         _sqlContainer = new ContainerBuilder()
-            .WithImage("mcr.microsoft.com/azure-sql-edge")
+            .WithImage(ServiceBusTestEmulator.SqlServerImage)
             .WithEnvironment("ACCEPT_EULA", "Y")
             .WithEnvironment("MSSQL_SA_PASSWORD", SqlPassword)
             .WithNetwork(_network)
@@ -497,7 +545,7 @@ public class AzureServiceBusFixture : IAsyncLifetime
             """);
 
         _emulatorContainer = new ContainerBuilder()
-            .WithImage("mcr.microsoft.com/azure-messaging/servicebus-emulator:latest")
+            .WithImage(ServiceBusTestEmulator.EmulatorImage)
             .WithEnvironment("ACCEPT_EULA", "Y")
             .WithEnvironment("SQL_SERVER", SqlAlias)
             .WithEnvironment("MSSQL_SA_PASSWORD", SqlPassword)
