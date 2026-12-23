@@ -13,6 +13,16 @@
           "Microsoft.Azure.Amqp": "2.7.0"
         }
       },
+      "Bitwarden.Server.Sdk.Infrastructure": {
+        "type": "Direct",
+        "requested": "[0.2.0, )",
+        "resolved": "0.2.0",
+        "contentHash": "pcL4cFt4Yn2fLvFkn97t0qB7YrCmMShlhOrbHnvXTbXFzBVkMzuHEorREn4AemO6bdgqP/bDzcYTuzOtJRDNeg==",
+        "dependencies": {
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.14",
+          "Microsoft.Extensions.Options": "10.0.14"
+        }
+      },
       "Microsoft.Extensions.DependencyInjection.Abstractions": {
         "type": "Direct",
         "requested": "[10.0.14, )",
@@ -192,13 +202,6 @@
         "type": "Transitive",
         "resolved": "8.0.0",
         "contentHash": "7mu9v0QDv66ar3DpGSZHg9NuNcxDaaAcnMULuZlaTpP9+hwXhrxNGsF5GmLkSHxFdb5bBc1TzeujsRgTrPWi+Q=="
-      },
-      "bitwarden.server.sdk.infrastructure": {
-        "type": "Project",
-        "dependencies": {
-          "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.14, )",
-          "Microsoft.Extensions.Options": "[10.0.14, )"
-        }
       }
     }
   }
