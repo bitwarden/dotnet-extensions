@@ -29,8 +29,7 @@ public static class EnumValues
     /// </summary>
     /// <param name="type">The enumeration.</param>
     /// <param name="value">The value as the caller sent it.</param>
-    public static bool Recognises(Type type, string value) =>
-        Of(type).Contains(value, StringComparer.OrdinalIgnoreCase);
+    public static bool Recognises(Type type, string value) => TryParse(type, value, out _);
 
     /// <summary>
     /// Reads a value on the wire back into the member it names.
