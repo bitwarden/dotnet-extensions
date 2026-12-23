@@ -20,11 +20,11 @@ references without ASP.NET Core. Publishing the mark in a service's contract liv
   the body as its SHA-256.
 - **The secret.** `RecordSecret` reads `Idempotency:RecordSecret` as the host starts. Without a Redis, records never
   leave the process, so an unset secret is `CacheSecret.Development`.
-- **Claim, then complete or release.** `IIdempotencyStore.ClaimAsync` stores a pending record with a nonce for
-  `Lease`, so only the request that holds it releases it. A completed answer replaces it for `Retention`; a `5xx`, an
-  exception or an answer past `MaximumBytes` (`CapturingStream.Overflowed`) releases it. `ClaimOutcome.Unavailable`,
-  which the Redis store returns, with a warning, while it is not connected and on a `RedisException` or timeout, runs
-  the request without a key.
+- **Claim, then complete or release.** `IIdempotencyStore.ClaimAsync` stores a pending record with a nonce for `Lease`,
+  so only the request that holds it releases it. Nothing renews the lease. A completed answer replaces it for
+  `Retention`, unless another write has claimed the key since; a `5xx`, an exception or an answer past `MaximumBytes`
+  (`CapturingStream.Overflowed`) releases it. `ClaimOutcome.Unavailable`, which the Redis store returns, with a warning,
+  while it is not connected and on a `RedisException` or timeout, runs the request without a key.
 - **The `409` is written, not thrown,** because the exception handler would clear `Retry-After`.
 - **Sealing.** Purpose `Bitwarden.Server.Sdk.Service.Idempotency.v1`, then the record's storage key as a sub-purpose, so
   a record moved to another key can't be opened there. The purpose isn't this package's name, and must stay as it is, or

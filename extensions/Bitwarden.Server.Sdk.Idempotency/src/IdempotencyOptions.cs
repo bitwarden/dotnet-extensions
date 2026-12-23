@@ -41,8 +41,8 @@ public sealed class IdempotencyOptions
     public TimeSpan Retention { get; set; } = TimeSpan.FromMinutes(10);
 
     /// <summary>
-    /// How long a write in progress holds its key: a repeat meanwhile is refused <c>409</c>; one after, should the
-    /// instance running it have stopped, is done again.
+    /// How long a write in progress holds its key: a repeat meanwhile is refused <c>409</c>; one after is done again,
+    /// even while the first still runs. Set it longer than the slowest marked operation takes. 2 minutes by default.
     /// </summary>
     public TimeSpan Lease { get; set; } = TimeSpan.FromMinutes(2);
 

@@ -35,10 +35,37 @@ public sealed class RedisIdempotencyStoreTests(IdempotencyRedisFixture redis) : 
         var key = Key();
         await first.ClaimAsync(key, "pending", TimeSpan.FromMinutes(1));
 
-        await first.CompleteAsync(key, "answer", TimeSpan.FromMinutes(5));
+        await first.CompleteAsync(key, "pending", "answer", TimeSpan.FromMinutes(5));
         var found = await second.ClaimAsync(key, "again", TimeSpan.FromMinutes(1));
 
         Assert.Equal("answer", found.Existing);
+        Assert.InRange((await Database().KeyTimeToLiveAsync(key))!.Value, TimeSpan.FromMinutes(4), TimeSpan.FromMinutes(5));
+    }
+
+    [Fact]
+    public async Task Complete_AfterAnotherClaimedTheKey_LeavesTheirs()
+    {
+        using var store = Store();
+        var key = Key();
+        await store.ClaimAsync(key, "second", TimeSpan.FromMinutes(1));
+
+        await store.CompleteAsync(key, "first", "first answer", TimeSpan.FromMinutes(5));
+        Assert.Equal("second", (string?)await Database().StringGetAsync(key));
+
+        await store.CompleteAsync(key, "second", "second answer", TimeSpan.FromMinutes(5));
+        await store.CompleteAsync(key, "first", "first answer", TimeSpan.FromMinutes(5));
+        Assert.Equal("second answer", (string?)await Database().StringGetAsync(key));
+    }
+
+    [Fact]
+    public async Task Complete_AfterTheLeaseEndedAndNobodyClaimed_IsKept()
+    {
+        using var store = Store();
+        var key = Key();
+
+        await store.CompleteAsync(key, "pending", "answer", TimeSpan.FromMinutes(5));
+
+        Assert.Equal("answer", (string?)await Database().StringGetAsync(key));
         Assert.InRange((await Database().KeyTimeToLiveAsync(key))!.Value, TimeSpan.FromMinutes(4), TimeSpan.FromMinutes(5));
     }
 
@@ -76,7 +103,7 @@ public sealed class RedisIdempotencyStoreTests(IdempotencyRedisFixture redis) : 
             NullLogger<RedisIdempotencyStore>.Instance);
 
         Assert.Equal(ClaimOutcome.Unavailable, (await store.ClaimAsync(Key(), "pending", TimeSpan.FromMinutes(1))).Outcome);
-        await store.CompleteAsync(Key(), "answer", TimeSpan.FromMinutes(1));
+        await store.CompleteAsync(Key(), "pending", "answer", TimeSpan.FromMinutes(1));
         await store.ReleaseAsync(Key(), "pending");
     }
 
@@ -129,7 +156,7 @@ public sealed class RedisIdempotencyStoreTests(IdempotencyRedisFixture redis) : 
     {
         using var store = Failing(failure);
 
-        await store.CompleteAsync(Key(), "answer", TimeSpan.FromMinutes(1));
+        await store.CompleteAsync(Key(), "pending", "answer", TimeSpan.FromMinutes(1));
         await store.ReleaseAsync(Key(), "pending");
     }
 
@@ -149,7 +176,7 @@ public sealed class RedisIdempotencyStoreTests(IdempotencyRedisFixture redis) : 
             logs);
 
         Assert.Equal(ClaimOutcome.Unavailable, (await store.ClaimAsync(Key(), "pending", TimeSpan.FromMinutes(1))).Outcome);
-        await store.CompleteAsync(Key(), "answer", TimeSpan.FromMinutes(1));
+        await store.CompleteAsync(Key(), "pending", "answer", TimeSpan.FromMinutes(1));
         await store.ReleaseAsync(Key(), "pending");
         Assert.Equal(0, asked);
         Assert.Equal(

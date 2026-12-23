@@ -19,9 +19,10 @@ internal interface IIdempotencyStore
     ValueTask<Claim> ClaimAsync(string key, string pending, TimeSpan lease);
 
     /// <summary>
-    /// Replaces what <paramref name="key"/> holds with the write's answer.
+    /// Keeps the write's answer under <paramref name="key"/>, if it still holds <paramref name="pending"/> or holds
+    /// nothing.
     /// </summary>
-    ValueTask CompleteAsync(string key, string answer, TimeSpan retention);
+    ValueTask CompleteAsync(string key, string pending, string answer, TimeSpan retention);
 
     /// <summary>
     /// Lets go of <paramref name="key"/>, if it still holds <paramref name="pending"/>: the write failed.

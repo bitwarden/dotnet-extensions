@@ -288,7 +288,7 @@ internal sealed class IdempotentWrites(
             Body = capture.Captured,
         };
 
-        await store.CompleteAsync(key, Seal(key, answer), settings.Retention);
+        await store.CompleteAsync(key, pending, Seal(key, answer), settings.Retention);
     }
 
     /// <summary>

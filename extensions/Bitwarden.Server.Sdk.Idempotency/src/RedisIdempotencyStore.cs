@@ -16,6 +16,16 @@ internal sealed class RedisIdempotencyStore(
     Func<Task<IConnectionMultiplexer>> connect,
     ILogger<RedisIdempotencyStore> logger) : IIdempotencyStore, IDisposable
 {
+    // Kept only over this write's own pending record, or none: once its lease ended, another write may hold the key.
+    private const string CompleteIfHeld = """
+        local held = redis.call('GET', KEYS[1])
+        if held == false or held == ARGV[1] then
+            redis.call('SET', KEYS[1], ARGV[2], 'PX', ARGV[3])
+            return 1
+        end
+        return 0
+        """;
+
     // Deleted only while it still holds this write's own pending record: never another's, nor an answer.
     private const string ReleaseIfHeld = """
         if redis.call('GET', KEYS[1]) == ARGV[1] then
@@ -84,7 +94,7 @@ internal sealed class RedisIdempotencyStore(
         }
     }
 
-    public async ValueTask CompleteAsync(string key, string answer, TimeSpan retention)
+    public async ValueTask CompleteAsync(string key, string pending, string answer, TimeSpan retention)
     {
         try
         {
@@ -95,7 +105,10 @@ internal sealed class RedisIdempotencyStore(
                 return;
             }
 
-            await database.StringSetAsync(key, answer, retention);
+            await database.ScriptEvaluateAsync(
+                CompleteIfHeld,
+                [new RedisKey(key)],
+                [new RedisValue(pending), new RedisValue(answer), (long)retention.TotalMilliseconds]);
         }
         catch (Exception failure) when (failure is RedisException or TimeoutException)
         {

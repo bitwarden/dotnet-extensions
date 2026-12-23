@@ -45,12 +45,12 @@ internal sealed class MemoryIdempotencyStore(TimeProvider time) : IIdempotencySt
         }
     }
 
-    public ValueTask CompleteAsync(string key, string answer, TimeSpan retention)
+    public ValueTask CompleteAsync(string key, string pending, string answer, TimeSpan retention)
     {
         lock (_lock)
         {
             var now = time.GetUtcNow();
-            if (_entries.ContainsKey(key) || Make(now))
+            if (_entries.TryGetValue(key, out var held) ? held.Value == pending || held.Expires <= now : Make(now))
             {
                 _entries[key] = (answer, now + retention, false);
             }

@@ -184,7 +184,7 @@ public sealed class IdempotencyServiceCollectionExtensionsTests
     {
         public ValueTask<Claim> ClaimAsync(string key, string pending, TimeSpan lease) => ValueTask.FromResult(Claim.Unavailable);
 
-        public ValueTask CompleteAsync(string key, string answer, TimeSpan retention) => ValueTask.CompletedTask;
+        public ValueTask CompleteAsync(string key, string pending, string answer, TimeSpan retention) => ValueTask.CompletedTask;
 
         public ValueTask ReleaseAsync(string key, string pending) => ValueTask.CompletedTask;
     }

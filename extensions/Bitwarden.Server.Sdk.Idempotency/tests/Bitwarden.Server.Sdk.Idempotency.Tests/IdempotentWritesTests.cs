@@ -846,12 +846,12 @@ public sealed class IdempotentWritesTests
             return inner.ClaimAsync(key, pending, lease);
         }
 
-        public ValueTask CompleteAsync(string key, string answer, TimeSpan retention)
+        public ValueTask CompleteAsync(string key, string pending, string answer, TimeSpan retention)
         {
             Completes++;
             LastRetention = retention;
             LastAnswer = answer;
-            return inner.CompleteAsync(key, answer, retention);
+            return inner.CompleteAsync(key, pending, answer, retention);
         }
 
         public ValueTask ReleaseAsync(string key, string pending)
@@ -867,7 +867,7 @@ public sealed class IdempotentWritesTests
 
         public ValueTask<Claim> ClaimAsync(string key, string pending, TimeSpan lease) => ValueTask.FromResult(Claim.Unavailable);
 
-        public ValueTask CompleteAsync(string key, string answer, TimeSpan retention)
+        public ValueTask CompleteAsync(string key, string pending, string answer, TimeSpan retention)
         {
             Completes++;
             return ValueTask.CompletedTask;
@@ -880,7 +880,7 @@ public sealed class IdempotentWritesTests
     {
         public ValueTask<Claim> ClaimAsync(string key, string pending, TimeSpan lease) => ValueTask.FromResult(Claim.Found(existing));
 
-        public ValueTask CompleteAsync(string key, string answer, TimeSpan retention) => ValueTask.CompletedTask;
+        public ValueTask CompleteAsync(string key, string pending, string answer, TimeSpan retention) => ValueTask.CompletedTask;
 
         public ValueTask ReleaseAsync(string key, string pending) => ValueTask.CompletedTask;
     }

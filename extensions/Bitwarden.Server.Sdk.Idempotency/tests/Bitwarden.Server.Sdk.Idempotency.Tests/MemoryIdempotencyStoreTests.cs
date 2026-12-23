@@ -43,12 +43,57 @@ public sealed class MemoryIdempotencyStoreTests
         var store = new MemoryIdempotencyStore(clock);
         await store.ClaimAsync("k", "pending", Lease);
 
-        await store.CompleteAsync("k", "answer", TimeSpan.FromHours(24));
+        await store.CompleteAsync("k", "pending", "answer", TimeSpan.FromHours(24));
         clock.Advance(TimeSpan.FromHours(23));
 
         Assert.Equal("answer", (await store.ClaimAsync("k", "again", Lease)).Existing);
         clock.Advance(TimeSpan.FromHours(1));
         Assert.Equal(ClaimOutcome.Held, (await store.ClaimAsync("k", "again", Lease)).Outcome);
+    }
+
+    [Fact]
+    public async Task Complete_AfterAnotherClaimedTheKey_LeavesTheirs()
+    {
+        var clock = new Clock();
+        var store = new MemoryIdempotencyStore(clock);
+        await store.ClaimAsync("k", "first", Lease);
+        clock.Advance(Lease);
+        await store.ClaimAsync("k", "second", Lease);
+
+        await store.CompleteAsync("k", "first", "first answer", TimeSpan.FromHours(24));
+        Assert.Equal("second", (await store.ClaimAsync("k", "x", Lease)).Existing);
+
+        await store.CompleteAsync("k", "second", "second answer", TimeSpan.FromHours(24));
+        await store.CompleteAsync("k", "first", "first answer", TimeSpan.FromHours(24));
+        Assert.Equal("second answer", (await store.ClaimAsync("k", "x", Lease)).Existing);
+    }
+
+    [Fact]
+    public async Task Complete_AfterTheLeaseEndedAndNobodyClaimed_IsKept()
+    {
+        var clock = new Clock();
+        var store = new MemoryIdempotencyStore(clock);
+        await store.ClaimAsync("k", "pending", Lease);
+        clock.Advance(Lease);
+
+        await store.CompleteAsync("k", "pending", "answer", TimeSpan.FromHours(24));
+
+        Assert.Equal("answer", (await store.ClaimAsync("k", "x", Lease)).Existing);
+    }
+
+    [Fact]
+    public async Task Complete_AfterAnothersClaimExpired_IsKept()
+    {
+        var clock = new Clock();
+        var store = new MemoryIdempotencyStore(clock);
+        await store.ClaimAsync("k", "first", Lease);
+        clock.Advance(Lease);
+        await store.ClaimAsync("k", "second", Lease);
+        clock.Advance(Lease);
+
+        await store.CompleteAsync("k", "first", "first answer", TimeSpan.FromHours(24));
+
+        Assert.Equal("first answer", (await store.ClaimAsync("k", "x", Lease)).Existing);
     }
 
     [Fact]
@@ -69,7 +114,7 @@ public sealed class MemoryIdempotencyStoreTests
     {
         var store = new MemoryIdempotencyStore(new Clock());
         await store.ClaimAsync("k", "mine", Lease);
-        await store.CompleteAsync("k", "answer", TimeSpan.FromHours(24));
+        await store.CompleteAsync("k", "mine", "answer", TimeSpan.FromHours(24));
 
         await store.ReleaseAsync("k", "mine");
 
@@ -98,7 +143,7 @@ public sealed class MemoryIdempotencyStoreTests
         for (var key = 0; key <= MemoryIdempotencyStore.MaximumEntries; key++)
         {
             await store.ClaimAsync($"k{key}", "pending", Lease);
-            await store.CompleteAsync($"k{key}", "answer", TimeSpan.FromMinutes(2 + key));
+            await store.CompleteAsync($"k{key}", "pending", "answer", TimeSpan.FromMinutes(2 + key));
         }
 
         Assert.Equal(ClaimOutcome.Held, (await store.ClaimAsync("k0", "again", Lease)).Outcome);
@@ -116,7 +161,7 @@ public sealed class MemoryIdempotencyStoreTests
         for (var key = 0; key < MemoryIdempotencyStore.MaximumEntries; key++)
         {
             await store.ClaimAsync($"k{key}", "pending", Lease);
-            await store.CompleteAsync($"k{key}", "answer", TimeSpan.FromHours(24));
+            await store.CompleteAsync($"k{key}", "pending", "answer", TimeSpan.FromHours(24));
         }
 
         var repeat = await store.ClaimAsync("running", "again", Lease);
@@ -151,7 +196,7 @@ public sealed class MemoryIdempotencyStoreTests
         for (var key = 0; key < MemoryIdempotencyStore.MaximumEntries - 1; key++)
         {
             await store.ClaimAsync($"k{key}", "pending", Lease);
-            await store.CompleteAsync($"k{key}", "answer", TimeSpan.FromHours(1) + TimeSpan.FromMinutes(key));
+            await store.CompleteAsync($"k{key}", "pending", "answer", TimeSpan.FromHours(1) + TimeSpan.FromMinutes(key));
         }
 
         clock.Advance(Lease);
@@ -172,7 +217,7 @@ public sealed class MemoryIdempotencyStoreTests
             await store.ClaimAsync($"k{key}", "pending", Lease);
         }
 
-        await store.CompleteAsync("late", "answer", TimeSpan.FromHours(24));
+        await store.CompleteAsync("late", "pending", "answer", TimeSpan.FromHours(24));
         await store.ReleaseAsync("k0", "pending");
 
         Assert.Equal(ClaimOutcome.Held, (await store.ClaimAsync("late", "again", Lease)).Outcome);
