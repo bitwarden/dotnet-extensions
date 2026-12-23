@@ -7,12 +7,13 @@ namespace Bitwarden.Server.Sdk.Idempotency;
 /// The secret records' storage keys and request fingerprints are derived with, read from
 /// <see cref="IdempotencyOptions.RecordSecretKey"/>.
 /// </summary>
-internal sealed class RecordSecret
+/// <param name="value">The secret (<see cref="Read"/>).</param>
+internal sealed class RecordSecret(CacheSecret value)
 {
     /// <summary>
     /// The secret, or <see cref="CacheSecret.Development"/> when none is configured and none is required.
     /// </summary>
-    public CacheSecret Value { get; set; }
+    public CacheSecret Value { get; } = value;
 
     /// <summary>
     /// Reads the configured secret, required outside <c>Development</c> when a Redis connection is configured.

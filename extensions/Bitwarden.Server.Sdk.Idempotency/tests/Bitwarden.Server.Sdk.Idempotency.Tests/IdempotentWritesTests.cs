@@ -689,7 +689,7 @@ public sealed class IdempotentWritesTests
             keyRing ?? _keyRing,
             new WidgetService(),
             new Settings(_settings),
-            Options.Create(new RecordSecret { Value = Secret }),
+            new RecordSecret(Secret),
             NullLogger<IdempotentWrites>.Instance);
 
         await writes.InvokeAsync(http);

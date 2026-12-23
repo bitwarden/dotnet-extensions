@@ -159,7 +159,7 @@ public sealed class IdempotencyServiceCollectionExtensionsTests
     {
         using var provider = Build(new Dictionary<string, string?> { ["Idempotency:RecordSecret"] = Secret });
 
-        Assert.Equal(Secret, provider.GetRequiredService<IOptions<RecordSecret>>().Value.Value.ToBase64());
+        Assert.Equal(Secret, provider.GetRequiredService<RecordSecret>().Value.ToBase64());
     }
 
     private static ServiceProvider Build(Dictionary<string, string?> settings, bool sharedKeyRing = false, string environment = "Development")

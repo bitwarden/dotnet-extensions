@@ -36,12 +36,14 @@ public static class IdempotencyServiceCollectionExtensions
     {
         services.AddOptions<IdempotencyOptions>().Bind(configuration.GetSection(IdempotencyOptions.Section));
 
-        services.AddOptions<RecordSecret>()
-            .Configure<IConfiguration, IHostEnvironment>((secret, configured, environment) =>
-                secret.Value = RecordSecret.Read(
-                    configured[IdempotencyOptions.RecordSecretKey],
-                    configured[IdempotencyOptions.RedisConfigurationKey],
-                    environment.EnvironmentName));
+        services.TryAddSingleton(provider =>
+        {
+            var configured = provider.GetRequiredService<IConfiguration>();
+            return new RecordSecret(RecordSecret.Read(
+                configured[IdempotencyOptions.RecordSecretKey],
+                configured[IdempotencyOptions.RedisConfigurationKey],
+                provider.GetRequiredService<IHostEnvironment>().EnvironmentName));
+        });
 
         // Made as the host starts, so a Redis user or record secret it refuses stops the host, not the first keyed write.
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, IdempotencyStartupCheck>(provider =>
@@ -50,7 +52,7 @@ public static class IdempotencyServiceCollectionExtensions
                 provider.GetRequiredService<IConfiguration>()[IdempotencyOptions.RedisConfigurationKey],
                 IdempotencyOptions.RedisConfigurationKey,
                 provider.GetRequiredService<IHostEnvironment>().EnvironmentName);
-            _ = provider.GetRequiredService<IOptions<RecordSecret>>().Value;
+            provider.GetRequiredService<RecordSecret>();
             return new IdempotencyStartupCheck();
         }));
 

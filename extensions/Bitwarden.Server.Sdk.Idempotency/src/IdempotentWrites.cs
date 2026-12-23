@@ -45,7 +45,7 @@ internal sealed class IdempotentWrites(
     IDataProtectionProvider protection,
     IServiceIdentity identity,
     IOptionsMonitor<IdempotencyOptions> options,
-    IOptions<RecordSecret> secret,
+    RecordSecret secret,
     ILogger<IdempotentWrites> logger)
 {
     // The first parameter of each derivation, so a storage key and a fingerprint never share an input. The version moves
@@ -86,7 +86,7 @@ internal sealed class IdempotentWrites(
                 StatusCodes.Status400BadRequest);
         }
 
-        if (await FingerprintAsync(secret.Value.Value, http.Request, settings.MaximumBytes) is not { } fingerprint)
+        if (await FingerprintAsync(secret.Value, http.Request, settings.MaximumBytes) is not { } fingerprint)
         {
             await next(http);
             return;
@@ -94,7 +94,7 @@ internal sealed class IdempotentWrites(
 
         var caller = http.User.FindFirst(InternalCaller.ClientClaim)!.Value;
         var key = StorageKey(
-            secret.Value.Value, identity.Name, caller, values[0]!, http.RequestServices?.GetService(typeof(IContext)) as IContext);
+            secret.Value, identity.Name, caller, values[0]!, http.RequestServices?.GetService(typeof(IContext)) as IContext);
         var pending = Seal(new Record { Fingerprint = fingerprint, Nonce = Guid.NewGuid().ToString("N") });
         var claim = await store.ClaimAsync(key, pending, settings.Lease);
 
