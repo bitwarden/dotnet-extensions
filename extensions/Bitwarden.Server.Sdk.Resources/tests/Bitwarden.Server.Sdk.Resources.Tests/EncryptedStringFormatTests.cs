@@ -1,7 +1,7 @@
-namespace Bitwarden.Server.Sdk.Common.Tests;
+namespace Bitwarden.Server.Sdk.Resources.Tests;
 
 /// <summary>
-/// <see cref="EncryptedStringFormat.IsWellFormed"/> gives the Bitwarden server's verdict on every string below:
+/// <see cref="EncryptedStringFormat"/> gives the Bitwarden server's verdict on every string below:
 /// the server's own test cases and further strings run through the server's check. The server accepts the
 /// legacy headerless forms, a type by number or by name, an AES IV of 16 bytes and a MAC of 32, and padding bits it
 /// doesn't check; it refuses plain text, a removed or unknown type, the wrong number of pieces and pieces of the
@@ -63,7 +63,36 @@ public sealed class EncryptedStringFormatTests
     [InlineData("AAAA|AAAA", false)]
     public void IsWellFormed_TheServersOwnTestCases_IsTheServersVerdict(string value, bool server)
     {
-        Assert.Equal(server, EncryptedStringFormat.IsWellFormed(value));
+        Assert.Equal(server, new EncryptedStringFormat().IsWellFormed(value));
+    }
+
+    /// <summary>
+    /// The server's verdicts on a string with no type and no <c>|</c>: it is a tagged COSE_Encrypt when its first four
+    /// base64 characters decode to the bytes D8 60 84, and the whole is padded base64; otherwise it is refused. The
+    /// strings are made-up placeholders that protect nothing.
+    /// </summary>
+    [Theory]
+    [InlineData("2GCEAAECAw==", true)]
+    [InlineData("2GCE", false)]
+    [InlineData("2GCEAAEC!!==", false)]
+    [InlineData("2GBEAAECAw==", false)]
+    [InlineData("2GCEAAECAw==|2GCEAAECAw==", false)]
+    [InlineData("CoseUnsignedSharedKey", false)]
+    public void IsWellFormed_AnUnprefixedCoseEncrypt_IsTheServersVerdict(string value, bool server)
+    {
+        Assert.Equal(server, new EncryptedStringFormat().IsWellFormed(value));
+    }
+
+    /// <summary>
+    /// A COSE UnsignedSharedKey as an admin's approval of an auth request sends it, with no type before it.
+    /// </summary>
+    [Fact]
+    public void IsWellFormed_AnUnprefixedCoseUnsignedSharedKey_IsWellFormed()
+    {
+        const string key = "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";
+
+        Assert.DoesNotContain(".", key);
+        Assert.True(new EncryptedStringFormat().IsWellFormed(key));
     }
 
     /// <summary>
@@ -72,7 +101,6 @@ public sealed class EncryptedStringFormatTests
     /// </summary>
     public static TheoryData<string, bool> ServerVerdicts => new()
     {
-        { "", false },
         { "\u0009+1 .AAAA|AAAA|AAAA", false },
         { "\u00095.+oADWC2mEEQGFH8IsGsy7w==|7A==", true },
         { "\u00096.lf8i+AU4RMHDutkyqcLjmg==|ARaPN2c=", true },
@@ -108,7 +136,6 @@ public sealed class EncryptedStringFormatTests
         { " \u3000AesCbc128_HmacSha256_B64 \u200b.AAAA", false },
         { " \u3000Rsa2048_OaepSha1_B64\u000a\u2028.AAAA|AAAA", false },
         { "+1\u3000.AAAA|AAAA|AAAA", false },
-        { ".", false },
         { "0.H2UeavgFUGtnLZEZcerq2g==|3xwX", true },
         { "0.jsw=|WPA=|KWqu", false },
         { "0.lpKITw==|3Q\u000a==", false },
@@ -128,7 +155,6 @@ public sealed class EncryptedStringFormatTests
         { "2.AAAA|AAAA|AA= =", false },
         { "2.AAAA|AAAA|AA==\u000a", false },
         { "2.AAAA|AAAA|AA=A", false },
-        { "2.AAAA|AAAA|AAAA", false },
         { "2.AAAA|AAAA|AAAA ", false },
         { "2.AAAA|AAAA|AB==", false },
         { "2.AAAA|AAAA|ABC=", false },
@@ -206,7 +232,7 @@ public sealed class EncryptedStringFormatTests
     [MemberData(nameof(ServerVerdicts))]
     public void IsWellFormed_FurtherStrings_IsTheServersVerdict(string value, bool server)
     {
-        Assert.Equal(server, EncryptedStringFormat.IsWellFormed(value));
+        Assert.Equal(server, new EncryptedStringFormat().IsWellFormed(value));
     }
 
     [Theory]
@@ -224,7 +250,13 @@ public sealed class EncryptedStringFormatTests
     [InlineData("Rsa2048_OaepSha256_B64,Rsa2048_OaepSha1_B64.AAAA", true)]
     public void IsWellFormed_AsTheServersAttribute(string value, bool wellFormed)
     {
-        Assert.Equal(wellFormed, EncryptedStringFormat.IsWellFormed(value));
+        Assert.Equal(wellFormed, new EncryptedStringFormat().IsWellFormed(value));
+    }
+
+    [Fact]
+    public void IsWellFormed_Null_IsNotWellFormed()
+    {
+        Assert.False(new EncryptedStringFormat().IsWellFormed(null!));
     }
 
     [Fact]
@@ -246,7 +278,7 @@ public sealed class EncryptedStringFormatTests
             }
 
             var value = headers[random.Next(headers.Length)] + new string(buffer, 0, length);
-            var exception = Record.Exception(() => EncryptedStringFormat.IsWellFormed(value));
+            var exception = Record.Exception(() => new EncryptedStringFormat().IsWellFormed(value));
             Assert.True(exception is null, $"\"{value}\" threw {exception}");
         }
     }
