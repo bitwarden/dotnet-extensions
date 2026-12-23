@@ -27,9 +27,10 @@ public sealed class ErrorResponseExceptionHandlerTests
     [Fact]
     public async Task Handle_AnExceptionNoTranslatorKnows_IsAFaultOfOurs()
     {
-        var (status, _) = await HandleTranslated(new InvalidOperationException(), new ToConflict());
+        var (status, error) = await HandleTranslated(new InvalidOperationException("internal note"), new ToConflict());
 
         Assert.Equal(StatusCodes.Status500InternalServerError, status);
+        Assert.Equal(Bitwarden.Server.Sdk.Errors.ErrorDetails.InternalError, error.GetProperty("detail").GetString());
     }
 
     // The standards' 503, never the 500 that says this service has a bug.
