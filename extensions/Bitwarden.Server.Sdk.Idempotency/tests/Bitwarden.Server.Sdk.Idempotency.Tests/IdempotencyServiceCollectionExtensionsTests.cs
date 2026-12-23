@@ -93,7 +93,7 @@ public sealed class IdempotencyServiceCollectionExtensionsTests
             .Build();
         services.AddSingleton<IConfiguration>(configuration);
 
-        services.AddIdempotencyKeys(configuration);
+        services.AddIdempotencyKeys();
         using var provider = services.BuildServiceProvider();
 
         Assert.Same(own, provider.GetRequiredService<IIdempotencyStore>());
@@ -190,7 +190,7 @@ public sealed class IdempotencyServiceCollectionExtensionsTests
         services.AddSingleton<IConfiguration>(configuration);
         services.AddSingleton<IHostEnvironment>(new Environment(environment));
         services.AddLogging();
-        services.AddIdempotencyKeys(configuration);
+        services.AddIdempotencyKeys();
 
         if (sharedKeyRing)
         {

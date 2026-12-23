@@ -24,11 +24,11 @@ public sealed class IdempotencyApplicationBuilderExtensionsTests
         using var host = await new HostBuilder()
             .ConfigureWebHost(web => web
                 .UseTestServer()
-                .ConfigureServices((context, services) =>
+                .ConfigureServices(services =>
                 {
                     services.AddRouting();
                     services.AddSingleton<IServiceIdentity>(new WidgetService());
-                    services.AddIdempotencyKeys(context.Configuration);
+                    services.AddIdempotencyKeys();
                 })
                 .Configure(app =>
                 {

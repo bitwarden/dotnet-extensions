@@ -31,11 +31,10 @@ public static class IdempotencyServiceCollectionExtensions
     /// </para>
     /// </remarks>
     /// <param name="services">The service collection.</param>
-    /// <param name="configuration">The service's configuration.</param>
     /// <returns>The service collection.</returns>
-    public static IServiceCollection AddIdempotencyKeys(this IServiceCollection services, IConfiguration configuration)
+    public static IServiceCollection AddIdempotencyKeys(this IServiceCollection services)
     {
-        services.AddOptions<IdempotencyOptions>().Bind(configuration.GetSection(IdempotencyOptions.Section));
+        services.AddOptions<IdempotencyOptions>().BindConfiguration(IdempotencyOptions.Section);
 
         services.TryAddSingleton(provider =>
         {

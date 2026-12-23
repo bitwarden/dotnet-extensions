@@ -123,7 +123,7 @@ builder.Services.AddSingleton<IServiceIdentity>(new WidgetServiceIdentity());
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddBitwardenAuthentication();
 builder.Services.AddCallerAuthorization();
-builder.Services.AddIdempotencyKeys(builder.Configuration);
+builder.Services.AddIdempotencyKeys();
 
 var app = builder.Build();
 
@@ -192,6 +192,6 @@ second answer carries `Idempotency-Replayed: true`, and the handler ran once.
 | Type                                      | Purpose                                                |
 | ----------------------------------------- | ------------------------------------------------------ |
 | `AcceptsIdempotencyKeyAttribute`          | Opts an operation in                                   |
-| `IdempotencyServiceCollectionExtensions`  | `AddIdempotencyKeys(configuration)`: options and store |
+| `IdempotencyServiceCollectionExtensions`  | `AddIdempotencyKeys()`: options and store              |
 | `IdempotencyApplicationBuilderExtensions` | `UseIdempotencyKeys()`: the middleware                 |
 | `IdempotencyOptions`                      | The `Idempotency` settings                             |
