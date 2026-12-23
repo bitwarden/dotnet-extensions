@@ -17,6 +17,11 @@ internal sealed class ResourceContractException(string message, string pointer)
     : JsonException(message, PathOf(pointer), null, null)
 {
     /// <summary>
+    /// A JSON Pointer to the offending field.
+    /// </summary>
+    public string Pointer { get; } = pointer;
+
+    /// <summary>
     /// The pointer as a JSON path: <c>/data/1/lid</c> as <c>$.data[1].lid</c>.
     /// </summary>
     /// <remarks>
@@ -30,9 +35,4 @@ internal sealed class ResourceContractException(string message, string pointer)
         "$" + string.Concat(pointer
             .Split('/', StringSplitOptions.RemoveEmptyEntries)
             .Select(segment => int.TryParse(segment, out _) ? $"[{segment}]" : $".{segment}"));
-
-    /// <summary>
-    /// A JSON Pointer to the offending field.
-    /// </summary>
-    public string Pointer { get; } = pointer;
 }

@@ -131,12 +131,6 @@ internal static class ResourceEnvelope
     }
 
     /// <summary>
-    /// Whether a name is one of the envelope's own members rather than an attribute, in any case.
-    /// </summary>
-    private static bool IsIdentity(string name) =>
-        string.Equals(name, Id, StringComparison.OrdinalIgnoreCase) || string.Equals(name, Type, StringComparison.OrdinalIgnoreCase);
-
-    /// <summary>
     /// Leaves out of an enveloped resource every attribute a sparse fieldset did not ask for.
     /// </summary>
     /// <param name="enveloped">The resource, as <see cref="Envelope"/> made it; changed in place.</param>
@@ -157,4 +151,10 @@ internal static class ResourceEnvelope
 
         return enveloped;
     }
+
+    /// <summary>
+    /// Whether a name is one of the envelope's own members rather than an attribute, in any case.
+    /// </summary>
+    private static bool IsIdentity(string name) =>
+        string.Equals(name, Id, StringComparison.OrdinalIgnoreCase) || string.Equals(name, Type, StringComparison.OrdinalIgnoreCase);
 }

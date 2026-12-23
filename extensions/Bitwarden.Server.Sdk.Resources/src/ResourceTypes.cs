@@ -23,12 +23,6 @@ internal static class ResourceTypes
     /// </summary>
     public static string For(Type resourceType) => Cache.GetOrAdd(resourceType, Derive);
 
-    private static string Derive(Type resourceType)
-    {
-        var declared = resourceType.GetCustomAttribute<ResourceTypeAttribute>()?.Type;
-        return string.IsNullOrWhiteSpace(declared) ? KebabCase(resourceType.Name) : declared;
-    }
-
     /// <summary>
     /// Turns <c>ApiKey</c> into <c>api-key</c>, leaving acronym runs intact.
     /// </summary>
@@ -61,5 +55,11 @@ internal static class ResourceTypes
         }
 
         return builder.ToString();
+    }
+
+    private static string Derive(Type resourceType)
+    {
+        var declared = resourceType.GetCustomAttribute<ResourceTypeAttribute>()?.Type;
+        return string.IsNullOrWhiteSpace(declared) ? KebabCase(resourceType.Name) : declared;
     }
 }

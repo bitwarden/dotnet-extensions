@@ -85,18 +85,6 @@ internal sealed class ErrorResponseExceptionHandler(
         return true;
     }
 
-    private static async Task Write(
-        HttpContext httpContext,
-        int status,
-        IReadOnlyList<Error> errors,
-        CancellationToken cancellationToken)
-    {
-        httpContext.Response.StatusCode = status;
-        httpContext.Response.ContentType = MediaTypeNames.Application.Json;
-
-        await httpContext.Response.WriteAsJsonAsync(new ErrorResponse { Errors = errors }, cancellationToken);
-    }
-
     /// <summary>
     /// Maps an exception to the response it deserves.
     /// </summary>
@@ -192,6 +180,18 @@ internal sealed class ErrorResponseExceptionHandler(
                 ErrorDetails.InternalError,
                 null),
         };
+
+    private static async Task Write(
+        HttpContext httpContext,
+        int status,
+        IReadOnlyList<Error> errors,
+        CancellationToken cancellationToken)
+    {
+        httpContext.Response.StatusCode = status;
+        httpContext.Response.ContentType = MediaTypeNames.Application.Json;
+
+        await httpContext.Response.WriteAsJsonAsync(new ErrorResponse { Errors = errors }, cancellationToken);
+    }
 
     /// <summary>
     /// Logs at the severity the outcome deserves.

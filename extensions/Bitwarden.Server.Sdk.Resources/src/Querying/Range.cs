@@ -32,26 +32,6 @@ namespace Bitwarden.Server.Sdk.Resources.Querying;
 public sealed record Range<T> where T : struct, IComparable<T>
 {
     /// <summary>
-    /// The lower bound, or null when the range is open below.
-    /// </summary>
-    public T? Lower { get; }
-
-    /// <summary>
-    /// The upper bound, or null when the range is open above.
-    /// </summary>
-    public T? Upper { get; }
-
-    /// <summary>
-    /// Whether the lower bound itself is in the range.
-    /// </summary>
-    public bool LowerInclusive { get; }
-
-    /// <summary>
-    /// Whether the upper bound itself is in the range.
-    /// </summary>
-    public bool UpperInclusive { get; }
-
-    /// <summary>
     /// Describes a range.
     /// </summary>
     /// <param name="lower">The lower bound, or null for none.</param>
@@ -81,6 +61,26 @@ public sealed record Range<T> where T : struct, IComparable<T>
         LowerInclusive = lower is not null && lowerInclusive;
         UpperInclusive = upper is not null && upperInclusive;
     }
+
+    /// <summary>
+    /// The lower bound, or null when the range is open below.
+    /// </summary>
+    public T? Lower { get; }
+
+    /// <summary>
+    /// The upper bound, or null when the range is open above.
+    /// </summary>
+    public T? Upper { get; }
+
+    /// <summary>
+    /// Whether the lower bound itself is in the range.
+    /// </summary>
+    public bool LowerInclusive { get; }
+
+    /// <summary>
+    /// Whether the upper bound itself is in the range.
+    /// </summary>
+    public bool UpperInclusive { get; }
 
     /// <summary>
     /// Whether a value falls within the range.
