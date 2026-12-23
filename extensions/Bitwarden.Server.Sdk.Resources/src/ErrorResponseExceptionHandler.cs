@@ -175,15 +175,9 @@ internal sealed class ErrorResponseExceptionHandler(
     {
         var level = status switch
         {
-            _ when exception is BadHttpRequestException && status < StatusCodes.Status500InternalServerError
-                => LogLevel.Debug,
-            StatusCodes.Status401Unauthorized => LogLevel.Debug,
-            StatusCodes.Status403Forbidden => LogLevel.Debug,
-            StatusCodes.Status404NotFound => LogLevel.Debug,
-            StatusCodes.Status409Conflict => LogLevel.Debug,
-            StatusCodes.Status422UnprocessableEntity => LogLevel.Debug,
             StatusCodes.Status501NotImplemented => LogLevel.Warning,
-            _ => LogLevel.Error,
+            >= StatusCodes.Status500InternalServerError => LogLevel.Error,
+            _ => LogLevel.Debug,
         };
 
         logger.Log(

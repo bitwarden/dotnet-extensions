@@ -175,6 +175,8 @@ public sealed class ErrorResponseExceptionHandlerTests
         new InvalidRequestException("Not a permitted value."),
         new BadHttpRequestException("Request body too large.", StatusCodes.Status413PayloadTooLarge),
         new BadHttpRequestException("Unexpected end of request content.", StatusCodes.Status400BadRequest),
+        new ProvidedErrors(StatusCodes.Status400BadRequest, [new Error { Code = ErrorCodes.InvalidRequest }]),
+        new ProvidedErrors(StatusCodes.Status429TooManyRequests, [new Error { Code = "too-many-requests" }]),
     ];
 
     [Theory]
