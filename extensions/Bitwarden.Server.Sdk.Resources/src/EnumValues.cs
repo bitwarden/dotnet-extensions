@@ -47,13 +47,11 @@ public static class EnumValues
     /// </remarks>
     public static bool TryParse(Type type, string value, out object? member)
     {
-        var names = Enum.GetNames(type);
-
-        for (var i = 0; i < names.Length; i++)
+        foreach (var name in Enum.GetNames(type))
         {
-            if (string.Equals(Naming.ConvertName(names[i]), value, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(Naming.ConvertName(name), value, StringComparison.OrdinalIgnoreCase))
             {
-                member = Enum.Parse(type, names[i]);
+                member = Enum.Parse(type, name);
                 return true;
             }
         }

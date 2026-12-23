@@ -23,29 +23,29 @@ internal static class FilterSyntax
         parts = [];
         var current = new StringBuilder();
 
-        for (var i = 0; i < value.Length; i++)
+        for (var position = 0; position < value.Length; position++)
         {
-            var c = value[i];
+            var character = value[position];
 
-            if (c == '\\')
+            if (character == '\\')
             {
-                if (i + 1 == value.Length)
+                if (position + 1 == value.Length)
                 {
                     return false;
                 }
 
                 // Whatever follows is literal. The standards name two escapes, and treating any
                 // escaped character as itself is the reading that cannot surprise anybody.
-                current.Append(value[++i]);
+                current.Append(value[++position]);
             }
-            else if (c == ',')
+            else if (character == ',')
             {
                 parts.Add(current.ToString().Trim());
                 current.Clear();
             }
             else
             {
-                current.Append(c);
+                current.Append(character);
             }
         }
 
