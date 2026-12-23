@@ -56,8 +56,7 @@ internal static class StatusCodeErrorWriter
 
     /// <remarks>
     /// A 404 here is a route that matches nothing, which is not quite the same as a resource that
-    /// does not exist, but the two are deliberately indistinguishable to a caller, and reporting
-    /// them with one code keeps it that way.
+    /// does not exist. The two share one code and title, and differ only in their detail.
     /// </remarks>
     private static (string Code, string Title, string Detail) Describe(int status, string method) => status switch
     {

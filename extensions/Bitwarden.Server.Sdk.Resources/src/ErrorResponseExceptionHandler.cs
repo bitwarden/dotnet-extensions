@@ -101,8 +101,9 @@ internal sealed class ErrorResponseExceptionHandler(
     /// Maps an exception to the response it deserves.
     /// </summary>
     /// <remarks>
-    /// An exception the platform recognizes can say something useful, because a service raised it
-    /// deliberately. Anything else is a bug, and a bug's detail is for the log rather than the
+    /// The message of an exception a service raises deliberately (not found, forbidden,
+    /// unauthenticated, conflict, invalid request, pending service) reaches the caller as written,
+    /// so it must hold nothing the caller may not read. Anything else is a bug, and a bug's detail is for the log rather than the
     /// caller: what would help them diagnose it would help an attacker just as much.
     /// </remarks>
     internal static (int Status, string Code, string Title, string Detail, string? Pointer) Describe(Exception exception) =>
@@ -146,11 +147,8 @@ internal sealed class ErrorResponseExceptionHandler(
                 exception.Message,
                 invalid.Pointer),
 
-            // The one exception whose own message reaches the caller. It says which service is
-            // missing and what is needed of it, which is exactly what somebody hitting a 501
-            // needs to know and cannot find out anywhere else. Safe to disclose: the text is
-            // written by the service that throws it, not assembled from anything the request
-            // carried.
+            // Says which service is missing and what is needed of it, which is exactly what
+            // somebody hitting a 501 needs to know and cannot find out anywhere else.
             PendingServiceException pending => (
                 StatusCodes.Status501NotImplemented,
                 ErrorCodes.NotImplemented,
