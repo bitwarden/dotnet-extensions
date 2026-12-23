@@ -25,7 +25,7 @@ internal static class PageBinding
     public static object Bind(Type type, Microsoft.AspNetCore.Http.IQueryCollection query, ParameterInfo? parameter)
     {
         var declaredSize = type == typeof(PageSize)
-            ? parameter?.GetCustomAttributes<DefaultValueAttribute>().Select(attribute => attribute.Value).OfType<int>().Cast<int?>().FirstOrDefault()
+            ? DeclaredSize(parameter)
             : null;
         var maximum = type == typeof(PageSize)
             ? MaximumPageSizeAttribute.Of(parameter)
@@ -59,6 +59,12 @@ internal static class PageBinding
 
         return new PageSize(Whole(name, value), maximum);
     }
+
+    /// <summary>
+    /// The page size a <see cref="PageSize"/> parameter declares with <see cref="DefaultValueAttribute"/>, or null.
+    /// </summary>
+    internal static int? DeclaredSize(ParameterInfo? parameter) =>
+        parameter?.GetCustomAttribute<DefaultValueAttribute>()?.Value as int?;
 
     private static int Number(string value, int maximum) =>
         Whole(PageNumber.Parameter, value) is var number && number > Page.FarthestNumber(maximum)

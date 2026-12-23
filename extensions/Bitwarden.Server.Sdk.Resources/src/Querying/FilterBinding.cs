@@ -209,6 +209,9 @@ internal static class FilterBinding
 
     private static string Describe(Type type) => type == typeof(Guid) ? "identifier" : type.Name.ToLowerInvariant();
 
-    private static string WithArticle(string described) =>
+    /// <summary>
+    /// The noun after "a" or "an".
+    /// </summary>
+    internal static string WithArticle(string described) =>
         ("aeiou".Contains(described[0], StringComparison.Ordinal) ? "an " : "a ") + described;
 }

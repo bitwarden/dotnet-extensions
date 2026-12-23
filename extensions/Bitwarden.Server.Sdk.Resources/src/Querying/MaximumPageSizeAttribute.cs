@@ -41,5 +41,11 @@ public sealed class MaximumPageSizeAttribute(int size) : Attribute
     /// </summary>
     internal static int OfSibling(ParameterInfo? parameter) =>
         Of((parameter?.Member as MethodBase)?.GetParameters()
-            .FirstOrDefault(each => (Nullable.GetUnderlyingType(each.ParameterType) ?? each.ParameterType) == typeof(PageSize)));
+            .FirstOrDefault(IsPageSize));
+
+    /// <summary>
+    /// Whether <paramref name="parameter"/> is a <see cref="PageSize"/>, nullable or not.
+    /// </summary>
+    internal static bool IsPageSize(ParameterInfo parameter) =>
+        (Nullable.GetUnderlyingType(parameter.ParameterType) ?? parameter.ParameterType) == typeof(PageSize);
 }
