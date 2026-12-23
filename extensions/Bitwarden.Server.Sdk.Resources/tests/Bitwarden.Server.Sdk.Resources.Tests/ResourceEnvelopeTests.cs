@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Bitwarden.Server.Sdk.Errors;
 
 namespace Bitwarden.Server.Sdk.Resources.Tests;
 
@@ -59,8 +60,8 @@ public sealed class ResourceEnvelopeTests
         { new JsonObject(), "A resource must declare \"type\": \"probe\"." },
         { new JsonObject { ["type"] = null }, "A resource must declare \"type\": \"probe\"." },
         { new JsonObject { ["type"] = 7 }, "A resource must declare \"type\": \"probe\"." },
-        { new JsonObject { ["type"] = "widget" }, "A resource of type \"probe\" was expected, but \"widget\" was declared." },
-        { new JsonObject { ["type"] = "Probe" }, "A resource of type \"probe\" was expected, but \"Probe\" was declared." },
+        { new JsonObject { ["type"] = "widget" }, ErrorDetails.InvalidResourceType("probe", "widget") },
+        { new JsonObject { ["type"] = "Probe" }, ErrorDetails.InvalidResourceType("probe", "Probe") },
     };
 
     [Theory]

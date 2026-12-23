@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Bitwarden.Server.Sdk.Errors;
 
 namespace Bitwarden.Server.Sdk.Resources;
 
@@ -71,9 +72,7 @@ internal static class ResourceEnvelope
 
         if (!string.Equals(actual, expected, StringComparison.Ordinal))
         {
-            throw new ResourceContractException(
-                $"A resource of type \"{expected}\" was expected, but \"{actual}\" was declared.",
-                $"{pointer}/{Type}");
+            throw new ResourceContractException(ErrorDetails.InvalidResourceType(expected, actual), $"{pointer}/{Type}");
         }
     }
 
