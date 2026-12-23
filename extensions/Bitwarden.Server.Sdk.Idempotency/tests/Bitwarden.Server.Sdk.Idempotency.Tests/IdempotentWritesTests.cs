@@ -445,6 +445,35 @@ public sealed class IdempotentWritesTests
         Assert.Same(original, http.Response.Body);
     }
 
+    // The framework's JSON writers stop without an exception once the caller has left. Each widget is large enough to be
+    // written on its own, so the last one is lost if they stop.
+    [Fact]
+    public async Task AWriteWhoseCallerLeftWhileItAnswered_IsReplayedWhole()
+    {
+        using var caller = new CancellationTokenSource();
+        var name = new string('w', 64 * 1024);
+        _operation.Respond = http => http.Response.WriteAsJsonAsync(Widgets());
+        var http = Request();
+        http.RequestAborted = caller.Token;
+
+        await SendAsync(http);
+        var repeat = await SendAsync(Request());
+
+        Assert.True(caller.IsCancellationRequested);
+        Assert.Equal(JsonSerializer.Serialize(new[] { $"{name}-1", $"{name}-2", $"{name}-3" }), Body(repeat));
+        Assert.Equal("true", repeat.Response.Headers[IdempotencyKeys.ReplayedHeader].ToString());
+        Assert.Equal(1, _operation.Runs);
+        Assert.Equal(caller.Token, http.RequestAborted);
+
+        async IAsyncEnumerable<string> Widgets()
+        {
+            yield return $"{name}-1";
+            await caller.CancelAsync();
+            yield return $"{name}-2";
+            yield return $"{name}-3";
+        }
+    }
+
     [Fact]
     public async Task AnAnswerPastTheLimit_IsNotKept()
     {

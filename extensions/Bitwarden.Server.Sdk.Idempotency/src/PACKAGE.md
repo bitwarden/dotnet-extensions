@@ -101,6 +101,8 @@ carries.
 - **Different request, same key:** refused as an `InvalidRequestException`, which the error handler in
   Bitwarden.Server.Sdk.Resources (registered by Service) answers `422`.
 - **Malformed key:** a key that isn't one value of 1 to 255 visible ASCII characters is refused `400`.
+- **Caller gone:** a write runs to its end even if its caller disconnects, so the repeat gets the whole answer. The
+  operation's cancellation token doesn't fire when the caller leaves.
 - **Failed write:** one that fails with a `5xx` or an exception keeps nothing, so its repeat runs again.
 
 ### Compose a host yourself

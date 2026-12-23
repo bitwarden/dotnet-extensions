@@ -187,6 +187,10 @@ internal sealed class IdempotentWrites(
         using var capture = new CapturingStream(original, settings.MaximumBytes);
         http.Response.Body = capture;
 
+        // A caller that leaves sends the write again, and an answer cut short by its leaving would be replayed to it.
+        var aborted = http.RequestAborted;
+        http.RequestAborted = CancellationToken.None;
+
         try
         {
             await next(http);
@@ -199,6 +203,7 @@ internal sealed class IdempotentWrites(
         finally
         {
             http.Response.Body = original;
+            http.RequestAborted = aborted;
         }
 
         if (http.Response.StatusCode >= StatusCodes.Status500InternalServerError || capture.Overflowed)
