@@ -158,7 +158,6 @@ public sealed class RabbitTlsTests : IAsyncLifetime
         {
             ["RabbitUri"] = $"amqps://bitwarden:{Password}@localhost:{_port}/",
             ["TrustInternalAuthorities"] = trustInternalAuthorities ? "true" : "false",
-            ["VerifyTopologyAtStartup"] = "false",
         };
         if (authorityPath is not null)
         {
