@@ -4,8 +4,7 @@ namespace Bitwarden.Server.Sdk.Resources;
 /// Where the rest of a collection is.
 /// </summary>
 /// <remarks>
-/// A link is absent when it would not go anywhere: <c>prev</c> on the first page, <c>next</c> on
-/// the last. Absent rather than null, so a caller can test for the link itself.
+/// A link is null when there is no such page, as <see cref="Prev"/> is on the first page.
 /// </remarks>
 public sealed record PageLinks
 {

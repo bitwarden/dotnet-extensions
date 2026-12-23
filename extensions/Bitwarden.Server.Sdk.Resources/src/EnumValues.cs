@@ -6,10 +6,7 @@ namespace Bitwarden.Server.Sdk.Resources;
 /// How an enumeration's members appear on the wire.
 /// </summary>
 /// <remarks>
-/// The standards require an enumerated value to be upper snake case (<c>ALL_CAPS</c>), so the
-/// naming policy and the validation that rejects unrecognized values have to agree on what a
-/// member is called. Both read it from here, because a validator that accepts what the
-/// serializer will not write is worse than no validator at all.
+/// The API standards require an enumerated value in upper snake case.
 /// </remarks>
 public static class EnumValues
 {
@@ -39,10 +36,8 @@ public static class EnumValues
     /// <param name="member">The member, when the value names one.</param>
     /// <returns>Whether the value names a member.</returns>
     /// <remarks>
-    /// Matched against the published names, never parsed from the text. Turning <c>USER_LOGGED_IN</c>
-    /// back into a CLR name by stripping underscores works for <c>UserLoggedIn</c> and fails for
-    /// <c>User_LoggedIn</c>, which publishes the same way; going through the pairing of each member
-    /// with its published name cannot disagree with how it was written.
+    /// Matched against the published names. Stripping underscores to parse the text would misread a
+    /// member whose own name has one, such as <c>User_LoggedIn</c>.
     /// </remarks>
     public static bool TryParse(Type type, string value, out object? member)
     {

@@ -6,10 +6,6 @@ namespace Bitwarden.Server.Sdk.Resources.Querying;
 /// Reads the standards' filter notation: comma-delimited values with backslash escapes, and the
 /// bracketed form of a range.
 /// </summary>
-/// <remarks>
-/// One reader for both, so that a comma means the same thing whether it separates the values of
-/// a list or the two ends of a range, and <c>\,</c> is a comma inside a value in either.
-/// </remarks>
 internal static class FilterSyntax
 {
     /// <summary>
@@ -34,8 +30,7 @@ internal static class FilterSyntax
                     return false;
                 }
 
-                // Whatever follows is literal. The standards name two escapes, and treating any
-                // escaped character as itself is the reading that cannot surprise anybody.
+                // Any escaped character is literal, not only the two the standards name.
                 current.Append(value[++position]);
             }
             else if (character == ',')

@@ -5,11 +5,6 @@ namespace Bitwarden.Server.Sdk.Resources.Querying;
 /// <summary>
 /// Narrows a query to the rows whose field falls within a range.
 /// </summary>
-/// <remarks>
-/// The peer of <c>SortedQueryable</c>: compiled to an expression tree so the comparison
-/// reaches the database, and told which field the range applies to rather than guessing it from
-/// the filter's name: the operation decides what a filter means.
-/// </remarks>
 public static class RangeQueryable
 {
     /// <summary>
@@ -49,9 +44,8 @@ public static class RangeQueryable
     }
 
     /// <remarks>
-    /// The bound is a closure over a variable rather than a constant, so the provider sends it as a
-    /// parameter: one cached query plan however many ranges are asked for, and no value spliced
-    /// into SQL text.
+    /// The bound is captured in a closure, so the provider sends it as a parameter rather than
+    /// splicing it into the SQL.
     /// </remarks>
     private static Expression<Func<TEntity, bool>> Compare<TEntity, T>(
         Expression<Func<TEntity, T>> field,

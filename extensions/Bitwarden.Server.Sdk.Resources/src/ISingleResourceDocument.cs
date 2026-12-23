@@ -4,9 +4,7 @@ namespace Bitwarden.Server.Sdk.Resources;
 /// A document carrying exactly one resource.
 /// </summary>
 /// <remarks>
-/// Lets the platform read the resource out of a document without knowing its generic argument,
-/// which is needed to derive a created resource's <c>Location</c> from its identifier. Internal because it
-/// exists for the platform's benefit and is not part of a service's vocabulary.
+/// Lets the platform read the resource without knowing the document's type argument.
 /// </remarks>
 internal interface ISingleResourceDocument
 {

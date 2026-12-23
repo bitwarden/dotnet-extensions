@@ -5,14 +5,7 @@ namespace Bitwarden.Server.Sdk.Resources;
 /// </summary>
 /// <typeparam name="T">The resource.</typeparam>
 /// <remarks>
-/// <para>
-/// Its own type, so an operation's published schema says which paging it uses and a caller is
-/// told to expect <c>meta.cursor</c> rather than page numbers and a total.
-/// </para>
-/// <para>
-/// No links and no count. The count is the cost cursor paging exists to avoid, and the only
-/// link that could be built is <c>next</c>, which the cursor already is.
-/// </para>
+/// Carries no links and no total count.
 /// </remarks>
 public sealed record CursorPagedResourceListDocument<T> where T : Resource
 {

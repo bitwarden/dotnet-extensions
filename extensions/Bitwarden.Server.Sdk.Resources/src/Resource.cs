@@ -4,21 +4,9 @@ namespace Bitwarden.Server.Sdk.Resources;
 /// A resource object: the thing that appears under a document's <c>data</c>.
 /// </summary>
 /// <remarks>
-/// <para>
-/// A derived resource declares its fields as ordinary properties, flat, with no nested attributes
-/// object. The <c>attributes</c> envelope the API standards require is applied on the wire by
-/// <c>ResourceDocumentJsonConverterFactory</c>, so the JSON is compliant while the model a developer
-/// writes and reads stays flat. The OpenAPI document describes the wire shape, not this one.
-/// </para>
-/// <para>
-/// <see cref="Type"/> is derived from the derived record's own name (<c>User</c> gives
-/// <c>user</c>), so a resource declares no constructor and makes no base call.
-/// <see cref="ResourceTypeAttribute"/> overrides it where convention is wrong.
-/// </para>
-/// <para>
-/// A record rather than a class: resources are data, compared by value, built once and serialized.
-/// A record can only derive from a record, so every resource in the hierarchy is one.
-/// </para>
+/// Declare a resource's fields as ordinary properties; on the wire they are under
+/// <c>attributes</c>. <see cref="Type"/> comes from the record's name (<c>User</c> gives
+/// <c>user</c>) unless <see cref="ResourceTypeAttribute"/> overrides it.
 /// </remarks>
 public abstract record Resource
 {

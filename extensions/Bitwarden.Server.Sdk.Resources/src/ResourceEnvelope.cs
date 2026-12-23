@@ -18,19 +18,10 @@ internal static class ResourceEnvelope
     /// Turns <c>{id, type, attributes:{…}}</c> into the flat shape the record declares.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// Only <c>id</c> and <c>type</c> are read from the envelope itself, and only from it: every
-    /// other member comes from <c>attributes</c>. Anything else beside <c>attributes</c> is dropped,
-    /// as an unrecognized attribute is, so a member a caller may not set (one marked
-    /// <see cref="ReadOnlyAttribute"/>) cannot reach the resource from outside <c>attributes</c>,
-    /// where binding cleans and checks it. An <c>id</c> or <c>type</c> inside <c>attributes</c> is
-    /// dropped too: neither is an attribute.
-    /// </para>
-    /// <para>
-    /// Beside <c>attributes</c> the names are matched exactly, so <c>Type</c> or <c>ID</c> there is
-    /// dropped even where the serializer reads members ignoring case. Inside it, they are dropped in
-    /// any case, for the same reason.
-    /// </para>
+    /// Only <c>id</c> and <c>type</c> are read from beside <c>attributes</c>, matched exactly.
+    /// Anything else there is dropped, so a member marked <see cref="ReadOnlyAttribute"/> cannot
+    /// reach the resource unchecked. Inside <c>attributes</c>, an <c>id</c> or <c>type</c> is
+    /// dropped in any case.
     /// </remarks>
     public static JsonObject Flatten(JsonObject enveloped)
     {
@@ -47,8 +38,7 @@ internal static class ResourceEnvelope
             }
         }
 
-        // After the attributes, as the document has always been flattened: a serializer's message
-        // about an attribute names its place in this text, and that place is part of the answer.
+        // After the attributes: a serializer's message about an attribute names its place in this text.
         foreach (var identity in (string[])[Id, Type])
         {
             if (enveloped.TryGetPropertyValue(identity, out var value))
@@ -63,12 +53,6 @@ internal static class ResourceEnvelope
     /// <summary>
     /// Refuses a resource whose <c>type</c> is missing or is not the one expected.
     /// </summary>
-    /// <remarks>
-    /// The standards make <c>type</c> a required member, and the schema pins it to a single value.
-    /// Checked here so the contract is enforced rather than merely published: without this, an
-    /// absent <c>type</c> is quietly filled in from the record's own name and a wrong one is taken
-    /// at face value, so a caller could post a <c>widget</c> and be told it created one.
-    /// </remarks>
     /// <param name="resource">The resource object as it arrived.</param>
     /// <param name="expected">The only type this resource may declare.</param>
     /// <param name="pointer">A JSON Pointer to the resource within the document.</param>
@@ -97,9 +81,7 @@ internal static class ResourceEnvelope
     /// Turns the flat record shape into <c>{id, type, attributes:{…}}</c>.
     /// </summary>
     /// <remarks>
-    /// <c>id</c> and <c>type</c> lead, as in every example in the standards. <c>attributes</c> is
-    /// always written, as an empty object when no member is set (every one null, so left out): the
-    /// published schema requires it, and a generated client refuses a resource without it.
+    /// <c>attributes</c> is always written, even when empty: the published schema requires it.
     /// </remarks>
     public static JsonObject Envelope(JsonObject flattened)
     {

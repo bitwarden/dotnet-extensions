@@ -10,17 +10,8 @@ namespace Bitwarden.Server.Sdk.Resources;
 /// Turns any exception that reaches the pipeline into the standard error document.
 /// </summary>
 /// <remarks>
-/// <para>
-/// The last thing between a fault and the caller. Without it an unhandled exception is rendered as
-/// an RFC 9457 problem document, which contradicts the <c>default</c> response every operation
-/// advertises, so a generated client would fail to deserialize precisely when something has
-/// already gone wrong.
-/// </para>
-/// <para>
-/// Unrecognized exceptions become a <c>500</c> that describes nothing. The cause is logged against
-/// the same identifier the response carries, so an operator can find it without the caller being
-/// told anything a caller cannot act on.
-/// </para>
+/// An unrecognized exception becomes a <c>500</c> that describes nothing. Its cause is logged
+/// against the identifier the response carries.
 /// </remarks>
 /// <param name="logger">Records each fault against the identifier its response carries.</param>
 /// <param name="translators">Say which platform exception a library's exception means.</param>
@@ -34,24 +25,19 @@ internal sealed class ErrorResponseExceptionHandler(
         Exception exception,
         CancellationToken cancellationToken)
     {
-        // A response already on its way cannot be replaced; let the host abort it rather than
-        // write a second, malformed one on top.
+        // A response already started cannot be replaced; the host aborts it.
         if (httpContext.Response.HasStarted)
         {
             return false;
         }
 
-        // A library's failure that means one of the platform's is answered as that one. The log
-        // keeps the original, so it still shows what happened.
+        // Only the answer is translated: the log keeps the original exception.
         var answered = translators
             .Select(translator => translator.Translate(exception))
             .FirstOrDefault(translated => translated is not null) ?? exception;
 
         var errorId = httpContext.TraceIdentifier;
 
-        // A service's own exception may already know what to say, and may have more than one
-        // thing to say. Asked first, so the platform's single-error mapping is the fallback
-        // rather than the ceiling.
         if (answered is IProvideErrors provided)
         {
             Log(provided.StatusCode, exception, errorId, httpContext);
@@ -70,8 +56,7 @@ internal sealed class ErrorResponseExceptionHandler(
             [
                 new Error
                 {
-                    // Only a fault of ours is worth quoting back to us. A 404 tells the caller
-                    // everything they can act on already.
+                    // Only a fault of ours is worth quoting back to us.
                     Id = status >= StatusCodes.Status500InternalServerError ? errorId : null,
                     Status = status.ToString(),
                     Code = code,
@@ -91,9 +76,8 @@ internal sealed class ErrorResponseExceptionHandler(
     /// <remarks>
     /// The message of an exception a service raises deliberately (not found, forbidden,
     /// unauthenticated, conflict, invalid request, pending service) reaches the caller as written,
-    /// so it must hold nothing the caller may not read. Anything else is a bug, and a bug's detail
-    /// is for the log rather than the caller: what would help them diagnose it would help an attacker
-    /// just as much.
+    /// so it must hold nothing the caller may not read. An unrecognized exception's message is only
+    /// logged.
     /// </remarks>
     internal static (int Status, string Code, string Title, string Detail, string? Pointer) MapExceptionToError(Exception exception) =>
         exception switch
@@ -105,9 +89,6 @@ internal sealed class ErrorResponseExceptionHandler(
                 exception.Message,
                 null),
 
-            // A rule that says who may act, rather than what a request may contain. Reached only
-            // when a command raises it (the pipeline answers its own authorization long before
-            // here), and without this it would be reported as a fault of ours.
             ForbiddenException => (
                 StatusCodes.Status403Forbidden,
                 ErrorCodes.Forbidden,
@@ -136,8 +117,6 @@ internal sealed class ErrorResponseExceptionHandler(
                 exception.Message,
                 invalid.Pointer),
 
-            // Says which service is missing and what is needed of it, which is exactly what
-            // somebody hitting a 501 needs to know and cannot find out anywhere else.
             PendingServiceException pending => (
                 StatusCodes.Status501NotImplemented,
                 ErrorCodes.NotImplemented,
@@ -145,10 +124,7 @@ internal sealed class ErrorResponseExceptionHandler(
                 pending.Message,
                 null),
 
-            // A dependency that is down, unreachable or too slow, raised by the SDK's clients. Its
-            // detail names the service and nothing of how it is reached (it was written from the
-            // service's name, not from anything the failure carried), so it is safe to hand on,
-            // and it is what the caller needs to know which outage they are looking at.
+            // Its detail names the service and nothing of how it is reached, so it is safe to send.
             ServiceUnavailableException unavailable => (
                 StatusCodes.Status503ServiceUnavailable,
                 ErrorCodes.ServiceUnavailable,
@@ -156,9 +132,8 @@ internal sealed class ErrorResponseExceptionHandler(
                 unavailable.Detail,
                 null),
 
-            // A request the server refused while reading it: a body over the size limit (413), or
-            // one the client stopped sending part way (400). The server already chose the status;
-            // the caller gets it with the standard error document, as any other refused request.
+            // The server refused the body while reading it, and already chose the status: 413 for one
+            // over the size limit, 400 for one cut off.
             BadHttpRequestException refused => (
                 refused.StatusCode,
                 ErrorCodes.InvalidRequest,
@@ -196,11 +171,6 @@ internal sealed class ErrorResponseExceptionHandler(
     /// <summary>
     /// Logs at the severity the outcome deserves.
     /// </summary>
-    /// <remarks>
-    /// A <c>404</c> is an ordinary answer and logging it as an error would bury the ones that
-    /// matter. A request the server refused while reading it is the caller's mistake too. A stub
-    /// being reached is worth noticing but is not a fault. Anything unrecognized is.
-    /// </remarks>
     private void Log(int status, Exception exception, string errorId, HttpContext httpContext)
     {
         var level = status switch

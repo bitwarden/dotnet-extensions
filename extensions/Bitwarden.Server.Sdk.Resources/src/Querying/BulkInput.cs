@@ -7,16 +7,8 @@ namespace Bitwarden.Server.Sdk.Resources.Querying;
 /// </summary>
 /// <typeparam name="TInput">What the single-resource action accepts as its body.</typeparam>
 /// <remarks>
-/// <para>
-/// One field on the wire, <c>data</c>, holding an object or an array, as the standards'
-/// bulk operations do. An object is the ordinary case: the same instruction for everybody.
-/// </para>
-/// <para>
-/// An array is for an action whose input the server cannot compute and that differs per
-/// resource. A key wrapped for each user is the case that forces it: the server holds neither
-/// the key nor the means to derive it, so the client is the only party that can produce one per
-/// resource.
-/// </para>
+/// On the wire, <c>data</c> holds an object to give every resource the same body, or an array to
+/// give each its own.
 /// </remarks>
 [JsonConverter(typeof(BulkInputJsonConverterFactory))]
 public sealed class BulkInput<TInput>
@@ -40,9 +32,5 @@ public sealed class BulkInput<TInput>
     /// The body for the resource at a position.
     /// </summary>
     /// <param name="index">Which of the named resources, from zero.</param>
-    /// <remarks>
-    /// The same body every time for the uniform form, so an operation writes one loop rather
-    /// than two and does not care which shape arrived.
-    /// </remarks>
     public TInput? At(int index) => Each is null ? Every : Each[index];
 }

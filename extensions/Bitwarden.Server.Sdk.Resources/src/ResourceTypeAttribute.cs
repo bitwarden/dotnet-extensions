@@ -4,8 +4,7 @@ namespace Bitwarden.Server.Sdk.Resources;
 /// Overrides the resource type a <see cref="Resource"/> would otherwise derive from its own name.
 /// </summary>
 /// <remarks>
-/// Needed only where the record's name is not the wire name. Regular resources should carry no
-/// attribute at all.
+/// Needed only where the record's name is not the wire name.
 /// </remarks>
 /// <param name="type">
 /// The resource type: the singular resource name, in lowercase kebab-case.

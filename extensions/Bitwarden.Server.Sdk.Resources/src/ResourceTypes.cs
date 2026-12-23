@@ -8,11 +8,8 @@ namespace Bitwarden.Server.Sdk.Resources;
 /// Derives a resource's <c>type</c> from its .NET type name.
 /// </summary>
 /// <remarks>
-/// The API standards require <c>type</c> to be the <em>singular</em> name of the resource, in
-/// lowercase kebab-case (<c>user</c>, <c>api-key</c>) even though the path that carries it is
-/// plural (<c>/api/v1/users</c>). So the convention is simply the record's name in kebab-case, and
-/// no pluralisation is applied. Where the record's name is not the wire name,
-/// <see cref="ResourceTypeAttribute"/> overrides it.
+/// The name in kebab-case, never pluralized: the API standards require the singular, even where the
+/// path is plural. <see cref="ResourceTypeAttribute"/> overrides it.
 /// </remarks>
 internal static class ResourceTypes
 {
@@ -27,9 +24,7 @@ internal static class ResourceTypes
     /// Turns <c>ApiKey</c> into <c>api-key</c>, leaving acronym runs intact.
     /// </summary>
     /// <remarks>
-    /// The one conversion for every name the platform derives for the wire: a resource's
-    /// <c>type</c> and an action's path segment. A name already in kebab case is returned as it is,
-    /// so <c>send-email</c> and <c>sendEmail</c> both give <c>send-email</c>.
+    /// A name already in kebab-case is returned unchanged.
     /// </remarks>
     internal static string KebabCase(string name)
     {

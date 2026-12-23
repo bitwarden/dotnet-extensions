@@ -9,19 +9,8 @@ namespace Bitwarden.Server.Sdk.Resources;
 /// Writes the standard error document for a failure that produced a status code and no body.
 /// </summary>
 /// <remarks>
-/// <para>
-/// <see cref="ErrorResponseExceptionHandler"/> cannot cover these. A request for an address that
-/// matches no route, or for a method a route does not serve, is refused by routing: nothing
-/// throws, so no exception handler runs, and the response falls through to whatever
-/// <c>UseStatusCodePages</c> is configured with. Left at its default that is an RFC 9457 problem
-/// document, which contradicts the single shape <see cref="ErrorResponse"/> promises and that
-/// every operation advertises as its <c>default</c> response.
-/// </para>
-/// <para>
-/// It is worth getting right rather than dismissing as an edge case: a typo in a URL is among the
-/// first failures any caller meets, and a generated client that knows only
-/// <see cref="ErrorResponse"/> cannot read a problem document.
-/// </para>
+/// Covers what <see cref="ErrorResponseExceptionHandler"/> cannot: routing refuses an unknown
+/// address or method without throwing.
 /// </remarks>
 internal static class StatusCodeErrorWriter
 {
@@ -59,8 +48,8 @@ internal static class StatusCodeErrorWriter
     }
 
     /// <remarks>
-    /// A 404 here is a route that matches nothing, which is not quite the same as a resource that
-    /// does not exist. The two share one code and title, and differ only in their detail.
+    /// A 404 here is a route that matches nothing. It shares its code and title with a resource
+    /// that does not exist, and differs only in its detail.
     /// </remarks>
     private static (string Code, string Title, string Detail) MapStatusToError(int status, string method) => status switch
     {
