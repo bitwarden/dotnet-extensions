@@ -128,7 +128,7 @@ var app = builder.Build();
 
 app.UseForwardedClientAddress();
 app.UseBitwardenAuthentication();
-app.UseContextHeaders();
+app.UseCallerContext();
 app.UseAuthorization();
 app.UseCallChainCheck();
 app.UseIdempotencyKeys();
