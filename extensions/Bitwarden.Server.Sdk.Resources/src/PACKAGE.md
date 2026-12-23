@@ -115,7 +115,6 @@ In `Program.cs`:
 
 ```csharp
 using Bitwarden.Server.Sdk.Resources;
-using Bitwarden.Server.Sdk.Resources.OpenApi;
 
 var builder = WebApplication.CreateBuilder(args);
 

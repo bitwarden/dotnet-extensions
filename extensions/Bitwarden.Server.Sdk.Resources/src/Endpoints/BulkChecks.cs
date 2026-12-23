@@ -16,7 +16,7 @@ internal static class BulkChecks
     /// </summary>
     public const int MaxResources = 1000;
 
-    private const string AtomicParameter = "atomic";
+    internal const string AtomicParameter = "atomic";
 
     /// <summary>
     /// Whether the standard filter checks a request's filter expression on the operation.
