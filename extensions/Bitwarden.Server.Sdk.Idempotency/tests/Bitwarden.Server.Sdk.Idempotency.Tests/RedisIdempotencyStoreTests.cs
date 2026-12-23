@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Runtime.ExceptionServices;
 using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Containers;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using StackExchange.Redis;
 
@@ -164,8 +165,9 @@ public sealed class RedisIdempotencyStoreTests(IdempotencyRedisFixture redis) : 
 
     // A connection that is not up is not asked: a command on it would wait out its timeout on the request.
     [Fact]
-    public async Task ConnectionNotUp_IsUnavailableWithoutAsking()
+    public async Task ConnectionNotUp_IsUnavailableWithoutAskingAndLogged()
     {
+        var logs = new Logs();
         var asked = 0;
         var database = Intercepting<IDatabase>.Over(null, (method, args, forward) =>
         {
@@ -174,12 +176,19 @@ public sealed class RedisIdempotencyStoreTests(IdempotencyRedisFixture redis) : 
         });
         using var store = new RedisIdempotencyStore(
             () => Task.FromResult(Connection(connected: false, database)),
-            NullLogger<RedisIdempotencyStore>.Instance);
+            logs);
 
         Assert.Equal(ClaimOutcome.Unavailable, (await store.ClaimAsync(Key(), "pending", TimeSpan.FromMinutes(1))).Outcome);
         await store.CompleteAsync(Key(), "answer", TimeSpan.FromMinutes(1));
         await store.ReleaseAsync(Key(), "pending");
         Assert.Equal(0, asked);
+        Assert.Equal(
+            [
+                (LogLevel.Warning, "The idempotency store's Redis is not connected; a write runs without its idempotency key."),
+                (LogLevel.Warning, "The idempotency store's Redis is not connected; a write's answer is not kept for its key."),
+                (LogLevel.Warning, "The idempotency store's Redis is not connected; a failed write's key is held until its lease ends."),
+            ],
+            logs.Recorded);
     }
 
     public static TheoryData<Exception> Failures() =>
@@ -247,6 +256,19 @@ public sealed class RedisIdempotencyStoreTests(IdempotencyRedisFixture redis) : 
     private static string Key() => $"test-service:idempotency:{Guid.NewGuid():N}";
 
     private IDatabase Database() => redis.Database;
+
+    private sealed class Logs : ILogger<RedisIdempotencyStore>
+    {
+        public List<(LogLevel Level, string Message)> Recorded { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            Recorded.Add((logLevel, formatter(state, exception)));
+    }
 
     /// <summary>
     /// An <typeparamref name="T"/> that passes each call to <c>intercept</c>, which answers it or forwards it to the

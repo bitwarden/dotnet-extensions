@@ -23,7 +23,8 @@ references without ASP.NET Core. Publishing the mark in a service's contract liv
 - **Claim, then complete or release.** `IIdempotencyStore.ClaimAsync` stores a pending record with a nonce for
   `Lease`, so only the request that holds it releases it. A completed answer replaces it for `Retention`; a `5xx`, an
   exception or an answer past `MaximumBytes` (`CapturingStream.Overflowed`) releases it. `ClaimOutcome.Unavailable`,
-  which the Redis store returns on a `RedisException` or timeout, runs the request without a key.
+  which the Redis store returns, with a warning, while it is not connected and on a `RedisException` or timeout, runs
+  the request without a key.
 - **The `409` is written, not thrown,** because the exception handler would clear `Retry-After`.
 - **Sealing.** Purpose `Bitwarden.Server.Sdk.Service.Idempotency.v1`; it isn't this package's name, and must stay as it
   is, or every kept answer becomes unopenable.

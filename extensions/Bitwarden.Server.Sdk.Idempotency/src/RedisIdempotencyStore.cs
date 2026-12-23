@@ -46,6 +46,7 @@ internal sealed class RedisIdempotencyStore(
             var database = await DatabaseAsync();
             if (database is null)
             {
+                logger.LogWarning("The idempotency store's Redis is not connected; a write runs without its idempotency key.");
                 return Claim.Unavailable;
             }
 
@@ -76,10 +77,14 @@ internal sealed class RedisIdempotencyStore(
     {
         try
         {
-            if (await DatabaseAsync() is { } database)
+            var database = await DatabaseAsync();
+            if (database is null)
             {
-                await database.StringSetAsync(key, answer, retention);
+                logger.LogWarning("The idempotency store's Redis is not connected; a write's answer is not kept for its key.");
+                return;
             }
+
+            await database.StringSetAsync(key, answer, retention);
         }
         catch (Exception failure) when (failure is RedisException or TimeoutException)
         {
@@ -91,10 +96,14 @@ internal sealed class RedisIdempotencyStore(
     {
         try
         {
-            if (await DatabaseAsync() is { } database)
+            var database = await DatabaseAsync();
+            if (database is null)
             {
-                await database.ScriptEvaluateAsync(ReleaseIfHeld, [new RedisKey(key)], [new RedisValue(pending)]);
+                logger.LogWarning("The idempotency store's Redis is not connected; a failed write's key is held until its lease ends.");
+                return;
             }
+
+            await database.ScriptEvaluateAsync(ReleaseIfHeld, [new RedisKey(key)], [new RedisValue(pending)]);
         }
         catch (Exception failure) when (failure is RedisException or TimeoutException)
         {
