@@ -84,7 +84,7 @@ A request is recorded only when all of these hold; everything else passes throug
 
 - it is a write: any method but `GET`, `HEAD`, `OPTIONS` and `TRACE`;
 - it reached a mapped operation marked `[AcceptsIdempotencyKey]`;
-- it doesn't ask only to be checked (`validateOnly=true`);
+- it doesn't ask only to be checked (`validateOnly=true`), whether or not the operation supports that;
 - it comes from another service: a token whose `client_id` is `internal.{service}`;
 - it carries `Idempotency-Key`.
 
@@ -162,6 +162,13 @@ second answer carries `Idempotency-Replayed: true`, and the handler ran once.
   protection key ring is persisted where every instance reads it (the host configures a key repository, such as
   `PersistKeysToFileSystem` on a volume every instance mounts). Otherwise each instance keeps its own in memory, and a
   repeat that reaches another instance runs again.
+- **Protect the key ring.** Its keys open every record, and `PersistKeysToFileSystem` alone writes them unencrypted, so
+  encrypt them as well, for example with `ProtectKeysWithCertificate`.
+- **A replay doesn't run the operation**, so checks the handler makes itself aren't made again until `Retention` ends. The
+  repeat comes from the same caller, about the same person and organization, and gets only the answer it already had. The
+  pipeline's own authorization still runs on every request.
+- **Register `IContext`.** `AddCallerAuthorization()` does. Without it a record is kept by caller and key alone, so one key
+  sent for two people's identical requests answers the second with the first's.
 - **A record this instance can't open** is taken as still running and refused `409`, never run past.
 - **A Redis user of the service's own.** Records are sealed, so no other service can read or forge one, but as Redis's
   default user any holder of the connection could claim the service's keys or overwrite its records and so refuse its
