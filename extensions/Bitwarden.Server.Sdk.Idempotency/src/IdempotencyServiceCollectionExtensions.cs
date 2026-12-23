@@ -36,21 +36,23 @@ public static class IdempotencyServiceCollectionExtensions
     {
         services.AddOptions<IdempotencyOptions>().Bind(configuration.GetSection(IdempotencyOptions.Section));
 
-        // At startup, not on the first keyed write: outside Development, a Redis login that is Redis's default user
-        // fails to start.
-        services.AddOptions<RedisUserCheck>()
-            .Configure<IConfiguration, IHostEnvironment>((check, configured, environment) =>
-                check.OwnUser = RedisUserCheck.Require(
-                    configured[IdempotencyOptions.RedisConfigurationKey], IdempotencyOptions.RedisConfigurationKey, environment.EnvironmentName))
-            .ValidateOnStart();
-
         services.AddOptions<RecordSecret>()
             .Configure<IConfiguration, IHostEnvironment>((secret, configured, environment) =>
                 secret.Value = RecordSecret.Read(
                     configured[IdempotencyOptions.RecordSecretKey],
                     configured[IdempotencyOptions.RedisConfigurationKey],
-                    environment.EnvironmentName))
-            .ValidateOnStart();
+                    environment.EnvironmentName));
+
+        // Made as the host starts, so a Redis user or record secret it refuses stops the host, not the first keyed write.
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, IdempotencyStartupCheck>(provider =>
+        {
+            RedisUserCheck.Require(
+                provider.GetRequiredService<IConfiguration>()[IdempotencyOptions.RedisConfigurationKey],
+                IdempotencyOptions.RedisConfigurationKey,
+                provider.GetRequiredService<IHostEnvironment>().EnvironmentName);
+            _ = provider.GetRequiredService<IOptions<RecordSecret>>().Value;
+            return new IdempotencyStartupCheck();
+        }));
 
         // Seals what is kept, with the key ring the host configures, if any.
         services.AddDataProtection();
@@ -75,5 +77,12 @@ public static class IdempotencyServiceCollectionExtensions
         });
 
         return services;
+    }
+
+    private sealed class IdempotencyStartupCheck : IHostedService
+    {
+        public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     }
 }

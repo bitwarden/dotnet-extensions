@@ -12,7 +12,7 @@ namespace Bitwarden.Server.Sdk.Idempotency;
 /// prefix confines, any holder of the connection can claim a key before the service does or overwrite a record, and so
 /// refuse the service's writes: the service's own user, which alone may write its prefix, prevents that.
 /// </remarks>
-internal sealed class RedisUserCheck
+internal static class RedisUserCheck
 {
     // Compared as IHostEnvironment.IsDevelopment compares it.
     private const string DevelopmentEnvironment = "Development";
@@ -21,13 +21,12 @@ internal sealed class RedisUserCheck
     private const string DefaultUser = "default";
 
     /// <summary>
-    /// Whether the connection names a user of the service's own; false where none is configured but none is required.
-    /// </summary>
-    public bool OwnUser { get; set; }
-
-    /// <summary>
     /// Checks the connection read from <paramref name="setting"/>; never echoes it.
     /// </summary>
+    /// <returns>
+    /// Whether the connection names a user of the service's own, or none is configured; false in <c>Development</c> for one
+    /// that names no user.
+    /// </returns>
     /// <exception cref="ArgumentException">No setting name, or a null environment name.</exception>
     /// <exception cref="InvalidOperationException">A connection is set, names no user of its own, and the host is not in <c>Development</c>.</exception>
     public static bool Require(string? configuration, string setting, string environmentName)

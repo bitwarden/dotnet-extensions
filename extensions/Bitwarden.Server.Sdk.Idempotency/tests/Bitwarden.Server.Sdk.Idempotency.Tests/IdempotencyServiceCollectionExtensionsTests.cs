@@ -115,7 +115,7 @@ public sealed class IdempotencyServiceCollectionExtensionsTests
             },
             environment: "Production");
 
-        var refusal = Assert.Throws<InvalidOperationException>(() => provider.GetRequiredService<IStartupValidator>().Validate());
+        var refusal = Assert.Throws<InvalidOperationException>(() => provider.GetServices<IHostedService>().ToList());
 
         Assert.Equal(
             "Idempotency:Redis:Configuration must name a Redis user of this service's own (user=...) outside Development: without one "
@@ -137,7 +137,7 @@ public sealed class IdempotencyServiceCollectionExtensionsTests
             },
             environment: environment);
 
-        provider.GetRequiredService<IStartupValidator>().Validate();
+        provider.GetServices<IHostedService>().ToList();
     }
 
     [Fact]
@@ -147,7 +147,7 @@ public sealed class IdempotencyServiceCollectionExtensionsTests
             new Dictionary<string, string?> { [IdempotencyOptions.RedisConfigurationKey] = "127.0.0.1:1,user=widget-service" },
             environment: "Production");
 
-        var refusal = Assert.Throws<InvalidOperationException>(() => provider.GetRequiredService<IStartupValidator>().Validate());
+        var refusal = Assert.Throws<InvalidOperationException>(() => provider.GetServices<IHostedService>().ToList());
 
         Assert.Equal(
             "Idempotency:RecordSecret must be set when Idempotency:Redis:Configuration is set outside Development.",
