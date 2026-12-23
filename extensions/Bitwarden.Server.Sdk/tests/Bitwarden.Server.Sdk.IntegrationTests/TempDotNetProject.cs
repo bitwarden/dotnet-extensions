@@ -50,6 +50,8 @@ internal sealed class TempDotNetProject : IDisposable
 
     public string Directory => _directory;
 
+    public string ProjectPath => _projectPath;
+
     /// <summary>Adds a property to the generated project file, placed after the Sdk.props import.</summary>
     public TempDotNetProject WithProperty(string name, string value)
     {
@@ -87,6 +89,13 @@ internal sealed class TempDotNetProject : IDisposable
 
             app.Run();
             """);
+    }
+
+    /// <summary>Writes the project file without building it, so another project can reference it.</summary>
+    public TempDotNetProject Save()
+    {
+        EnsureProjectWritten();
+        return this;
     }
 
     /// <summary>Restores and builds the project, returning structured diagnostics.</summary>
@@ -221,10 +230,13 @@ internal sealed class TempDotNetProject : IDisposable
             {BuildItemsXml()}
             """;
 
+        // The SDK leaves ImplicitUsings to the project, and services set it themselves, so the generated project
+        // does too. A test can override it with WithProperty, which is written after this.
         File.WriteAllText(_projectPath, $"""
             <Project Sdk="{_sdk}">
               <PropertyGroup>
                 <TargetFramework>{TargetFramework}</TargetFramework>
+                <ImplicitUsings>enable</ImplicitUsings>
               </PropertyGroup>
               <Import Project="{sdkPropsPath}" />{propertiesXml}{itemsXml}
               <Import Project="{sdkTargetsPath}" />

@@ -13,7 +13,8 @@ namespace Microsoft.Extensions.DependencyInjection;
 /// </para>
 /// <para>
 /// A consumer counts as receiving only on a positive signal from its backend
-/// (<see cref="ISignalsSubscribed{TPayload, TCeiling}"/>), never on time passing. The reasons name
+/// (<see cref="ISignalsSubscribed{TPayload, TCeiling}"/>), never on time passing. A subscriber
+/// that can't give that signal counts as receiving once its consumer starts. The reasons name
 /// nothing about the broker: the probe is reachable without a credential.
 /// </para>
 /// </remarks>
