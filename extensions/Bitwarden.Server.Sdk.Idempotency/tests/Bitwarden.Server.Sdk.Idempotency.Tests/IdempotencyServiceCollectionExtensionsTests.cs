@@ -39,7 +39,7 @@ public sealed class IdempotencyServiceCollectionExtensionsTests
     // Without a key ring every instance reads, one instance's record would be unopenable at the next, so records stay
     // in the process that can open them.
     [Fact]
-    public void WithARedisSettingButNoPersistedKeyRing_KeepsRecordsInMemory()
+    public void InDevelopment_WithARedisSettingButNoPersistedKeyRing_KeepsRecordsInMemory()
     {
         using var provider = Build(new Dictionary<string, string?> { [IdempotencyOptions.RedisConfigurationKey] = Redis });
 
@@ -135,9 +135,29 @@ public sealed class IdempotencyServiceCollectionExtensionsTests
                 [IdempotencyOptions.RedisConfigurationKey] = connection,
                 [IdempotencyOptions.RecordSecretKey] = Secret,
             },
+            sharedKeyRing: true,
             environment: environment);
 
         provider.GetServices<IHostedService>().ToList();
+    }
+
+    [Fact]
+    public void Start_WithRedisButNoPersistedKeyRing_OutsideDevelopment_Refused()
+    {
+        using var provider = Build(
+            new Dictionary<string, string?>
+            {
+                [IdempotencyOptions.RedisConfigurationKey] = "127.0.0.1:1,user=widget-service,password=secret-value",
+                [IdempotencyOptions.RecordSecretKey] = Secret,
+            },
+            environment: "Production");
+
+        var refusal = Assert.Throws<InvalidOperationException>(() => provider.GetServices<IHostedService>().ToList());
+
+        Assert.StartsWith(
+            "Idempotency:Redis:Configuration is set, but the data protection key ring is not persisted",
+            refusal.Message,
+            StringComparison.Ordinal);
     }
 
     [Fact]
@@ -145,6 +165,7 @@ public sealed class IdempotencyServiceCollectionExtensionsTests
     {
         using var provider = Build(
             new Dictionary<string, string?> { [IdempotencyOptions.RedisConfigurationKey] = "127.0.0.1:1,user=widget-service" },
+            sharedKeyRing: true,
             environment: "Production");
 
         var refusal = Assert.Throws<InvalidOperationException>(() => provider.GetServices<IHostedService>().ToList());

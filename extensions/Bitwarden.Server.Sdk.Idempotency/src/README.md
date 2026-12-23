@@ -29,7 +29,8 @@ references without ASP.NET Core. Publishing the mark in a service's contract liv
 - **Sealing.** Purpose `Bitwarden.Server.Sdk.Service.Idempotency.v1`, then the record's storage key as a sub-purpose, so
   a record moved to another key can't be opened there. The purpose isn't this package's name, and must stay as it is, or
   every kept answer becomes unopenable.
-- **Choosing the store.** `AddIdempotencyKeys` checks `KeyManagementOptions.XmlRepository`.
+- **Choosing the store.** `AddIdempotencyKeys` takes `KeyManagementOptions.XmlRepository` as the sign of a persisted key
+  ring. `SharedKeyRingCheck` refuses Redis without one as the host starts.
 
 ## Testing
 

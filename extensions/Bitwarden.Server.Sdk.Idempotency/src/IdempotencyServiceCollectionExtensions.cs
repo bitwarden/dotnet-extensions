@@ -21,9 +21,10 @@ public static class IdempotencyServiceCollectionExtensions
     /// <remarks>
     /// <para>
     /// Records are kept in Redis (<c>Idempotency:Redis:Configuration</c>) when it is set and the service's data
-    /// protection key ring is shared, so every instance sees them; otherwise in this process. Settings are read from
+    /// protection key ring is persisted, so every instance sees them; otherwise in this process. Settings are read from
     /// <c>Idempotency:*</c>. Outside <c>Development</c>, a host whose <c>Idempotency:Redis:Configuration</c> names no
-    /// Redis user of the service's own, or that sets it without <c>Idempotency:RecordSecret</c>, refuses to start.
+    /// Redis user of the service's own, or that sets it without <c>Idempotency:RecordSecret</c> or a persisted data
+    /// protection key ring, refuses to start.
     /// </para>
     /// <para>
     /// The middleware is added with <see cref="IdempotencyApplicationBuilderExtensions.UseIdempotencyKeys"/>.
@@ -45,14 +46,19 @@ public static class IdempotencyServiceCollectionExtensions
                 provider.GetRequiredService<IHostEnvironment>().EnvironmentName));
         });
 
-        // Made as the host starts, so a Redis user or record secret it refuses stops the host, not the first keyed write.
+        // Made as the host starts, so a setting it refuses stops the host, not the first keyed write.
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, IdempotencyStartupCheck>(provider =>
         {
-            RedisUserCheck.Require(
-                provider.GetRequiredService<IConfiguration>()[IdempotencyOptions.RedisConfigurationKey],
-                IdempotencyOptions.RedisConfigurationKey,
-                provider.GetRequiredService<IHostEnvironment>().EnvironmentName);
+            var connection = provider.GetRequiredService<IConfiguration>()[IdempotencyOptions.RedisConfigurationKey];
+            var environmentName = provider.GetRequiredService<IHostEnvironment>().EnvironmentName;
+
+            RedisUserCheck.Require(connection, IdempotencyOptions.RedisConfigurationKey, environmentName);
             provider.GetRequiredService<RecordSecret>();
+            SharedKeyRingCheck.Require(
+                connection,
+                KeyRingIsPersisted(provider),
+                environmentName,
+                provider.GetRequiredService<ILogger<IdempotencyStartupCheck>>());
             return new IdempotencyStartupCheck();
         }));
 
@@ -63,12 +69,9 @@ public static class IdempotencyServiceCollectionExtensions
         {
             var connection = provider.GetRequiredService<IConfiguration>()[IdempotencyOptions.RedisConfigurationKey];
 
-            // Shared only when every instance can open what another sealed: a key ring persisted where they all read
-            // it. Otherwise a record kept by one instance would be unopenable at the next,
-            // so the record stays in the process that can open it.
-            var sharedKeyRing = provider.GetService<IOptions<KeyManagementOptions>>()?.Value.XmlRepository is not null;
-
-            if (string.IsNullOrWhiteSpace(connection) || !sharedKeyRing)
+            // Without a persisted key ring, a record kept by one instance would be unopenable at the next, so it stays
+            // in the process that can open it.
+            if (string.IsNullOrWhiteSpace(connection) || !KeyRingIsPersisted(provider))
             {
                 return new MemoryIdempotencyStore(provider.GetService<TimeProvider>() ?? TimeProvider.System);
             }
@@ -80,6 +83,9 @@ public static class IdempotencyServiceCollectionExtensions
 
         return services;
     }
+
+    private static bool KeyRingIsPersisted(IServiceProvider provider) =>
+        provider.GetRequiredService<IOptions<KeyManagementOptions>>().Value.XmlRepository is not null;
 
     private sealed class IdempotencyStartupCheck : IHostedService
     {

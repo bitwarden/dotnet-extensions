@@ -14,8 +14,8 @@ public sealed class IdempotencyOptions
     /// The configuration key of the Redis records are kept in: <c>Idempotency:Redis:Configuration</c>.
     /// </summary>
     /// <remarks>
-    /// A StackExchange.Redis connection string. Unset, or without a data protection key ring every instance reads,
-    /// each instance keeps its own records in memory.
+    /// A StackExchange.Redis connection string. Unset, each instance keeps its own records in memory. Outside
+    /// <c>Development</c> it needs a persisted data protection key ring that every instance reads.
     /// </remarks>
     public const string RedisConfigurationKey = "Idempotency:Redis:Configuration";
 

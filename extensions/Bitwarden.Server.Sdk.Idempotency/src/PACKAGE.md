@@ -30,7 +30,7 @@ dotnet add package Bitwarden.Server.Sdk.Idempotency
 | `Idempotency:Lease`               | `00:02:00` | How long a write in progress holds its key. A repeat after that is done again, even while the first still runs, so set it longer than the slowest marked operation takes.                                                                                                       |
 | `Idempotency:MaximumBytes`        | `1048576`  | The largest request body fingerprinted, and the largest answer kept. See "Gotchas and constraints".                                                                                                                                                                             |
 | `Idempotency:RecordSecret`        | None       | The secret that storage keys and request fingerprints are derived with: base64 of 32 random bytes, the same on every instance of the service. Required outside `Development` when `Idempotency:Redis:Configuration` is set. Never another secret, such as `Idempotency:Secret`. |
-| `Idempotency:Redis:Configuration` | None       | The Redis records are kept in. With it, and a shared data protection key ring, records are kept there; otherwise in this process. Outside `Development`, it must name a Redis user of the service's own (`user=...`), or the host refuses to start.                             |
+| `Idempotency:Redis:Configuration` | None       | The Redis records are kept in; unset, each instance keeps its own in memory. Outside `Development`, the host refuses to start unless it names a Redis user of the service's own (`user=...`) and the data protection key ring is persisted.                                     |
 
 - **A Redis shared with other services.** Records are kept as `{service}:idempotency:{digest}`, where the digest is
   derived from the service, the caller, the key and the context's organization, user and provider with
@@ -161,8 +161,11 @@ second answer carries `Idempotency-Replayed: true`, and the handler ran once.
   redelivered, a job's next attempt) still sends it again.
 - **Where records live.** In Redis only when `Idempotency:Redis:Configuration` is set and the service's data
   protection key ring is persisted where every instance reads it (the host configures a key repository, such as
-  `PersistKeysToFileSystem` on a volume every instance mounts). Otherwise each instance keeps its own in memory, and a
-  repeat that reaches another instance runs again.
+  `PersistKeysToFileSystem` on a volume every instance mounts). Without that Redis setting, each instance keeps its own in
+  memory, and a repeat that reaches another instance runs again.
+- **Redis needs a persisted key ring.** With `Idempotency:Redis:Configuration` set and no key repository, the host refuses
+  to start outside `Development`; in `Development` it logs a warning and keeps records in memory. The check can't tell
+  whether every instance reads the same repository: a record sealed with a key an instance lacks is refused `409` there.
 - **Protect the key ring.** Its keys open every record, and `PersistKeysToFileSystem` alone writes them unencrypted, so
   encrypt them as well, for example with `ProtectKeysWithCertificate`.
 - **A replay doesn't run the operation**, so checks the handler makes itself aren't made again until `Retention` ends. The
