@@ -36,7 +36,7 @@ internal static class StatusCodeErrorWriter
     {
         var http = context.HttpContext;
         var status = http.Response.StatusCode;
-        var (code, title, detail) = Describe(status, http.Request.Method);
+        var (code, title, detail) = MapStatusToError(status, http.Request.Method);
 
         http.Response.ContentType = MediaTypeNames.Application.Json;
 
@@ -62,7 +62,7 @@ internal static class StatusCodeErrorWriter
     /// A 404 here is a route that matches nothing, which is not quite the same as a resource that
     /// does not exist. The two share one code and title, and differ only in their detail.
     /// </remarks>
-    private static (string Code, string Title, string Detail) Describe(int status, string method) => status switch
+    private static (string Code, string Title, string Detail) MapStatusToError(int status, string method) => status switch
     {
         StatusCodes.Status404NotFound => (ErrorCodes.NotFound, ErrorTitles.NotFound, ErrorDetails.NoSuchRoute),
 

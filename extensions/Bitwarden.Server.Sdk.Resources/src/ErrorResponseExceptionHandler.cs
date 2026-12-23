@@ -60,7 +60,7 @@ internal sealed class ErrorResponseExceptionHandler(
             return true;
         }
 
-        var (status, code, title, detail, pointer) = Describe(answered);
+        var (status, code, title, detail, pointer) = MapExceptionToError(answered);
 
         Log(status, exception, errorId, httpContext);
 
@@ -86,7 +86,7 @@ internal sealed class ErrorResponseExceptionHandler(
     }
 
     /// <summary>
-    /// Maps an exception to the response it deserves.
+    /// Maps an exception to the status and error the caller is sent.
     /// </summary>
     /// <remarks>
     /// The message of an exception a service raises deliberately (not found, forbidden,
@@ -95,7 +95,7 @@ internal sealed class ErrorResponseExceptionHandler(
     /// is for the log rather than the caller: what would help them diagnose it would help an attacker
     /// just as much.
     /// </remarks>
-    internal static (int Status, string Code, string Title, string Detail, string? Pointer) Describe(Exception exception) =>
+    internal static (int Status, string Code, string Title, string Detail, string? Pointer) MapExceptionToError(Exception exception) =>
         exception switch
         {
             NotFoundException => (
