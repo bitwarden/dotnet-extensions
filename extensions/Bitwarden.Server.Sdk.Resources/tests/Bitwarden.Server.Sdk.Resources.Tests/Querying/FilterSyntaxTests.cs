@@ -18,6 +18,12 @@ public sealed class FilterSyntaxTests
         Assert.Equal(expected, actual);
     }
 
+    [Fact]
+    public void TrySplit_ATrailingBackslash_IsRefused()
+    {
+        Assert.False(FilterSyntax.TrySplit(@"a\", out _));
+    }
+
     [Theory]
     [InlineData("[1,5]", "1", true, "5", true)]
     [InlineData("(1,5)", "1", false, "5", false)]
@@ -40,6 +46,7 @@ public sealed class FilterSyntaxTests
     [InlineData("[1]")]
     [InlineData("[1,2,3]")]
     [InlineData("[,5]")]
+    [InlineData(@"[1,5\]")]
     [InlineData("")]
     public void TryRange_NotARange_IsRefused(string value)
     {
