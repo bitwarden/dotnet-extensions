@@ -27,6 +27,8 @@
     <PackageReference Include="StackExchange.Redis" Version="2.13.17" />
     <!-- Reads a cached answer into the generated client's type, which NSwag generates for Newtonsoft. -->
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
+    <!-- Reads which kind of key a PKCS#8 private key is. -->
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.13" />
   </ItemGroup>
 
   <ItemGroup>
