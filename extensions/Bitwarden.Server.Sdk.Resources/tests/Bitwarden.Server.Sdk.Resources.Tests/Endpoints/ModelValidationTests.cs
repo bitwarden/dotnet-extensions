@@ -2,7 +2,9 @@ using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
 using System.Reflection;
 using System.Reflection.Emit;
+using System.Text.Json;
 using Bitwarden.Server.Sdk.Resources.Endpoints;
+using Bitwarden.Server.Sdk.Resources.Querying;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -330,6 +332,14 @@ public sealed class ModelValidationTests
                 new ModelError("Secret", "The field Secret must be an encrypted string of at most 256 characters."),
             ],
             errors);
+    }
+
+    [Fact]
+    public void Validate_DeeplyNestedFilter_NotValidatedAgain()
+    {
+        var filter = string.Concat(Enumerable.Repeat("{\"!\":", 20)) + "{\"==\":[{\"var\":\"name\"},\"a\"]}" + new string('}', 20);
+
+        Assert.Empty(Validate(new Search<Widget> { Filter = JsonSerializer.Deserialize<Query>(filter)! }));
     }
 
     [Fact]

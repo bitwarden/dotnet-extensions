@@ -174,6 +174,11 @@ app.Run();
 - **A handler that takes a bare `Query` parameter**, on any endpoint, stops the service at startup:
   its filter would reach the handler unchecked. Take a `Search<T>` on a `[StandardSearch]`
   operation, or the bulk request on its `[StandardBulk...]` operation.
+- **A request to a `[StandardBulk...]` operation names or carries at most 1,000 resources.** One with more in `ids` or
+  `data` is refused `422`. An operation sets a lower limit with `BulkRequests.RequireAtMost`.
+- **A handler that takes only an `HttpContext` is refused at startup** in a group mapped `WithStandards()`. C# maps it as a
+  `RequestDelegate`, which hides its attributes, so cast it: `MapGet("export", (Delegate)Export)`. The same goes for endpoints the
+  framework maps itself, such as health checks and SignalR hubs: map those outside the group.
 - **The package doesn't enforce every API standard.** It accepts some requests the standards refuse,
   and its startup checks miss some mistakes.
   [Known limitations](https://github.com/bitwarden/dotnet-extensions/blob/main/extensions/Bitwarden.Server.Sdk.Resources/src/README.md#known-limitations)

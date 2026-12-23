@@ -251,6 +251,24 @@ public sealed class RequestRefusalTests
     }
 
     [Fact]
+    public void EmptyModel_PositionalRecord_ItsDefaults()
+    {
+        Assert.Equal(new Upload(null!, 0, 5, DayOfWeek.Monday, null), RequestRefusal.EmptyModel(typeof(Upload)));
+    }
+
+    [Fact]
+    public void EmptyModel_ClassWithAParameterlessConstructor_ThatOne()
+    {
+        Assert.Equal(0, Assert.IsType<Model>(RequestRefusal.EmptyModel(typeof(Model))).Count);
+    }
+
+    [Fact]
+    public void EmptyModel_SeveralConstructors_TheOneWithTheFewestParameters()
+    {
+        Assert.Equal("parameterless", Assert.IsType<TwoConstructors>(RequestRefusal.EmptyModel(typeof(TwoConstructors))).SetBy);
+    }
+
+    [Fact]
     public void FillFromForm_FieldsByTheirFormNames_Converted()
     {
         var model = new Model { Count = 1, Label = "old", Flag = true, Size = 3 };
@@ -386,6 +404,17 @@ public sealed class RequestRefusalTests
         public Model? Child { get; set; }
 
         public int Computed => Count * 2;
+    }
+
+    public sealed record Upload(string Name, int Count, int Pages = 5, DayOfWeek? Day = DayOfWeek.Monday, DayOfWeek? Other = null);
+
+    public sealed class TwoConstructors
+    {
+        public TwoConstructors() => SetBy = "parameterless";
+
+        public TwoConstructors(string name) => SetBy = name;
+
+        public string SetBy { get; }
     }
 
     public sealed record Counted([FromHeader(Name = "X-Count")] int Count);

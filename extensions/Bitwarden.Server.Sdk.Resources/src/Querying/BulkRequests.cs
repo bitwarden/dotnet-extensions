@@ -7,7 +7,7 @@ namespace Bitwarden.Server.Sdk.Resources.Querying;
 /// </summary>
 /// <remarks>
 /// A request that breaks one of these rules is rejected whole, in either atomicity mode.
-/// Each operation chooses and documents its own limit.
+/// Each operation chooses and documents its own limit, of at most 1,000 resources on a <c>[StandardBulk…]</c> operation.
 /// </remarks>
 public static class BulkRequests
 {

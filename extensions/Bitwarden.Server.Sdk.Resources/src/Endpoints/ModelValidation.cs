@@ -5,6 +5,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Bitwarden.Server.Sdk.Resources.Querying;
 using Microsoft.AspNetCore.Http.Metadata;
 
 namespace Bitwarden.Server.Sdk.Resources.Endpoints;
@@ -450,6 +451,7 @@ internal static class ModelValidation
             && underlying != typeof(Uri)
             && underlying != typeof(Type)
             && underlying != typeof(JsonElement)
+            && underlying != typeof(Query)
             && underlying != typeof(JsonDocument)
             && !typeof(JsonNode).IsAssignableFrom(underlying)
             && !typeof(Stream).IsAssignableFrom(underlying)
