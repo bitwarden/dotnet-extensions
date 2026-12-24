@@ -21,7 +21,6 @@ public sealed class InvalidFilterExceptionTests
         Assert.Equal(ErrorTitles.InvalidValue, actual.Title);
         Assert.Equal("filter[id]", actual.Source!.Parameter);
         Assert.Equal("'filter[id]' expects a number, not 'x'.", actual.Detail);
-        Assert.Equal(actual.Detail, refused.Message);
     }
 
     [Fact]
@@ -33,5 +32,21 @@ public sealed class InvalidFilterExceptionTests
 
         Assert.Equal("No range ends before it starts.", actual.Detail);
         Assert.Equal("filter[at]", actual.Source!.Parameter);
+    }
+
+    [Fact]
+    public void Message_FromAnExpectation_LeavesOutTheValue()
+    {
+        var refused = new InvalidFilterException("filter[id]", "user@example.com", "expects a number");
+
+        Assert.Equal("'filter[id]' expects a number.", refused.Message);
+    }
+
+    [Fact]
+    public void Message_FromBecause_LeavesOutTheDetail()
+    {
+        var refused = InvalidFilterException.Because("filter[id]", "'user@example.com' names nothing.");
+
+        Assert.Equal("'filter[id]' cannot be used as it was sent.", refused.Message);
     }
 }

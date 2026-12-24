@@ -155,6 +155,38 @@ internal static class FilterBinding
             return EnumValues.TryParse(target, value, out converted);
         }
 
+        // The date converters read empty text as the first day of year 1.
+        if (value.Length == 0 && target != typeof(string))
+        {
+            return false;
+        }
+
+        // The converter below moves an instant written in UTC into the host's local time.
+        if (target == typeof(DateTime))
+        {
+            var read = DateTime.TryParse(
+                value,
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
+                out var instant);
+            converted = instant;
+
+            return read;
+        }
+
+        // The converter below gives a value without an offset the host's own.
+        if (target == typeof(DateTimeOffset))
+        {
+            var read = DateTimeOffset.TryParse(
+                value,
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeUniversal,
+                out var instant);
+            converted = instant;
+
+            return read;
+        }
+
         try
         {
             converted = TypeDescriptor.GetConverter(target)
@@ -162,7 +194,8 @@ internal static class FilterBinding
 
             return converted is not null;
         }
-        catch (Exception exception) when (exception is FormatException or NotSupportedException or ArgumentException)
+        catch (Exception exception) when (
+            exception is FormatException or NotSupportedException or ArgumentException or OverflowException)
         {
             return false;
         }

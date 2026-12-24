@@ -17,12 +17,14 @@ public sealed class InvalidFilterException : Exception, IProvideErrors
     /// <param name="value">What the caller sent.</param>
     /// <param name="expectation">What the filter accepts, phrased to follow the parameter's name.</param>
     public InvalidFilterException(string parameter, string value, string expectation)
-        : this(parameter, $"'{parameter}' {expectation}, not '{value}'.")
+        : base($"'{parameter}' {expectation}.")
     {
+        _parameter = parameter;
+        _detail = $"'{parameter}' {expectation}, not '{value}'.";
     }
 
     private InvalidFilterException(string parameter, string detail)
-        : base(detail)
+        : base($"'{parameter}' cannot be used as it was sent.")
     {
         _parameter = parameter;
         _detail = detail;
