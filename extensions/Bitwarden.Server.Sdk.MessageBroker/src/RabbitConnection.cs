@@ -1,3 +1,4 @@
+using Bitwarden.Server.Sdk.Http;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using RabbitMQ.Client;
@@ -16,6 +17,7 @@ internal sealed class RabbitConnection : IHostedService, IAsyncDisposable
     internal static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(5);
 
     private readonly IOptions<MessagingOptions> _options;
+    private readonly IOptions<RabbitTls> _tls;
     private readonly object _sync = new();
     private IConnection? _connection;
     private Task<IConnection>? _connecting;
@@ -23,9 +25,10 @@ internal sealed class RabbitConnection : IHostedService, IAsyncDisposable
     private readonly CancellationTokenSource _closed = new();
     private volatile bool _isClosing;
 
-    public RabbitConnection(IOptions<MessagingOptions> options)
+    public RabbitConnection(IOptions<MessagingOptions> options, IOptions<RabbitTls> tls)
     {
         _options = options;
+        _tls = tls;
     }
 
     /// <summary>
@@ -151,6 +154,13 @@ internal sealed class RabbitConnection : IHostedService, IAsyncDisposable
             AutomaticRecoveryEnabled = false,
             TopologyRecoveryEnabled = false,
         };
+        // A broker the deployment runs itself presents a certificate from its internal authorities, which the client then
+        // trusts in place of the system's roots. Any other broker, such as one a customer runs, keeps the system's roots.
+        if (factory.Ssl.Enabled && _options.Value.TrustInternalAuthorities)
+        {
+            var policy = InternalTls.ChainPolicy(_tls.Value.Authorities);
+            factory.Ssl.CertificateValidationCallback = (_, certificate, chain, errors) => RabbitTls.Trusts(policy, certificate, chain, errors);
+        }
         // Not the caller's token: other callers share this attempt. Closing the connection ends it.
         var connection = await factory.CreateConnectionAsync(_closed.Token);
         lock (_sync)

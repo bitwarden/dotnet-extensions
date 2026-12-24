@@ -30,6 +30,13 @@ public class MessagingOptions
     public string? RabbitUri { get; set; }
 
     /// <summary>
+    /// Whether an <c>amqps</c> <see cref="RabbitUri"/>'s certificate is checked against the deployment's internal
+    /// certificate authorities alone (<c>Tls:CertificateAuthorities</c>), in place of the system's roots, for a broker the
+    /// deployment runs itself. Requires an <c>amqps</c> <see cref="RabbitUri"/>. Default is false: the system's roots.
+    /// </summary>
+    public bool TrustInternalAuthorities { get; set; }
+
+    /// <summary>
     /// The maximum number of times a message is delivered before being routed to a dead-letter
     /// destination. Only the in-memory channel backend reads this value; the RabbitMQ and Azure
     /// Service Bus backends rely on broker-side configuration for delivery limits. Default is 10.
