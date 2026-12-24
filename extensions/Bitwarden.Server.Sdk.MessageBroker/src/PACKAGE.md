@@ -93,6 +93,24 @@ refuses to start.
 }
 ```
 
+A RabbitMQ address with the `amqps` scheme connects over TLS, and the broker's certificate must
+chain to one of the system's roots and name the host in the address. For a broker the deployment
+runs itself, set `TrustInternalAuthorities`: the certificate must then be issued for server
+authentication and chain to one of the internal certificate authorities named in the host's
+`Tls:CertificateAuthorities` (PEM files, as
+[Bitwarden.Server.Sdk.Http](https://github.com/bitwarden/dotnet-extensions/blob/main/extensions/Bitwarden.Server.Sdk.Http/src/PACKAGE.md)
+reads them for calls between services), never to one of the system's roots. The host refuses to
+start when `TrustInternalAuthorities` is set without an `amqps` address, or when
+`Tls:CertificateAuthorities` names no authority or a file that can't be read as one.
+
+```json
+{
+    "RabbitUri": "amqps://bitwarden:<password>@rabbitmq.bitwarden.svc:5671/",
+    "TrustInternalAuthorities": true,
+    "Tls": { "CertificateAuthorities": ["/etc/bitwarden-tls/ca.crt"] }
+}
+```
+
 If no backend is set the package falls back to an in-memory channel, which is useful for local
 development and testing but loses all messages on process restart. Only one backend may be
 configured at a time, and Azure Service Bus by connection string or by namespace, not both; anything

@@ -521,6 +521,8 @@ public static class MessageBrokerServiceCollectionExtensions
             return;
         }
 
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IConfigureOptions<RabbitTls>, ConfigureRabbitTls>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<MessagingOptions>, RabbitTlsValidator>());
         services.AddSingleton<RabbitConnection>();
         services.AddSingleton<IHostedService>(sp => sp.GetRequiredService<RabbitConnection>());
     }
