@@ -43,7 +43,7 @@ public sealed class FilterBindingTests
     {
         var actual = Assert.Throws<InvalidFilterException>(() => FilterBinding.Bind(typeof(Filter<int>), "id", Query("1", "2")));
 
-        Assert.Equal("'filter[id]' accepts one value, not '1,2'.", actual.Message);
+        Assert.Equal("'filter[id]' accepts one value, not '1,2'.", Assert.Single(actual.Errors).Detail);
         Assert.Equal(Parameter, Assert.Single(actual.Errors).Source!.Parameter);
     }
 
@@ -52,7 +52,7 @@ public sealed class FilterBindingTests
     {
         var actual = Assert.Throws<InvalidFilterException>(() => FilterBinding.Bind(typeof(Filter<int>), "id", Query("1,2")));
 
-        Assert.Equal("'filter[id]' accepts one value, not '1,2'.", actual.Message);
+        Assert.Equal("'filter[id]' accepts one value, not '1,2'.", Assert.Single(actual.Errors).Detail);
     }
 
     [Theory]
@@ -63,7 +63,7 @@ public sealed class FilterBindingTests
     {
         var actual = Assert.Throws<InvalidFilterException>(() => FilterBinding.Bind(filter, "id", Query("x")));
 
-        Assert.Equal($"'filter[id]' {expected}, not 'x'.", actual.Message);
+        Assert.Equal($"'filter[id]' {expected}, not 'x'.", Assert.Single(actual.Errors).Detail);
         Assert.Equal(Parameter, Assert.Single(actual.Errors).Source!.Parameter);
     }
 
@@ -75,7 +75,7 @@ public sealed class FilterBindingTests
     {
         var actual = Assert.Throws<InvalidFilterException>(() => FilterBinding.Bind(filter, "id", Query("")));
 
-        Assert.Equal($"'filter[id]' {expected}, not ''.", actual.Message);
+        Assert.Equal($"'filter[id]' {expected}, not ''.", Assert.Single(actual.Errors).Detail);
     }
 
     [Fact]
@@ -92,7 +92,7 @@ public sealed class FilterBindingTests
         var actual = Assert.Throws<InvalidFilterException>(
             () => FilterBinding.Bind(typeof(Filter<TimeSpan>), "id", Query("99999999999.00:00:00")));
 
-        Assert.Equal("'filter[id]' expects a timespan, not '99999999999.00:00:00'.", actual.Message);
+        Assert.Equal("'filter[id]' expects a timespan, not '99999999999.00:00:00'.", Assert.Single(actual.Errors).Detail);
     }
 
     [Theory]
@@ -127,7 +127,7 @@ public sealed class FilterBindingTests
         Assert.Equal(Shade.DarkBlue, actual.Value);
         var unpublished = Assert.Throws<InvalidFilterException>(() => FilterBinding.Bind(typeof(Filter<Shade>), "id", Query("DarkBlue")));
 
-        Assert.Equal("'filter[id]' expects a shade, not 'DarkBlue'.", unpublished.Message);
+        Assert.Equal("'filter[id]' expects a shade, not 'DarkBlue'.", Assert.Single(unpublished.Errors).Detail);
     }
 
     [Fact]
@@ -143,7 +143,7 @@ public sealed class FilterBindingTests
     {
         var actual = Assert.Throws<InvalidFilterException>(() => FilterBinding.Bind(typeof(Filter<string[]>), "id", Query(@"a,b\")));
 
-        Assert.Equal("'filter[id]' ends in a backslash that escapes nothing: 'a,b\\'. A backslash in a value is written \\\\.", actual.Message);
+        Assert.Equal("'filter[id]' ends in a backslash that escapes nothing: 'a,b\\'. A backslash in a value is written \\\\.", Assert.Single(actual.Errors).Detail);
         Assert.Equal(Parameter, Assert.Single(actual.Errors).Source!.Parameter);
     }
 
@@ -165,7 +165,7 @@ public sealed class FilterBindingTests
     {
         var actual = Assert.Throws<InvalidFilterException>(() => FilterBinding.Bind(typeof(Filter<Range<int>>), "id", Query(value)));
 
-        Assert.Equal($"'filter[id]' expects a range such as [begin,end), with int32 bounds or * for no limit, not '{value}'.", actual.Message);
+        Assert.Equal($"'filter[id]' expects a range such as [begin,end), with int32 bounds or * for no limit, not '{value}'.", Assert.Single(actual.Errors).Detail);
     }
 
     [Theory]
@@ -175,7 +175,7 @@ public sealed class FilterBindingTests
     {
         var actual = Assert.Throws<InvalidFilterException>(() => FilterBinding.Bind(typeof(Filter<Range<int>>), "id", Query(range)));
 
-        Assert.Equal($"'filter[id]' is '{range}', which describes no values: {reason}", actual.Message);
+        Assert.Equal($"'filter[id]' is '{range}', which describes no values: {reason}", Assert.Single(actual.Errors).Detail);
         Assert.Equal(Parameter, Assert.Single(actual.Errors).Source!.Parameter);
     }
 
@@ -184,7 +184,7 @@ public sealed class FilterBindingTests
     {
         var actual = Assert.Throws<InvalidFilterException>(() => FilterBinding.Bind(typeof(Filter<Range<int>>), "id", Query("[1,2]", "[3,4]")));
 
-        Assert.Equal("'filter[id]' accepts one value, not '[1,2],[3,4]'.", actual.Message);
+        Assert.Equal("'filter[id]' accepts one value, not '[1,2],[3,4]'.", Assert.Single(actual.Errors).Detail);
     }
 
     private static QueryCollection Query(params string[] values) =>
