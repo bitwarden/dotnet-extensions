@@ -1,4 +1,3 @@
-
 using System.Reflection;
 using Bitwarden.Server.Sdk.Resources.Endpoints;
 

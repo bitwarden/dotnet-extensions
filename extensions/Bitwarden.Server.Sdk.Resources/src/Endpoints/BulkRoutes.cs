@@ -1,4 +1,3 @@
-
 namespace Bitwarden.Server.Sdk.Resources;
 
 /// <summary>

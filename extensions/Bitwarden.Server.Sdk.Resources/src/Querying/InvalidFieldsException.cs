@@ -1,4 +1,3 @@
-
 using Bitwarden.Server.Sdk.Errors;
 
 namespace Bitwarden.Server.Sdk.Resources.Querying;
