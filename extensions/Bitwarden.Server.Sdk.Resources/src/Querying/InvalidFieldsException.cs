@@ -9,7 +9,7 @@ namespace Bitwarden.Server.Sdk.Resources.Querying;
 /// <param name="parameter">The parameter's name, as the caller sends it: <c>fields[type]</c>.</param>
 /// <param name="attribute">The name that matched no attribute.</param>
 public sealed class InvalidFieldsException(string parameter, string attribute)
-    : Exception($"The '{parameter}' parameter names '{attribute}', which is not one of the resource's attributes."),
+    : Exception($"The '{parameter}' parameter names something that is not one of the resource's attributes."),
         IProvideErrors
 {
     /// <inheritdoc />

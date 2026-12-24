@@ -22,6 +22,13 @@ public sealed class InvalidFieldsExceptionTests
         Assert.Equal(ErrorTitles.InvalidValue, actual.Title);
         Assert.Equal("fields[widget]", actual.Source!.Parameter);
         Assert.Equal("The 'fields[widget]' parameter names 'nope', which is not one of the resource's attributes.", actual.Detail);
-        Assert.Equal(actual.Detail, refused.Message);
+    }
+
+    [Fact]
+    public void Message_LeavesOutTheAttribute()
+    {
+        var refused = new InvalidFieldsException("fields[widget]", "nope");
+
+        Assert.Equal("The 'fields[widget]' parameter names something that is not one of the resource's attributes.", refused.Message);
     }
 }
