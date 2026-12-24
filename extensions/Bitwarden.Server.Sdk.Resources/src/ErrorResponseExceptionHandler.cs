@@ -32,9 +32,7 @@ internal sealed class ErrorResponseExceptionHandler(
         }
 
         // Only the answer is translated: the log keeps the original exception.
-        var answered = translators
-            .Select(translator => translator.Translate(exception))
-            .FirstOrDefault(translated => translated is not null) ?? exception;
+        var answered = Translate(exception, translators);
 
         var errorId = httpContext.TraceIdentifier;
 
@@ -69,6 +67,16 @@ internal sealed class ErrorResponseExceptionHandler(
 
         return true;
     }
+
+    /// <summary>
+    /// Translates a library's exception with the first translator that recognizes it, or returns it unchanged.
+    /// </summary>
+    /// <param name="exception">The exception to translate.</param>
+    /// <param name="translators">Say which platform exception a library's exception means.</param>
+    internal static Exception Translate(Exception exception, IEnumerable<IExceptionTranslator> translators) =>
+        translators
+            .Select(translator => translator.Translate(exception))
+            .FirstOrDefault(translated => translated is not null) ?? exception;
 
     /// <summary>
     /// Maps an exception to the status and error the caller is sent.
