@@ -6,7 +6,8 @@ namespace Bitwarden.Server.Sdk.Resources.Querying;
 /// Turns an exception into the error a bulk response reports it as.
 /// </summary>
 /// <remarks>
-/// The error is the one a single-resource request would get, mapped in the order the exception handler uses.
+/// The error is the one a single-resource request would get, without an error id, mapped in the order the
+/// exception handler uses.
 /// </remarks>
 public static class BulkFailure
 {
@@ -51,7 +52,8 @@ public static class BulkFailure
             Status = status.ToString(),
             Code = code,
             Title = title,
-            Detail = detail,
+            // No error id is set here, so the caller is not asked to quote one.
+            Detail = detail == ErrorDetails.InternalError ? "An unexpected error occurred." : detail,
             Source = new ErrorSource { Pointer = pointer },
         };
     }

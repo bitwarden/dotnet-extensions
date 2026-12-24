@@ -42,7 +42,7 @@ public sealed class BulkFailureTests
         Assert.Equal(ErrorCodes.InternalError, actual.Code);
         Assert.Equal("The request could not be completed.", actual.Title);
         Assert.DoesNotContain("leaked", actual.Detail, StringComparison.Ordinal);
-        Assert.Equal("An unexpected error occurred. Quote the error id when reporting this.", actual.Detail);
+        Assert.Equal("An unexpected error occurred.", actual.Detail);
         Assert.Null(actual.Id);
     }
 
