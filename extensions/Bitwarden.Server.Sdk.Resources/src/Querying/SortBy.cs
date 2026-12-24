@@ -8,6 +8,11 @@ namespace Bitwarden.Server.Sdk.Resources.Querying;
 public readonly record struct SortBy(string Field, SortDirection Direction)
 {
     /// <summary>
+    /// Whether the field is ordered largest first.
+    /// </summary>
+    public bool IsDescending => Direction == SortDirection.Descending;
+
+    /// <summary>
     /// Orders a field smallest first.
     /// </summary>
     /// <param name="field">The field's published name.</param>
@@ -18,11 +23,6 @@ public readonly record struct SortBy(string Field, SortDirection Direction)
     /// </summary>
     /// <param name="field">The field's published name.</param>
     public static SortBy Descending(string field) => new(field, SortDirection.Descending);
-
-    /// <summary>
-    /// Whether the field is ordered largest first.
-    /// </summary>
-    public bool IsDescending => Direction == SortDirection.Descending;
 
     /// <summary>
     /// Renders the field the way a caller writes it: <c>email</c>, or <c>-email</c>.

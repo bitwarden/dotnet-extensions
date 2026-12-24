@@ -37,14 +37,14 @@ namespace Bitwarden.Server.Sdk.Resources.Endpoints;
 internal static class StandardOperationShape
 {
     /// <summary>
-    /// Matches a major-version path segment, as the standards mandate: <c>v1</c>, <c>v2</c>.
-    /// </summary>
-    private static readonly Regex VersionSegment = new(@"(?:^|/)(v\d+)(?:/|$)", RegexOptions.Compiled);
-
-    /// <summary>
     /// The version an operation identifier leaves unsaid.
     /// </summary>
     private const string FirstVersion = "v1";
+
+    /// <summary>
+    /// Matches a major-version path segment, as the standards mandate: <c>v1</c>, <c>v2</c>.
+    /// </summary>
+    private static readonly Regex VersionSegment = new(@"(?:^|/)(v\d+)(?:/|$)", RegexOptions.Compiled);
 
     /// <summary>
     /// The status code an operation succeeds with.

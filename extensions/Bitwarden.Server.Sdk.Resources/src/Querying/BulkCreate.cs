@@ -40,13 +40,13 @@ public sealed record BulkCreate<T> where T : Resource
     [JsonIgnore]
     public IReadOnlyList<string?> Lids { get; internal set; } = [];
 
+    /// <inheritdoc cref="BulkTargeting{T}.Atomicity"/>
+    [JsonIgnore]
+    public Atomicity Atomicity { get; internal set; } = Atomicity.AllOrNothing;
+
     /// <summary>
     /// The <c>lid</c> the item at a position carried, or null.
     /// </summary>
     /// <param name="index">Which item, from zero.</param>
     public string? LidAt(int index) => index < Lids.Count ? Lids[index] : null;
-
-    /// <inheritdoc cref="BulkTargeting{T}.Atomicity"/>
-    [JsonIgnore]
-    public Atomicity Atomicity { get; internal set; } = Atomicity.AllOrNothing;
 }
