@@ -120,6 +120,26 @@ public sealed class FilterBindingTests
     }
 
     [Fact]
+    public void Bind_DateTimeOffsetWithoutAnOffset_IsReadAsUtc()
+    {
+        var actual = (Filter<DateTimeOffset>)FilterBinding.Bind(
+            typeof(Filter<DateTimeOffset>), "id", Query("2026-01-01T00:00:00"))!;
+
+        Assert.Equal(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero), actual.Value);
+        Assert.Equal(TimeSpan.Zero, actual.Value.Offset);
+    }
+
+    [Fact]
+    public void Bind_DateTimeOffsetWithAnOffset_KeepsIt()
+    {
+        var actual = (Filter<DateTimeOffset>)FilterBinding.Bind(
+            typeof(Filter<DateTimeOffset>), "id", Query("2026-01-01T00:00:00+05:30"))!;
+
+        Assert.Equal(new DateTime(2026, 1, 1), actual.Value.DateTime);
+        Assert.Equal(new TimeSpan(5, 30, 0), actual.Value.Offset);
+    }
+
+    [Fact]
     public void Bind_Enumeration_IsReadByItsPublishedName()
     {
         var actual = (Filter<Shade>)FilterBinding.Bind(typeof(Filter<Shade>), "id", Query("DARK_BLUE"))!;

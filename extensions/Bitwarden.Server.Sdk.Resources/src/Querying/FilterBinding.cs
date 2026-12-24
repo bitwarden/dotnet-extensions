@@ -174,6 +174,19 @@ internal static class FilterBinding
             return read;
         }
 
+        // The converter below gives a value without an offset the host's own.
+        if (target == typeof(DateTimeOffset))
+        {
+            var read = DateTimeOffset.TryParse(
+                value,
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeUniversal,
+                out var instant);
+            converted = instant;
+
+            return read;
+        }
+
         try
         {
             converted = TypeDescriptor.GetConverter(target)
