@@ -3,19 +3,16 @@ using System.Text.Json;
 namespace Bitwarden.Server.Sdk.Resources.Querying;
 
 /// <summary>
-/// A change applied to every resource an expression matches.
+/// A change applied to every targeted resource.
 /// </summary>
 /// <typeparam name="T">The resource being changed.</typeparam>
 /// <remarks>
 /// <para>
-/// Not a resource document. A bulk update names no resource and replaces none: it carries the
-/// fields being changed and the expression selecting what to change them on, which is a
-/// different thing from a representation of one resource.
+/// Not a resource document: it carries the fields being changed, and the <c>ids</c> or
+/// <c>filter</c> selecting what to change them on.
 /// </para>
 /// <para>
-/// The filter is required by the standards and is required here, with no default. An absent
-/// filter on a bulk update would mean "every resource in scope", which is never what somebody
-/// meant to leave out.
+/// A request naming neither <c>ids</c> nor a <c>filter</c> is refused.
 /// </para>
 /// </remarks>
 public sealed record BulkUpdate<T> : BulkTargeting<T> where T : Resource

@@ -2,11 +2,10 @@
 namespace Bitwarden.Server.Sdk.Resources.Querying;
 
 /// <summary>
-/// The removal of every resource an expression matches.
+/// The removal of every targeted resource.
 /// </summary>
 /// <typeparam name="T">The resource being removed.</typeparam>
 /// <remarks>
-/// The filter is required for the same reason as on an update, and more urgently: an absent
-/// filter here would delete everything in scope.
+/// A request naming neither <c>ids</c> nor a <c>filter</c> is refused.
 /// </remarks>
 public sealed record BulkDelete<T> : BulkTargeting<T> where T : Resource;
