@@ -83,9 +83,12 @@ public static class OffsetQueryable
 
         var reached = page.Skip + returned;
 
-        // An empty page past the first is the exception: the collection ends somewhere before it,
-        // and nothing on the page says where.
-        if (returned < page.Size && (returned > 0 || page.Number == 1))
+        var isShortPage = returned < page.Size;
+
+        // An empty page past the first says only that the collection ends somewhere before it.
+        var isFirstOrNonEmptyPage = returned > 0 || page.Number == 1;
+
+        if (isShortPage && isFirstOrNonEmptyPage)
         {
             return reached;
         }
