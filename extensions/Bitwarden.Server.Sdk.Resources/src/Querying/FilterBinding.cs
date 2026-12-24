@@ -155,6 +155,19 @@ internal static class FilterBinding
             return EnumValues.TryParse(target, value, out converted);
         }
 
+        // The converter below moves an instant written in UTC into the host's local time.
+        if (target == typeof(DateTime))
+        {
+            var read = DateTime.TryParse(
+                value,
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
+                out var instant);
+            converted = instant;
+
+            return read;
+        }
+
         try
         {
             converted = TypeDescriptor.GetConverter(target)

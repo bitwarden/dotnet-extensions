@@ -67,6 +67,30 @@ public sealed class FilterBindingTests
         Assert.Equal(Parameter, Assert.Single(actual.Errors).Source!.Parameter);
     }
 
+    [Theory]
+    [InlineData("2026-01-01T00:00:00Z")]
+    [InlineData("2026-01-01T00:00:00")]
+    [InlineData("2025-12-31T19:00:00-05:00")]
+    public void Bind_DateTime_IsReadAsUtc(string value)
+    {
+        var actual = (Filter<DateTime>)FilterBinding.Bind(typeof(Filter<DateTime>), "id", Query(value))!;
+
+        Assert.Equal(new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc), actual.Value);
+        Assert.Equal(DateTimeKind.Utc, actual.Value.Kind);
+    }
+
+    [Fact]
+    public void Bind_DateTimeRange_ReadsItsBoundsAsUtc()
+    {
+        var actual = (Filter<Range<DateTime>>)FilterBinding.Bind(
+            typeof(Filter<Range<DateTime>>), "id", Query("[2026-01-01T00:00:00Z,2026-01-02T00:00:00Z)"))!;
+
+        Assert.Equal(new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc), actual.Value.Lower);
+        Assert.Equal(DateTimeKind.Utc, actual.Value.Lower!.Value.Kind);
+        Assert.Equal(new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc), actual.Value.Upper);
+        Assert.Equal(DateTimeKind.Utc, actual.Value.Upper!.Value.Kind);
+    }
+
     [Fact]
     public void Bind_Enumeration_IsReadByItsPublishedName()
     {
