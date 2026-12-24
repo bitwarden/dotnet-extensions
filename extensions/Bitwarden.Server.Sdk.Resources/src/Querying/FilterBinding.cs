@@ -155,6 +155,12 @@ internal static class FilterBinding
             return EnumValues.TryParse(target, value, out converted);
         }
 
+        // The date converters read empty text as the first day of year 1.
+        if (value.Length == 0 && target != typeof(string))
+        {
+            return false;
+        }
+
         // The converter below moves an instant written in UTC into the host's local time.
         if (target == typeof(DateTime))
         {
@@ -175,7 +181,8 @@ internal static class FilterBinding
 
             return converted is not null;
         }
-        catch (Exception exception) when (exception is FormatException or NotSupportedException or ArgumentException)
+        catch (Exception exception) when (
+            exception is FormatException or NotSupportedException or ArgumentException or OverflowException)
         {
             return false;
         }

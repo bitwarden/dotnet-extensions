@@ -68,6 +68,34 @@ public sealed class FilterBindingTests
     }
 
     [Theory]
+    [InlineData(typeof(Filter<DateTime>), "expects a datetime")]
+    [InlineData(typeof(Filter<DateTimeOffset>), "expects a datetimeoffset")]
+    [InlineData(typeof(Filter<DateOnly>), "expects a dateonly")]
+    public void Bind_EmptyDate_IsRefused(Type filter, string expected)
+    {
+        var actual = Assert.Throws<InvalidFilterException>(() => FilterBinding.Bind(filter, "id", Query("")));
+
+        Assert.Equal($"'filter[id]' {expected}, not ''.", actual.Message);
+    }
+
+    [Fact]
+    public void Bind_EmptyText_IsKept()
+    {
+        var actual = (Filter<string>)FilterBinding.Bind(typeof(Filter<string>), "id", Query(""))!;
+
+        Assert.Equal(string.Empty, actual.Value);
+    }
+
+    [Fact]
+    public void Bind_TimeSpanOutOfRange_IsRefused()
+    {
+        var actual = Assert.Throws<InvalidFilterException>(
+            () => FilterBinding.Bind(typeof(Filter<TimeSpan>), "id", Query("99999999999.00:00:00")));
+
+        Assert.Equal("'filter[id]' expects a timespan, not '99999999999.00:00:00'.", actual.Message);
+    }
+
+    [Theory]
     [InlineData("2026-01-01T00:00:00Z")]
     [InlineData("2026-01-01T00:00:00")]
     [InlineData("2025-12-31T19:00:00-05:00")]
