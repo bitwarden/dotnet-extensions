@@ -5,10 +5,6 @@ using Microsoft.AspNetCore.Http;
 
 namespace Bitwarden.Server.Sdk.Resources.Tests.Querying;
 
-/// <summary>
-/// <c>page[size]</c>: what the caller asks for, else the size the operation declares, else the
-/// platform's default; and an unset value is the default rather than zero.
-/// </summary>
 public sealed class PageSizeTests
 {
     [Fact]

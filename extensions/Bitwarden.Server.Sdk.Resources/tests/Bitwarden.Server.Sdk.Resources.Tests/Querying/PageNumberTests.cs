@@ -4,10 +4,6 @@ using Microsoft.AspNetCore.Http;
 
 namespace Bitwarden.Server.Sdk.Resources.Tests.Querying;
 
-/// <summary>
-/// <c>page[number]</c>: the first page unless the caller asks for another, and even an unset
-/// value is the first page rather than zero.
-/// </summary>
 public sealed class PageNumberTests
 {
     [Fact]

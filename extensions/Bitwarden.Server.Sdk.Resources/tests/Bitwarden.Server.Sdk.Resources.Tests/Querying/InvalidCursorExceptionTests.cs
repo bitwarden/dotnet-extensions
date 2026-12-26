@@ -3,10 +3,6 @@ using Bitwarden.Server.Sdk.Resources.Querying;
 
 namespace Bitwarden.Server.Sdk.Resources.Tests.Querying;
 
-/// <summary>
-/// A cursor that cannot be continued from: a 422 at <c>page[after]</c> that says why, tells the
-/// caller to start again, and quotes no more of the cursor than it needs to.
-/// </summary>
 public sealed class InvalidCursorExceptionTests
 {
     [Fact]

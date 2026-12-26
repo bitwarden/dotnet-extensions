@@ -3,9 +3,6 @@ using Bitwarden.Server.Sdk.Resources.Querying;
 
 namespace Bitwarden.Server.Sdk.Resources.Tests.Querying;
 
-/// <summary>
-/// The request-level checks every bulk operation makes before touching a resource.
-/// </summary>
 public sealed class BulkRequestsTests
 {
     [Fact]

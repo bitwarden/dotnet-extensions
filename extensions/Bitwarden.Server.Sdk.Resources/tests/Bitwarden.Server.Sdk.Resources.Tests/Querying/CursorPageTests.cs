@@ -2,9 +2,6 @@ using Bitwarden.Server.Sdk.Resources.Querying;
 
 namespace Bitwarden.Server.Sdk.Resources.Tests.Querying;
 
-/// <summary>
-/// A cursor page is sized by the same rules as an offset page.
-/// </summary>
 public sealed class CursorPageTests
 {
     [Fact]

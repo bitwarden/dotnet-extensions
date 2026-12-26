@@ -4,9 +4,6 @@ using Microsoft.AspNetCore.Http;
 
 namespace Bitwarden.Server.Sdk.Resources.Tests.Querying;
 
-/// <summary>
-/// A list filter binds as whichever collection type the handler declares it as.
-/// </summary>
 public sealed class FilterTests
 {
     [Fact]

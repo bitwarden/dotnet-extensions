@@ -6,10 +6,6 @@ using Microsoft.AspNetCore.Http;
 
 namespace Bitwarden.Server.Sdk.Resources.Tests;
 
-/// <summary>
-/// The standard error document written for a status that routing or content negotiation set
-/// without a body.
-/// </summary>
 public sealed class StatusCodeErrorWriterTests
 {
     [Fact]

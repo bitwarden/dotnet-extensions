@@ -3,10 +3,6 @@ using Bitwarden.Server.Sdk.Resources.Querying;
 
 namespace Bitwarden.Server.Sdk.Resources.Tests.Querying;
 
-/// <summary>
-/// A filter value refused: a 422 at the filter's parameter, either saying what was expected and
-/// what came instead, or in the words of whoever refused it.
-/// </summary>
 public sealed class InvalidFilterExceptionTests
 {
     [Fact]

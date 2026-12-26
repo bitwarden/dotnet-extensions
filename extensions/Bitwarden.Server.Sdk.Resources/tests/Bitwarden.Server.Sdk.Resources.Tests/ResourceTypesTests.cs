@@ -1,9 +1,5 @@
 namespace Bitwarden.Server.Sdk.Resources.Tests;
 
-/// <summary>
-/// A resource's <c>type</c>: the record's name in lowercase kebab case, singular, unless the
-/// record declares otherwise.
-/// </summary>
 public sealed class ResourceTypesTests
 {
     [Theory]
