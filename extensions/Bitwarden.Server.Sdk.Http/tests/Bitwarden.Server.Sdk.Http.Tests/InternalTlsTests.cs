@@ -93,9 +93,9 @@ public sealed class InternalTlsTests : IDisposable
     public async Task ChainPolicy_TrustsAChainToANamedAuthority()
     {
         using var authority = Authority("Internal");
-        using var certificate = Issue(authority);
+        using var certificate = IssueServerCertificate(authority);
 
-        Assert.Equal(HttpStatusCode.OK, await CallAsync([authority], TlsServer.Serving(certificate)));
+        Assert.Equal(HttpStatusCode.OK, await CallAsync([authority], TlsServer.CertificateContext(certificate)));
     }
 
     // An intermediate the server sends completes the chain; none is downloaded.
@@ -104,9 +104,9 @@ public sealed class InternalTlsTests : IDisposable
     {
         using var authority = Authority("Internal");
         using var intermediate = Intermediate(authority);
-        using var certificate = Issue(intermediate);
+        using var certificate = IssueServerCertificate(intermediate);
 
-        Assert.Equal(HttpStatusCode.OK, await CallAsync([authority], TlsServer.Serving(certificate, intermediate)));
+        Assert.Equal(HttpStatusCode.OK, await CallAsync([authority], TlsServer.CertificateContext(certificate, intermediate)));
     }
 
     // Only the named authorities are trusted: a certificate from another authority isn't, nor is one through an
@@ -117,11 +117,11 @@ public sealed class InternalTlsTests : IDisposable
         using var authority = Authority("Internal");
         using var other = Authority("Other");
         using var intermediate = Intermediate(authority);
-        using var fromOther = Issue(other);
-        using var throughIntermediate = Issue(intermediate);
+        using var fromOther = IssueServerCertificate(other);
+        using var throughIntermediate = IssueServerCertificate(intermediate);
 
-        await AssertRefusedAsync([authority], TlsServer.Serving(fromOther));
-        await AssertRefusedAsync([authority], TlsServer.Serving(throughIntermediate));
+        await AssertRefusedAsync([authority], TlsServer.CertificateContext(fromOther));
+        await AssertRefusedAsync([authority], TlsServer.CertificateContext(throughIntermediate));
     }
 
     // The system's roots are never trusted, and nothing is checked for revocation or downloaded.
@@ -143,9 +143,9 @@ public sealed class InternalTlsTests : IDisposable
     public async Task ChainPolicy_RefusesAnotherName()
     {
         using var authority = Authority("Internal");
-        using var certificate = Issue(authority, name: "other-service");
+        using var certificate = IssueServerCertificate(authority, name: "other-service");
 
-        await AssertRefusedAsync([authority], TlsServer.Serving(certificate));
+        await AssertRefusedAsync([authority], TlsServer.CertificateContext(certificate));
     }
 
     // A certificate allowed only for another purpose than server authentication is refused: SslStream asks for it.
@@ -155,27 +155,27 @@ public sealed class InternalTlsTests : IDisposable
     public async Task ChainPolicy_RefusesACertificateForAnotherPurpose(string purpose)
     {
         using var authority = Authority("Internal");
-        using var certificate = Issue(authority, purpose);
+        using var certificate = IssueServerCertificate(authority, purpose);
 
-        await AssertRefusedAsync([authority], TlsServer.Serving(certificate));
+        await AssertRefusedAsync([authority], TlsServer.CertificateContext(certificate));
     }
 
     [Fact]
     public async Task ChainPolicy_TrustsACertificateForServers()
     {
         using var authority = Authority("Internal");
-        using var certificate = Issue(authority, ServerAuthentication);
+        using var certificate = IssueServerCertificate(authority, ServerAuthentication);
 
-        Assert.Equal(HttpStatusCode.OK, await CallAsync([authority], TlsServer.Serving(certificate)));
+        Assert.Equal(HttpStatusCode.OK, await CallAsync([authority], TlsServer.CertificateContext(certificate)));
     }
 
     [Fact]
     public async Task ChainPolicy_RefusesAnExpiredCertificate()
     {
         using var authority = Authority("Internal");
-        using var certificate = Issue(authority, notBefore: DateTimeOffset.UtcNow.AddHours(-2), notAfter: DateTimeOffset.UtcNow.AddHours(-1));
+        using var certificate = IssueServerCertificate(authority, notBefore: DateTimeOffset.UtcNow.AddHours(-2), notAfter: DateTimeOffset.UtcNow.AddHours(-1));
 
-        await AssertRefusedAsync([authority], TlsServer.Serving(certificate));
+        await AssertRefusedAsync([authority], TlsServer.CertificateContext(certificate));
     }
 
     [Fact]
@@ -186,14 +186,10 @@ public sealed class InternalTlsTests : IDisposable
         Assert.Contains("Tls:CertificateAuthorities", exception.Message, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// Calls <see cref="Host"/>, served <paramref name="served"/>, with a client given the chain policy for
-    /// <paramref name="authorities"/>.
-    /// </summary>
     private static async Task<HttpStatusCode> CallAsync(X509Certificate2Collection authorities, SslStreamCertificateContext served)
     {
         using var server = new TlsServer(served);
-        using var invoker = new HttpMessageInvoker(server.Client(InternalTls.ChainPolicy(authorities)));
+        using var invoker = new HttpMessageInvoker(server.ClientTrusting(InternalTls.ChainPolicy(authorities)));
         using var response = await invoker.SendAsync(
             new HttpRequestMessage(HttpMethod.Get, $"https://{Host}:{server.Port}/"), TestContext.Current.CancellationToken);
         return response.StatusCode;
@@ -220,7 +216,7 @@ public sealed class InternalTlsTests : IDisposable
         request.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
         request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.KeyCertSign, true));
         using var created = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
-        return Reloaded(created);
+        return ReloadedFromPkcs12(created);
     }
 
     private static X509Certificate2 Intermediate(X509Certificate2 authority, string name = "Intermediate")
@@ -232,13 +228,10 @@ public sealed class InternalTlsTests : IDisposable
         // Outlasts a certificate it issues later, which is valid for 12 hours, and ends before its authority.
         using var certificate = request.Create(authority, DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow.AddHours(18), [5, 6, 7, 8]);
         using var withKey = certificate.CopyWithPrivateKey(key);
-        return Reloaded(withKey);
+        return ReloadedFromPkcs12(withKey);
     }
 
-    /// <summary>
-    /// A server certificate, with its key, for <paramref name="name"/>.
-    /// </summary>
-    private static X509Certificate2 Issue(
+    private static X509Certificate2 IssueServerCertificate(
         X509Certificate2 authority,
         string? purpose = null,
         DateTimeOffset? notBefore = null,
@@ -262,12 +255,10 @@ public sealed class InternalTlsTests : IDisposable
             notAfter ?? DateTimeOffset.UtcNow.AddHours(12),
             [1, 2, 3, 4]);
         using var withKey = certificate.CopyWithPrivateKey(key);
-        return Reloaded(withKey);
+        return ReloadedFromPkcs12(withKey);
     }
 
-    /// <summary>
-    /// Exported and read back, so SslStream can use the key on every operating system.
-    /// </summary>
-    private static X509Certificate2 Reloaded(X509Certificate2 certificate) =>
+    // On some operating systems SslStream can use the key only after an export and reload.
+    private static X509Certificate2 ReloadedFromPkcs12(X509Certificate2 certificate) =>
         X509CertificateLoader.LoadPkcs12(certificate.Export(X509ContentType.Pkcs12), null);
 }

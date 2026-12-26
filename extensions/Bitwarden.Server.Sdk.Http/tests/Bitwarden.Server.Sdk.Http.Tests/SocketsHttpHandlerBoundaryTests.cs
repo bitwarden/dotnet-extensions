@@ -4,11 +4,7 @@ using System.Security.Cryptography.X509Certificates;
 
 namespace Bitwarden.Server.Sdk.Http.Tests;
 
-/// <summary>
-/// What the guard relies on <see cref="SocketsHttpHandler"/> to do with a request it addressed to the checked IP, so a
-/// change in the runtime fails here rather than in production.
-/// </summary>
-public class SocketsHttpHandlerTests
+public class SocketsHttpHandlerBoundaryTests
 {
     // The guard addresses an https request to the checked IP, with the host in the Host header: TLS must still ask for
     // the host by name and check the certificate against it, and the connection must go to the IP.
@@ -16,10 +12,10 @@ public class SocketsHttpHandlerTests
     public async Task SendAsync_AnHttpsRequestAddressedToAnIp_UsesTheHostHeaderForTls()
     {
         using var certificate = SelfSigned("service.test");
-        using var server = new TlsServer(TlsServer.Serving(certificate));
+        using var server = new TlsServer(TlsServer.CertificateContext(certificate));
         var connectedTo = new List<string>();
         // Trusts the test's certificate alone, with no callback: a name that doesn't match fails the request.
-        using var invoker = new HttpMessageInvoker(server.Client(Trusting(certificate), connectedTo));
+        using var invoker = new HttpMessageInvoker(server.ClientTrusting(Trusting(certificate), connectedTo));
         var request = new HttpRequestMessage(HttpMethod.Get, $"https://93.184.216.34:{server.Port}/");
         request.Headers.Host = $"service.test:{server.Port}";
 
@@ -27,7 +23,7 @@ public class SocketsHttpHandlerTests
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(["93.184.216.34"], connectedTo);
-        Assert.Equal("service.test", server.ServerName);
+        Assert.Equal("service.test", server.RequestedServerName);
     }
 
     // The same IP named by two hosts gets a connection, and a TLS session, for each.
@@ -36,9 +32,9 @@ public class SocketsHttpHandlerTests
     {
         using var first = SelfSigned("first.test");
         using var second = SelfSigned("second.test");
-        using var server = new TlsServer(TlsServer.Serving(first), TlsServer.Serving(second));
+        using var server = new TlsServer(TlsServer.CertificateContext(first), TlsServer.CertificateContext(second));
         var connectedTo = new List<string>();
-        using var invoker = new HttpMessageInvoker(server.Client(Trusting(first, second), connectedTo));
+        using var invoker = new HttpMessageInvoker(server.ClientTrusting(Trusting(first, second), connectedTo));
 
         foreach (var host in (string[])["first.test", "second.test"])
         {
