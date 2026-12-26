@@ -14,10 +14,6 @@ using RabbitMQ.Client.Exceptions;
 
 namespace Bitwarden.Server.Sdk.MessageBroker.Tests;
 
-/// <summary>
-/// An amqps broker whose certificate comes from an internal authority, named in <c>Tls:CertificateAuthorities</c>, which
-/// the client trusts in place of the system's roots only with <c>TrustInternalAuthorities</c>.
-/// </summary>
 public sealed class RabbitTlsTests : IAsyncLifetime
 {
     private const string ClientAuthentication = "1.3.6.1.5.5.7.3.2";
@@ -206,7 +202,7 @@ public sealed class RabbitTlsTests : IAsyncLifetime
                     """),
                 "/etc/rabbitmq/conf.d/90-tls.conf")
             .WithPortBinding(_port, 5671)
-            .WithWaitStrategy(AmqpTestBroker.Ready)
+            .WithWaitStrategy(AmqpTestBroker.StartupComplete)
             .Build();
         await _broker.StartAsync(TestContext.Current.CancellationToken);
     }

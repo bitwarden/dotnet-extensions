@@ -90,12 +90,8 @@ public class MessageConsumerTests
         await host.StopAsync(TestContext.Current.CancellationToken);
     }
 
-    /// <summary>
-    /// Verifies that a message whose delivery count equals MaxDeliveryCount is discarded
-    /// (not re-queued), and subsequent messages are still processed normally.
-    /// </summary>
     [Fact(Timeout = 60 * 1000)]
-    public async Task MessageExceedingMaxDeliveryCountIsDiscarded()
+    public async Task MessageAtMaxDeliveryCount_IsDiscarded()
     {
         // MaxDeliveryCount=1: the first (and only) delivery is also the last. The consumer allows a
         // second delivery, so its failed first one is returned, and the channel discards it.
@@ -130,10 +126,6 @@ public class MessageConsumerTests
         Assert.Equal([99], state.Ids);
     }
 
-    /// <summary>
-    /// Verifies that when both HandleAsync and RequeueAsync throw, the consumer swallows
-    /// the requeue failure and continues processing subsequent messages.
-    /// </summary>
     [Fact(Timeout = 60 * 1000)]
     public async Task ConsumerContinuesWhenRequeueThrows()
     {
@@ -162,7 +154,7 @@ public class MessageConsumerTests
         await Task.Delay(200, TestContext.Current.CancellationToken);
 
         // Second: the consumer processes the good envelope normally.
-        await ch.Writer.WriteAsync(new GoodEnvelope(new MyItem(55)), TestContext.Current.CancellationToken);
+        await ch.Writer.WriteAsync(new NoOpEnvelope(new MyItem(55)), TestContext.Current.CancellationToken);
         await state.Received.WaitAsync(TestContext.Current.CancellationToken);
 
         await host.StopAsync(TestContext.Current.CancellationToken);
@@ -202,11 +194,6 @@ public class MessageConsumerTests
         Assert.Equal(HealthStatus.Healthy, report.Status);
     }
 
-    /// <summary>
-    /// Verifies that <see cref="MessageConsumer{T}.ExecuteAsync"/> exits cleanly (reaches the
-    /// closing brace of the method) when the subscriber's async stream completes normally
-    /// rather than via cancellation.
-    /// </summary>
     [Fact(Timeout = 60 * 1000)]
     public async Task ConsumerExitsCleanlyWhenSubscriberCompletes()
     {
@@ -237,10 +224,6 @@ public class MessageConsumerTests
     // Settlement-guard tests
     // -------------------------------------------------------------------------
 
-    /// <summary>
-    /// When <see cref="IMessageConsumer{T}.HandleAsync"/> returns without settling the envelope,
-    /// the framework calls <see cref="Envelope{T}.CompleteAsync"/> exactly once.
-    /// </summary>
     [Fact(Timeout = 60 * 1000)]
     public async Task FrameworkCompletesEnvelopeWhenHandlerDoesNotSettle()
     {
@@ -252,7 +235,7 @@ public class MessageConsumerTests
             {
                 services.AddKeyedSingleton<ISubscriber<MyItemPayload, MyItem>>("test/test",
                     (_, _) => new ChannelBackedSubscriber(ch.Reader));
-                services.AddMessageConsumer<MyItemPayload, MyItem, ActionConsumer>("test", "test");
+                services.AddMessageConsumer<MyItemPayload, MyItem, DelegatingConsumer>("test", "test");
                 services.AddSingleton<Func<Envelope<MyItemPayload, MyItem>, CancellationToken, Task>>(
                     (_, _) => Task.CompletedTask);
                 services.AddOptions<MessagingOptions>().BindConfiguration("");
@@ -269,12 +252,6 @@ public class MessageConsumerTests
         Assert.Equal(0, envelope.DeadLetterCalls);
     }
 
-    /// <summary>
-    /// When <see cref="IMessageConsumer{T}.HandleAsync"/> calls
-    /// <see cref="Envelope{T}.RequeueAsync"/> explicitly and returns normally, the framework's
-    /// subsequent <see cref="Envelope{T}.CompleteAsync"/> is a no-op — the envelope is settled
-    /// exactly once via requeue.
-    /// </summary>
     [Fact(Timeout = 60 * 1000)]
     public async Task FrameworkSkipsCompleteWhenHandlerExplicitlyRequeues()
     {
@@ -286,7 +263,7 @@ public class MessageConsumerTests
             {
                 services.AddKeyedSingleton<ISubscriber<MyItemPayload, MyItem>>("test/test",
                     (_, _) => new ChannelBackedSubscriber(ch.Reader));
-                services.AddMessageConsumer<MyItemPayload, MyItem, ActionConsumer>("test", "test");
+                services.AddMessageConsumer<MyItemPayload, MyItem, DelegatingConsumer>("test", "test");
                 services.AddSingleton<Func<Envelope<MyItemPayload, MyItem>, CancellationToken, Task>>(
                     (e, ct) => e.RequeueAsync(cancellationToken: ct));
                 services.AddOptions<MessagingOptions>().BindConfiguration("");
@@ -303,12 +280,6 @@ public class MessageConsumerTests
         Assert.Equal(0, envelope.DeadLetterCalls);
     }
 
-    /// <summary>
-    /// When <see cref="IMessageConsumer{T}.HandleAsync"/> calls
-    /// <see cref="Envelope{T}.DeadLetterAsync"/> and returns normally, the framework's subsequent
-    /// <see cref="Envelope{T}.CompleteAsync"/> is a no-op — the envelope is settled exactly once
-    /// via dead-letter.
-    /// </summary>
     [Fact(Timeout = 60 * 1000)]
     public async Task FrameworkSkipsCompleteWhenHandlerDeadLetters()
     {
@@ -320,7 +291,7 @@ public class MessageConsumerTests
             {
                 services.AddKeyedSingleton<ISubscriber<MyItemPayload, MyItem>>("test/test",
                     (_, _) => new ChannelBackedSubscriber(ch.Reader));
-                services.AddMessageConsumer<MyItemPayload, MyItem, ActionConsumer>("test", "test");
+                services.AddMessageConsumer<MyItemPayload, MyItem, DelegatingConsumer>("test", "test");
                 services.AddSingleton<Func<Envelope<MyItemPayload, MyItem>, CancellationToken, Task>>(
                     (e, ct) => e.DeadLetterAsync(cancellationToken: ct));
                 services.AddOptions<MessagingOptions>().BindConfiguration("");
@@ -337,11 +308,6 @@ public class MessageConsumerTests
         Assert.Equal(1, envelope.DeadLetterCalls);
     }
 
-    /// <summary>
-    /// When <see cref="IMessageConsumer{T}.HandleAsync"/> throws, the framework calls
-    /// <see cref="Envelope{T}.RequeueAsync"/> exactly once — <see cref="Envelope{T}.CompleteAsync"/>
-    /// is never called.
-    /// </summary>
     [Fact(Timeout = 60 * 1000)]
     public async Task FrameworkRequeuesEnvelopeWhenHandlerThrows()
     {
@@ -353,7 +319,7 @@ public class MessageConsumerTests
             {
                 services.AddKeyedSingleton<ISubscriber<MyItemPayload, MyItem>>("test/test",
                     (_, _) => new ChannelBackedSubscriber(ch.Reader));
-                services.AddMessageConsumer<MyItemPayload, MyItem, ActionConsumer>("test", "test", retry => retry.MaxDeliveries = 2);
+                services.AddMessageConsumer<MyItemPayload, MyItem, DelegatingConsumer>("test", "test", retry => retry.MaxDeliveries = 2);
                 services.AddSingleton<Func<Envelope<MyItemPayload, MyItem>, CancellationToken, Task>>(
                     (_, _) => Task.FromException(new InvalidOperationException("simulated failure")));
                 services.AddOptions<MessagingOptions>().BindConfiguration("");
@@ -381,7 +347,7 @@ public class MessageConsumerTests
             {
                 services.AddKeyedSingleton<ISubscriber<MyItemPayload, MyItem>>("test/test",
                     (_, _) => new ChannelBackedSubscriber(ch.Reader));
-                services.AddMessageConsumer<MyItemPayload, MyItem, ActionConsumer>("test", "test");
+                services.AddMessageConsumer<MyItemPayload, MyItem, DelegatingConsumer>("test", "test");
                 services.AddSingleton<Func<Envelope<MyItemPayload, MyItem>, CancellationToken, Task>>(
                     (_, _) => Task.FromException(new InvalidOperationException("simulated failure")));
                 services.AddOptions<MessagingOptions>().BindConfiguration("");
@@ -410,7 +376,7 @@ public class MessageConsumerTests
             {
                 services.AddKeyedSingleton<ISubscriber<MyItemPayload, MyItem>>("test/test",
                     (_, _) => new ChannelBackedSubscriber(ch.Reader));
-                services.AddMessageConsumer<MyItemPayload, MyItem, ActionConsumer>("test", "test");
+                services.AddMessageConsumer<MyItemPayload, MyItem, DelegatingConsumer>("test", "test");
                 services.AddSingleton<Func<Envelope<MyItemPayload, MyItem>, CancellationToken, Task>>(
                     async (_, token) =>
                     {
@@ -443,7 +409,7 @@ public class MessageConsumerTests
             {
                 services.AddKeyedSingleton<ISubscriber<MyItemPayload, MyItem>>("test/test",
                     (_, _) => new ChannelBackedSubscriber(ch.Reader));
-                services.AddMessageConsumer<MyItemPayload, MyItem, ActionConsumer>("test", "test");
+                services.AddMessageConsumer<MyItemPayload, MyItem, DelegatingConsumer>("test", "test");
                 services.AddSingleton<Func<Envelope<MyItemPayload, MyItem>, CancellationToken, Task>>(
                     (_, _) => Task.FromException(new InvalidOperationException("text taken from the payload")));
                 services.AddOptions<MessagingOptions>().BindConfiguration("");
@@ -470,7 +436,7 @@ public class MessageConsumerTests
             {
                 services.AddKeyedSingleton<ISubscriber<MyItemPayload, MyItem>>("test/test",
                     (_, _) => new ChannelBackedSubscriber(ch.Reader));
-                services.AddMessageConsumer<MyItemPayload, MyItem, ActionConsumer>("test", "test", retry =>
+                services.AddMessageConsumer<MyItemPayload, MyItem, DelegatingConsumer>("test", "test", retry =>
                 {
                     retry.MaxDeliveries = 2;
                     retry.RetryDelay = TimeSpan.FromMinutes(2);
@@ -525,7 +491,6 @@ public class MessageConsumerTests
         }
     }
 
-    /// <summary>Delivers envelopes from a <see cref="ChannelReader{T}"/> so tests can inject custom envelopes.</summary>
     private sealed class ChannelBackedSubscriber : ISubscriber<MyItemPayload, MyItem>
     {
         private readonly ChannelReader<Envelope<MyItemPayload, MyItem>> _reader;
@@ -539,15 +504,11 @@ public class MessageConsumerTests
             _reader.ReadAllAsync(cancellationToken);
     }
 
-    /// <summary>
-    /// Drives a consumer via a delegate so settlement-guard tests can vary handler behaviour
-    /// without defining a new consumer class per scenario.
-    /// </summary>
-    private sealed class ActionConsumer : IMessageConsumer<MyItemPayload, MyItem>
+    private sealed class DelegatingConsumer : IMessageConsumer<MyItemPayload, MyItem>
     {
         private readonly Func<Envelope<MyItemPayload, MyItem>, CancellationToken, Task> _handler;
 
-        public ActionConsumer(Func<Envelope<MyItemPayload, MyItem>, CancellationToken, Task> handler)
+        public DelegatingConsumer(Func<Envelope<MyItemPayload, MyItem>, CancellationToken, Task> handler)
         {
             _handler = handler;
         }
@@ -556,11 +517,6 @@ public class MessageConsumerTests
             => _handler(envelope, cancellationToken);
     }
 
-    /// <summary>
-    /// Records how many times each settlement path was taken so tests can assert exactly one
-    /// settlement occurred via the expected method. Releases <see cref="Settled"/> on any
-    /// settlement so the test can await it without a fixed delay.
-    /// </summary>
     private sealed class TrackingEnvelope : Envelope<MyItemPayload, MyItem>
     {
         public int CompleteCalls;
@@ -597,7 +553,6 @@ public class MessageConsumerTests
         }
     }
 
-    /// <summary>An envelope whose <see cref="Envelope{T}.RequeueAsync"/> always throws.</summary>
     private sealed class ThrowingRequeueEnvelope : Envelope<MyItemPayload, MyItem>
     {
         public ThrowingRequeueEnvelope() : base([new MyItem(-1)]) { }
@@ -610,10 +565,9 @@ public class MessageConsumerTests
         protected override Task DeadLetterAsyncCore(string? reason, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
-    /// <summary>A well-behaved envelope that completes and requeues without side effects.</summary>
-    private sealed class GoodEnvelope : Envelope<MyItemPayload, MyItem>
+    private sealed class NoOpEnvelope : Envelope<MyItemPayload, MyItem>
     {
-        public GoodEnvelope(MyItem message) : base([message]) { }
+        public NoOpEnvelope(MyItem message) : base([message]) { }
         public override string MessageId => Guid.NewGuid().ToString();
         public override string? TraceId => null;
         public override int DeliveryCount => 1;
