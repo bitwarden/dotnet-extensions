@@ -6,35 +6,14 @@ using Microsoft.CodeAnalysis.Text;
 
 namespace Bitwarden.Server.Sdk.RestrictedDependencies.Analyzers.Tests.Diagnostics;
 
-/// <summary>
-/// BW0016 under the analyzer. <see cref="DiagnosticSeverityScanner.Run"/> takes a bare
-/// <see cref="Compilation"/>, so every configuration source it reads is reachable without the
-/// analyzer test harness. The two harness tests at the end prove the analyzer still calls it, and
-/// that the expiry warning stays configurable.
-/// </summary>
 public class DiagnosticSeverityScannerTests
 {
-    /// <summary>
-    /// Where a lowering came from. Compiler options are how <c>NoWarn</c> and
-    /// <c>WarningsNotAsErrors</c> arrive, which is the way a consuming repository would most
-    /// plausibly switch the ratchet off.
-    /// </summary>
     public enum LoweringSource
     {
-        /// <summary>
-        /// <c>&lt;NoWarn&gt;</c> or <c>&lt;WarningsNotAsErrors&gt;</c>, read from
-        /// <see cref="CompilationOptions.SpecificDiagnosticOptions"/>.
-        /// </summary>
-        CompilerOptions,
+        NoWarnOrWarningsNotAsErrors,
 
-        /// <summary>
-        /// A <c>.globalconfig</c>, read through <see cref="SyntaxTreeOptionsProvider"/>.
-        /// </summary>
         GlobalAnalyzerConfig,
 
-        /// <summary>
-        /// An <c>.editorconfig</c> that applies to a directory of the compilation.
-        /// </summary>
         EditorConfig,
     }
 
@@ -43,8 +22,8 @@ public class DiagnosticSeverityScannerTests
     private const string ApiEditorConfig = "/repo/src/Api/.editorconfig";
 
     [Theory]
-    [InlineData(LoweringSource.CompilerOptions, ReportDiagnostic.Suppress, "suppress", "compiler options (NoWarn or WarningsNotAsErrors)")]
-    [InlineData(LoweringSource.CompilerOptions, ReportDiagnostic.Warn, "warn", "compiler options (NoWarn or WarningsNotAsErrors)")]
+    [InlineData(LoweringSource.NoWarnOrWarningsNotAsErrors, ReportDiagnostic.Suppress, "suppress", "compiler options (NoWarn or WarningsNotAsErrors)")]
+    [InlineData(LoweringSource.NoWarnOrWarningsNotAsErrors, ReportDiagnostic.Warn, "warn", "compiler options (NoWarn or WarningsNotAsErrors)")]
     [InlineData(LoweringSource.GlobalAnalyzerConfig, ReportDiagnostic.Info, "info", "a global analyzer config")]
     [InlineData(LoweringSource.EditorConfig, ReportDiagnostic.Hidden, "hidden", "an .editorconfig applying to 'src/Api/'")]
     public void Run_ReportsWhicheverConfigurationLoweredARatchetId(
@@ -62,7 +41,7 @@ public class DiagnosticSeverityScannerTests
     }
 
     [Theory]
-    [InlineData(LoweringSource.CompilerOptions)]
+    [InlineData(LoweringSource.NoWarnOrWarningsNotAsErrors)]
     [InlineData(LoweringSource.GlobalAnalyzerConfig)]
     [InlineData(LoweringSource.EditorConfig)]
     public void Run_LeavesARatchetIdConfiguredAsErrorAlone(LoweringSource source)
@@ -106,19 +85,19 @@ public class DiagnosticSeverityScannerTests
     }
 
     private static AnalyzerHarness AnalyzerOnSampleProject() =>
-        AnalyzerHarness.WithBaseline(
+        AnalyzerHarness.WithServiceAndBaseline(
                 SampleProjectFixture.Site(DependencyUsageType.Injection, SampleProjectFixture.ConsumerSite),
-                SampleProjectFixture.MemberSite(SampleProjectFixture.CanAccessPremium, SampleProjectFixture.ConsumerSite))
-            .WithConsumer(SampleProjectFixture.Consumer);
+                SampleProjectFixture.MemberSite(SampleProjectFixture.GatedMember, SampleProjectFixture.ConsumerSite))
+            .WithConsumer(SampleProjectFixture.MinimalConsumer);
 
     private static IEnumerable<Diagnostic> ScanCompilation(LoweringSource source, ReportDiagnostic report, params string[] paths)
     {
         var options = new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
-            .WithSyntaxTreeOptionsProvider(new OptionsProvider(
+            .WithSyntaxTreeOptionsProvider(new FakeSyntaxTreeOptionsProvider(
                 global: source == LoweringSource.GlobalAnalyzerConfig ? report : null,
                 perTree: source == LoweringSource.EditorConfig ? report : null));
 
-        if (source == LoweringSource.CompilerOptions)
+        if (source == LoweringSource.NoWarnOrWarningsNotAsErrors)
         {
             options = options.WithSpecificDiagnosticOptions(
                 System.Collections.Immutable.ImmutableDictionary<string, ReportDiagnostic>.Empty.Add(RatchetId, report));
@@ -133,11 +112,7 @@ public class DiagnosticSeverityScannerTests
         return DiagnosticSeverityScanner.Run(compilation, SampleProjectFixture.RepoRoot, TestContext.Current.CancellationToken);
     }
 
-    /// <summary>
-    /// Stands in for the analyzer config the compiler builds from .globalconfig and .editorconfig
-    /// files. Applies to every tree, so a per-directory report has to come from the validator.
-    /// </summary>
-    private sealed class OptionsProvider(ReportDiagnostic? global, ReportDiagnostic? perTree) : SyntaxTreeOptionsProvider
+    private sealed class FakeSyntaxTreeOptionsProvider(ReportDiagnostic? global, ReportDiagnostic? perTree) : SyntaxTreeOptionsProvider
     {
         public override GeneratedKind IsGenerated(SyntaxTree tree, CancellationToken cancellationToken) => GeneratedKind.Unknown;
 

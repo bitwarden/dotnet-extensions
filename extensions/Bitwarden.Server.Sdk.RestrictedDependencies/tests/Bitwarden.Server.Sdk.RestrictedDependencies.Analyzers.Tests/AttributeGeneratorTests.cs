@@ -3,11 +3,6 @@ using Microsoft.CodeAnalysis.CSharp;
 
 namespace Bitwarden.Server.Sdk.RestrictedDependencies.Analyzers.Tests;
 
-/// <summary>
-/// The analyzer tests compile <see cref="AttributeConstants.Text"/> in by hand
-/// because the harness runs no generators, so this is the only place the generator itself runs:
-/// it must emit the attributes into an analyzed project and nothing into any other.
-/// </summary>
 public class AttributeGeneratorTests
 {
     [Theory]

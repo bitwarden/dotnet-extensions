@@ -2,39 +2,16 @@ using Microsoft.CodeAnalysis.Testing;
 
 namespace Bitwarden.Server.Sdk.RestrictedDependencies.Analyzers.Tests.Analysis;
 
-/// <summary>
-/// BW0014, plus the BW0015 that fires when a restricted type has no baseline at all. A sealed type
-/// growing past what its baseline records is reported at the new member; a restricted type the
-/// build supplied no usable baseline for is reported at its declaration.
-/// </summary>
 public class DeclaredMemberSetCheckerTests
 {
-    /// <summary>
-    /// What the build supplied in place of a usable baseline for the restricted type.
-    /// </summary>
     public enum BaselineSupply
     {
-        /// <summary>
-        /// Nothing: the type carries the attribute and no baseline was supplied at all.
-        /// </summary>
         Nothing,
 
-        /// <summary>
-        /// An AdditionalFile the build did not mark as a baseline. Unmarked metadata reads as empty
-        /// rather than absent, so a presence check would read every additional file as a baseline.
-        /// </summary>
         UnmarkedAdditionalFile,
 
-        /// <summary>
-        /// A configured regenerate command, which the diagnostic quotes back in place of the generic
-        /// instruction.
-        /// </summary>
         UpdateCommand,
 
-        /// <summary>
-        /// A marked baseline that does not parse. The file is described on its own, and the type still
-        /// reads as having no baseline.
-        /// </summary>
         MalformedBaseline,
     }
 
@@ -87,10 +64,6 @@ public class DeclaredMemberSetCheckerTests
             .RunAsync();
     }
 
-    /// <summary>
-    /// A member's documentation-comment id includes its parameters, so changing a sealed member's
-    /// signature reads as a new member rather than slipping past the seal.
-    /// </summary>
     [Fact]
     public async Task SealedInterface_MemberSignatureChanges_ReportsGrowth()
     {

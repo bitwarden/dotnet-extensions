@@ -36,7 +36,7 @@ public partial class RestrictedDependencyUseClassifierTests
     [InlineData(ConstrainedPrimaryConstructor)]
     public async Task ConstructorParameter_NotBaselined_ReportsInjection([StringSyntax("C#-test")] string consumer)
     {
-        await AnalyzerHarness.WithBaseline()
+        await AnalyzerHarness.WithServiceAndBaseline()
             .WithConsumer($$"""
                 using Test;
 
@@ -115,10 +115,6 @@ public partial class RestrictedDependencyUseClassifierTests
         }
         """;
 
-    /// <summary>
-    /// An injection row names the type, so changing the constructor's other parameters, their order
-    /// or the restricted parameter's name leaves the row where it was.
-    /// </summary>
     [Theory]
     [InlineData(OnlyTheService)]
     [InlineData(ParameterAddedAfter)]
@@ -128,7 +124,7 @@ public partial class RestrictedDependencyUseClassifierTests
     [InlineData(PrimaryConstructorWithOtherParameters)]
     public async Task ConstructorParameter_ReshapedConstructor_ConsumesTheTypesBudget([StringSyntax("C#-test")] string consumer)
     {
-        await AnalyzerHarness.WithBaseline(SampleProjectFixture.Site(DependencyUsageType.Injection, SampleProjectFixture.ConsumerSite))
+        await AnalyzerHarness.WithServiceAndBaseline(SampleProjectFixture.Site(DependencyUsageType.Injection, SampleProjectFixture.ConsumerSite))
             .WithConsumer($$"""
                 using Test;
 
@@ -142,7 +138,7 @@ public partial class RestrictedDependencyUseClassifierTests
     [Fact]
     public async Task ConstructorParameter_SecondConstructorAlsoInjects_ReportsInjection()
     {
-        await AnalyzerHarness.WithBaseline(SampleProjectFixture.Site(DependencyUsageType.Injection, SampleProjectFixture.ConsumerSite))
+        await AnalyzerHarness.WithServiceAndBaseline(SampleProjectFixture.Site(DependencyUsageType.Injection, SampleProjectFixture.ConsumerSite))
             .WithConsumer("""
                 using Test;
 
@@ -179,14 +175,10 @@ public partial class RestrictedDependencyUseClassifierTests
         }
         """;
 
-    /// <summary>
-    /// AllowedPaths globs are repo-relative and forward-slashed, so the separator style the
-    /// compiler happens to hand us must not change whether a file is exempt.
-    /// </summary>
     [Theory]
     [InlineData(SampleProjectFixture.RepoRoot, SampleProjectFixture.ServicePath, "/repo/src/Core/Services/Helper.cs")]
     [InlineData(@"C:\repo\", @"C:\repo\src\Core\Services\IUserService.cs", @"C:\repo\src\Core\Services\Helper.cs")]
-    public async Task ConstructorParameter_UnderAllowedPath_ReportsNothing(string repoRoot, string servicePath, string helperPath)
+    public async Task ConstructorParameter_UnderAllowedPathWithEitherSeparator_ReportsNothing(string repoRoot, string servicePath, string helperPath)
     {
         await new AnalyzerHarness(repoRoot: repoRoot)
             .WithSource(servicePath, SampleProjectFixture.Service)

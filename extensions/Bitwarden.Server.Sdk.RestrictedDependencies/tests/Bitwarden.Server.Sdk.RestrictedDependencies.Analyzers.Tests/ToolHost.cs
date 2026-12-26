@@ -8,23 +8,13 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Bitwarden.Server.Sdk.RestrictedDependencies.Analyzers.Tests;
 
-/// <summary>
-/// Drives the analyzer the way a repository's baseline tool does: a seed list of restricted types
-/// through analyzer config, BW0017 through the compilation options, and no test harness in
-/// between, because that wiring is what the observation tests check.
-/// </summary>
 internal static class ToolHost
 {
-    /// <summary>
-    /// <paramref name="seedTypes"/> and <paramref name="baselineJson"/> exist because this host is
-    /// the only one that can express a seed with the observation channel left off: the analyzer
-    /// test harness enables every supported diagnostic, BW0017 included, so a seed there always
-    /// lands in real observe mode.
-    /// </summary>
+    // Not AnalyzerHarness: it enables every diagnostic, so it can't set a seed list with BW0017 off.
     public static async Task<ImmutableArray<Diagnostic>> RunAsync(
         bool observe,
         bool enableObservations,
-        string consumer = SampleProjectFixture.Consumer,
+        string consumer = SampleProjectFixture.MinimalConsumer,
         string? seedTypes = null,
         string? baselineJson = null)
     {
@@ -66,7 +56,7 @@ internal static class ToolHost
             ? ImmutableArray<AdditionalText>.Empty
             : ImmutableArray.Create<AdditionalText>(new BaselineFile($"/repo/baselines/{SampleProjectFixture.Type}.json", baselineJson));
 
-        var analyzerOptions = new AnalyzerOptions(additionalFiles, Options(observe, seedTypes, markBaselines: baselineJson is not null));
+        var analyzerOptions = new AnalyzerOptions(additionalFiles, BaselineToolConfig(observe, seedTypes, markBaselines: baselineJson is not null));
         var withAnalyzers = new CompilationWithAnalyzers(
             compilation,
             [new RestrictedDependencyAnalyzer()],
@@ -86,10 +76,7 @@ internal static class ToolHost
         return diagnostics;
     }
 
-    /// <summary>
-    /// The property bags of every BW0017 diagnostic carrying the given row shape.
-    /// </summary>
-    public static List<ImmutableDictionary<string, string?>> Rows(ImmutableArray<Diagnostic> diagnostics, string row) =>
+    public static List<ImmutableDictionary<string, string?>> ObservationRows(ImmutableArray<Diagnostic> diagnostics, string row) =>
     [
         .. diagnostics
             .Where(d => d.Id == DiagnosticDescriptors.Observation.Id
@@ -97,10 +84,7 @@ internal static class ToolHost
             .Select(d => d.Properties),
     ];
 
-    /// <summary>
-    /// The one usage row of the given access shape; fails when there is none or more than one.
-    /// </summary>
-    public static ImmutableDictionary<string, string?> OfKind(
+    public static ImmutableDictionary<string, string?> SingleUsageOfKind(
         IEnumerable<ImmutableDictionary<string, string?>> usages,
         string kind) =>
         Assert.Single(usages, u => u[ObservationConstants.UsageKind] == kind);
@@ -108,11 +92,7 @@ internal static class ToolHost
     private static SyntaxTree Parse(string path, string text) =>
         CSharpSyntaxTree.ParseText(SourceText.From(text), path: path);
 
-    /// <summary>
-    /// The global analyzer config a baseline tool generates. Naming a seed type is one of the two
-    /// halves of observe mode; the other is BW0017, which only the compilation options carry.
-    /// </summary>
-    private static TestAnalyzerConfigOptionsProvider Options(bool observe, string? seedTypes, bool markBaselines)
+    private static TestAnalyzerConfigOptionsProvider BaselineToolConfig(bool observe, string? seedTypes, bool markBaselines)
     {
         var global = new Dictionary<string, string>
         {
@@ -132,10 +112,6 @@ internal static class ToolHost
         return new TestAnalyzerConfigOptionsProvider(global, fileOptions);
     }
 
-    /// <summary>
-    /// A committed baseline as the build hands it to the analyzer: an <c>AdditionalFiles</c> entry
-    /// whose content is read through <see cref="AdditionalText"/>.
-    /// </summary>
     private sealed class BaselineFile(string path, string json) : AdditionalText
     {
         public override string Path { get; } = path;

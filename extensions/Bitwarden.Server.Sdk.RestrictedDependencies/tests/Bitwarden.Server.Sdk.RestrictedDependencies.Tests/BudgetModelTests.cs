@@ -130,12 +130,8 @@ public class BudgetModelTests
         Assert.Equal(member, BudgetModel.Parse(text).Usages.Single().Member);
     }
 
-    /// <summary>
-    /// <c>tracked</c> is written only when true, so a document with no tracked-only rows is
-    /// byte-identical to one written before the field existed.
-    /// </summary>
     [Fact]
-    public void Serialize_WritesTrackedOnlyWhenTrue_AndParseRoundTripsIt()
+    public void Serialize_OmitsTrackedUnlessTrue_AndParseRoundTripsIt()
     {
         var text = new BudgetModel("T",
             [],
