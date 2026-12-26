@@ -1,18 +1,7 @@
 namespace Bitwarden.Server.Sdk.Common.Tests;
 
-/// <summary>
-/// <see cref="EncryptedStringFormat.IsWellFormed"/> gives the Bitwarden server's verdict on every string below:
-/// the server's own test cases and further strings run through the server's check. The server accepts the
-/// legacy headerless forms, a type by number or by name, an AES IV of 16 bytes and a MAC of 32, and padding bits it
-/// doesn't check; it refuses plain text, a removed or unknown type, the wrong number of pieces and pieces of the
-/// wrong length. The strings are made-up placeholders that protect nothing: only the shape of Protected Data is
-/// judged.
-/// </summary>
 public sealed class EncryptedStringFormatTests
 {
-    /// <summary>
-    /// The server's own test cases, with its verdicts.
-    /// </summary>
     [Theory]
     [InlineData("AAECAwQFBgcICQoLDA0ODw==|Y3Q=", true)]
     [InlineData("AAECAwQFBgcICQoLDA0ODw==|Y3Q=|AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=", true)]
@@ -66,10 +55,7 @@ public sealed class EncryptedStringFormatTests
         Assert.Equal(server, EncryptedStringFormat.IsWellFormed(value));
     }
 
-    /// <summary>
-    /// The server's verdicts on further strings, found by running them through the server's check: whitespace
-    /// around the type, named types in any case, extra and missing pieces, and padding.
-    /// </summary>
+    // Expected values were recorded from the server's EncryptedStringAttribute. On a mismatch, fix IsWellFormed, not the table.
     public static TheoryData<string, bool> ServerVerdicts => new()
     {
         { "", false },
