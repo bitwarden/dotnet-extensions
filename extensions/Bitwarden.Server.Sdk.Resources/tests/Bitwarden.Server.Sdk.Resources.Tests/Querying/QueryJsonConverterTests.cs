@@ -3,10 +3,6 @@ using Bitwarden.Server.Sdk.Resources.Querying;
 
 namespace Bitwarden.Server.Sdk.Resources.Tests.Querying;
 
-/// <summary>
-/// A query is read from a request as an expression, marked as read from text so it cannot run
-/// until checked against its resource, and is never written back.
-/// </summary>
 public sealed class QueryJsonConverterTests
 {
     [Fact]

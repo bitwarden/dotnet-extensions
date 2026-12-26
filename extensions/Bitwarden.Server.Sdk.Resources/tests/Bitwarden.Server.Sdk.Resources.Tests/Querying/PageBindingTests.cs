@@ -4,10 +4,6 @@ using Microsoft.Extensions.Primitives;
 
 namespace Bitwarden.Server.Sdk.Resources.Tests.Querying;
 
-/// <summary>
-/// The page parameters are read, and the ones no page could be built from are refused, before
-/// the handler runs.
-/// </summary>
 public sealed class PageBindingTests
 {
     // page[number]=2147483647&page[size]=200 starts more rows in than a count can hold.

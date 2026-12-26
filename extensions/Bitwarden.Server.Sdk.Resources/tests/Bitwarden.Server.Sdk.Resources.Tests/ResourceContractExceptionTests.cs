@@ -2,10 +2,6 @@ using System.Text.Json;
 
 namespace Bitwarden.Server.Sdk.Resources.Tests;
 
-/// <summary>
-/// The exception carries the offending field as a JSON Pointer and as the JSON path the
-/// serializer reports, so the error names the field either way it reaches model state.
-/// </summary>
 public sealed class ResourceContractExceptionTests
 {
     [Theory]

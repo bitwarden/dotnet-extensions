@@ -2,10 +2,6 @@ using Bitwarden.Server.Sdk.Resources.Querying;
 
 namespace Bitwarden.Server.Sdk.Resources.Tests.Querying;
 
-/// <summary>
-/// A term built in code starts as a literal-free leaf with no operands, so code walking an
-/// expression never meets a null list.
-/// </summary>
 public sealed class QueryTermTests
 {
     [Fact]

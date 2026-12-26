@@ -3,10 +3,6 @@ using Bitwarden.Server.Sdk.Resources.Querying;
 
 namespace Bitwarden.Server.Sdk.Resources.Tests.Querying;
 
-/// <summary>
-/// One resource's failure in a best-effort bulk operation, described as the error document would
-/// describe the same failure alone, and pointed at the item it belongs to.
-/// </summary>
 public sealed class BulkFailureTests
 {
     [Fact]

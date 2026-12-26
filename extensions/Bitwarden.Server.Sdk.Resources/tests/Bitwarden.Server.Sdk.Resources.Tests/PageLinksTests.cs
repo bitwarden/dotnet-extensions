@@ -3,9 +3,6 @@ using System.Text.Json.Serialization;
 
 namespace Bitwarden.Server.Sdk.Resources.Tests;
 
-/// <summary>
-/// The links of a page: a link that would go nowhere is absent from the wire, not null.
-/// </summary>
 public sealed class PageLinksTests
 {
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
