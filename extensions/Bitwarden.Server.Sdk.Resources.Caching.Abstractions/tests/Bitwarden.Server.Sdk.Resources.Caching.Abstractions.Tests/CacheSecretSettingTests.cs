@@ -4,10 +4,6 @@ using Microsoft.Extensions.Primitives;
 
 namespace Bitwarden.Server.Sdk.Resources.Caching.Abstractions.Tests;
 
-/// <summary>
-/// The rule a derived-key secret is read by: required outside Development, never the public development
-/// secret where required, and never quoted.
-/// </summary>
 public sealed class CacheSecretSettingTests
 {
     private const string Key = "Example:Secret";
