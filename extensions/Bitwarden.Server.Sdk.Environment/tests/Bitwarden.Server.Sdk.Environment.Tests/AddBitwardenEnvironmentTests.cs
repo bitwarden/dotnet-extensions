@@ -8,13 +8,6 @@ using NSubstitute;
 
 namespace Bitwarden.Server.Sdk.Environment.Tests;
 
-/// <summary>
-/// Shows how consumers can wire up <see cref="SelfHostDetails"/> from their own
-/// <see cref="IConfiguration"/> without any changes to the <c>AddBitwardenEnvironment()</c> call.
-/// The existing DI registration stays the same; callers add a separate
-/// <c>AddOptions&lt;SelfHostDetails&gt;().Configure&lt;IConfiguration&gt;()</c> that reads
-/// from their already-registered config.
-/// </summary>
 public class AddBitwardenEnvironmentTests
 {
     private static IServiceProvider BuildServices(IConfiguration configuration,
