@@ -8,15 +8,8 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Bitwarden.Server.Sdk.Database.Tests;
 
-/// <summary>
-/// Minimal DbContext used in tests. Contains no entities or migrations.
-/// </summary>
 internal class TestDbContext(DbContextOptions<TestDbContext> options) : DbContext(options);
 
-/// <summary>
-/// An entity mapped to the <c>dbo.Orders</c> table the SQL Server scripts create, so a test can
-/// read through EF what DbUp put there.
-/// </summary>
 internal sealed class Order
 {
     public int Id { get; set; }
@@ -24,9 +17,6 @@ internal sealed class Order
     public string Name { get; set; } = string.Empty;
 }
 
-/// <summary>
-/// DbContext over <see cref="Order"/>, for querying a DbUp-migrated SQL Server schema.
-/// </summary>
 internal class OrdersDbContext : DbContext
 {
     public OrdersDbContext(DbContextOptions<OrdersDbContext> options) : base(options)
@@ -36,21 +26,14 @@ internal class OrdersDbContext : DbContext
     public DbSet<Order> Orders => Set<Order>();
 }
 
-/// <summary>
-/// Second minimal DbContext for multi-schema tests.
-/// </summary>
 internal class AnotherTestDbContext(DbContextOptions<AnotherTestDbContext> options) : DbContext(options);
 
-/// <summary>
-/// Wraps a <see cref="ServiceProvider"/> and the <see cref="SqliteConnection"/> keep-alive
-/// that in-memory SQLite needs, disposing both together.
-/// </summary>
-internal sealed class DatabaseFixture : IAsyncDisposable
+internal sealed class InMemorySqliteFixture : IAsyncDisposable
 {
     private readonly ServiceProvider _serviceProvider;
     private readonly SqliteConnection _keepAlive;
 
-    public DatabaseFixture(ServiceProvider serviceProvider, SqliteConnection keepAlive)
+    public InMemorySqliteFixture(ServiceProvider serviceProvider, SqliteConnection keepAlive)
     {
         _serviceProvider = serviceProvider;
         _keepAlive = keepAlive;
@@ -66,10 +49,6 @@ internal sealed class DatabaseFixture : IAsyncDisposable
     }
 }
 
-/// <summary>
-/// IMigrationsAssembly implementation with no migrations, for testing AddDatabase
-/// without requiring a generated or hand-written migrations assembly.
-/// </summary>
 internal sealed class EmptyMigrationsAssembly : IMigrationsAssembly
 {
     // EF Core resolves IMigrationsAssembly from its internal DI; the options parameter
@@ -89,10 +68,6 @@ internal sealed class EmptyMigrationsAssembly : IMigrationsAssembly
         throw new NotSupportedException("No migrations defined in test assembly.");
 }
 
-/// <summary>
-/// Registers a Sqlite-backed schema, standing in for the generated <c>Add{Schema}</c>
-/// extension that normally supplies the provider callback.
-/// </summary>
 internal static class TestDatabaseExtensions
 {
     public static IServiceCollection AddSqliteTestDatabase<TContext>(
@@ -111,12 +86,9 @@ internal static class TestDatabaseExtensions
             static (opts, builder) => builder.UseSqlite(opts.ConnectionString));
 }
 
-/// <summary>
-/// Builds a Sqlite-backed provider for a schema, with the connection kept alive.
-/// </summary>
 internal static class SqliteTestDatabase
 {
-    public static DatabaseFixture Create<TContext, TMigrationsAssembly>(
+    public static InMemorySqliteFixture Create<TContext, TMigrationsAssembly>(
         string name = "Test",
         Action<IServiceCollection>? configure = null)
         where TContext : DbContext
@@ -139,13 +111,10 @@ internal static class SqliteTestDatabase
         // Runs after registration, so a test can override what the schema registered.
         configure?.Invoke(services);
 
-        return new DatabaseFixture(services.BuildServiceProvider(), keepAlive);
+        return new InMemorySqliteFixture(services.BuildServiceProvider(), keepAlive);
     }
 }
 
-/// <summary>
-/// Creates a <c>Widgets</c> table, so a migration run has observable effects.
-/// </summary>
 [Migration(CreateWidgets.MigrationId)]
 internal sealed class CreateWidgets : Migration
 {
@@ -165,9 +134,6 @@ internal sealed class CreateWidgets : Migration
         => migrationBuilder.DropTable("Widgets");
 }
 
-/// <summary>
-/// Runs a helper script, so a migration's effect comes from a <c>.sql</c> file.
-/// </summary>
 [Migration(SeedWidgets.MigrationId)]
 internal sealed class SeedWidgets : Migration
 {
@@ -180,10 +146,6 @@ internal sealed class SeedWidgets : Migration
         => migrationBuilder.Sql("DELETE FROM Widgets WHERE Id = 1;");
 }
 
-/// <summary>
-/// Hand-written stand-in for a generated migrations-assembly dispatcher, wired the same way:
-/// one static entry per migration, each with a factory instead of reflection.
-/// </summary>
 internal sealed class WidgetMigrationsAssembly : MigrationsAssemblyBase
 {
     private static readonly (string Id, TypeInfo Info, Func<Migration> Factory)[] Entries =

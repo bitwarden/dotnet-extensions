@@ -8,16 +8,8 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Bitwarden.Server.Sdk.Database.Analyzers.Tests;
 
-/// <summary>
-/// The generated <c>Add{Schema}</c> overload that takes the caller's provider configuration in place
-/// of the generated one.
-/// </summary>
 public partial class DatabaseSetupGeneratorTests
 {
-    /// <summary>
-    /// One migration per EF Core engine, each with an ID of its own, so a context that sees another
-    /// engine's migration is caught by its ID.
-    /// </summary>
     [StringSyntax("C#")]
     private const string SchemaWithAMigrationPerEngine =
         """
@@ -180,7 +172,7 @@ public partial class DatabaseSetupGeneratorTests
             "Data Source=:memory:",
             (options, builder) => builder
                 .UseSqlite(options.ConnectionString)
-                .ReplaceService<IMigrationsAssembly, NoMigrations>());
+                .ReplaceService<IMigrationsAssembly, EmptyMigrationsAssembly>());
         await using var scope = provider.CreateAsyncScope();
 
         var context = (DbContext)scope.ServiceProvider.GetRequiredService(assembly.GetType("My.App.MyDatabaseContext")!);
@@ -233,9 +225,6 @@ public partial class DatabaseSetupGeneratorTests
         Assert.Single(extensions.GetMembers("AddMyDatabase"));
     }
 
-    /// <summary>
-    /// Registers the generated schema with the caller's provider configuration, as a consuming host would.
-    /// </summary>
     private static ServiceProvider BuildProviderWith(
         Assembly generated,
         DatabaseProvider databaseProvider,
@@ -271,16 +260,13 @@ public partial class DatabaseSetupGeneratorTests
         addWithProviderConfiguration.Invoke(null, [services, configureProvider]);
     }
 
-    /// <summary>
-    /// A migrations assembly with no migrations, which a caller's configuration tries to install.
-    /// </summary>
-    private sealed class NoMigrations : IMigrationsAssembly
+    private sealed class EmptyMigrationsAssembly : IMigrationsAssembly
     {
         public IReadOnlyDictionary<string, TypeInfo> Migrations { get; } = new Dictionary<string, TypeInfo>();
 
         public ModelSnapshot? ModelSnapshot => null;
 
-        public Assembly Assembly => typeof(NoMigrations).Assembly;
+        public Assembly Assembly => typeof(EmptyMigrationsAssembly).Assembly;
 
         public string? FindMigrationId(string nameOrId) => null;
 

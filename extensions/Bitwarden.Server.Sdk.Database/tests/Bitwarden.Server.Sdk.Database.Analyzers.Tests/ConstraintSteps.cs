@@ -1,9 +1,5 @@
 namespace Bitwarden.Server.Sdk.Database.Analyzers.Tests;
 
-/// <summary>
-/// Steps BW0027 reports, each with the constraint its message names. The step's name is marked
-/// <c>{|#0:...|}</c>, where the diagnostic is expected.
-/// </summary>
 public sealed class ConstraintSteps : TheoryData<string, string, string>
 {
     public ConstraintSteps()

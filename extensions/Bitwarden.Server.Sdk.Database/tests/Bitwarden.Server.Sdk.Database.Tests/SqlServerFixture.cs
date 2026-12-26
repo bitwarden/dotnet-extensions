@@ -3,24 +3,11 @@ using Testcontainers.MsSql;
 
 namespace Bitwarden.Server.Sdk.Database.Tests;
 
-/// <summary>
-/// A real SQL Server, shared by the tests in a class. DbUp, the journal, and the phase filters all
-/// depend on server behaviour that nothing in-process can stand in for.
-/// </summary>
-/// <remarks>
-/// Nothing touches Docker until a test asks for a connection string. xUnit builds a class fixture
-/// even when every test in the class is skipped, and building a container resolves Docker
-/// configuration — so doing either eagerly would break the fast suite on a machine without Docker,
-/// which is exactly the machine that skipped these tests.
-/// </remarks>
 public sealed class SqlServerFixture : IAsyncLifetime
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
     private MsSqlContainer? _container;
 
-    /// <summary>
-    /// Connection string for a database of the given name, created if it doesn't exist.
-    /// </summary>
     public async Task<string> ConnectionStringForAsync(string databaseName)
     {
         var container = await EnsureStartedAsync();
@@ -32,6 +19,7 @@ public sealed class SqlServerFixture : IAsyncLifetime
         }.ConnectionString;
     }
 
+    // Started on first use: xUnit builds this fixture even when every test is skipped, and building a container needs Docker.
     private async Task<MsSqlContainer> EnsureStartedAsync()
     {
         if (_container is not null)
