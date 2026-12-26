@@ -5,10 +5,6 @@ using MySqlConnector;
 
 namespace Bitwarden.Server.Sdk.Database.Analyzers.Tests;
 
-/// <summary>
-/// The generated MySQL provider configuration asks each server its version once per process, not
-/// each time a context's options are built.
-/// </summary>
 public partial class DatabaseSetupGeneratorTests
 {
     [Fact]
@@ -20,17 +16,17 @@ public partial class DatabaseSetupGeneratorTests
 
         for (var i = 0; i < 5; i++)
         {
-            BuildContextOptions(assembly, server.ConnectionString("orders"));
+            ResolveContextFromNewProvider(assembly, server.ConnectionString("orders"));
         }
 
         // The version belongs to the server, so another database or account on it doesn't ask again.
-        BuildContextOptions(assembly, server.ConnectionString("vault", user: "someone-else"));
-        Assert.Equal(1, server.Connections);
+        ResolveContextFromNewProvider(assembly, server.ConnectionString("vault", user: "someone-else"));
+        Assert.Equal(1, server.AcceptedConnections);
 
         // Another server is asked its own.
-        BuildContextOptions(assembly, other.ConnectionString("orders"));
-        BuildContextOptions(assembly, other.ConnectionString("orders"));
-        Assert.Equal(1, other.Connections);
+        ResolveContextFromNewProvider(assembly, other.ConnectionString("orders"));
+        ResolveContextFromNewProvider(assembly, other.ConnectionString("orders"));
+        Assert.Equal(1, other.AcceptedConnections);
     }
 
     [Fact]
@@ -40,24 +36,19 @@ public partial class DatabaseSetupGeneratorTests
         await using var server = FakeMySqlServer.Start();
         var connectionString = server.ConnectionString("orders");
 
-        server.RefuseConnections = true;
-        Assert.Throws<MySqlException>(() => BuildContextOptions(assembly, connectionString));
-        Assert.Throws<MySqlException>(() => BuildContextOptions(assembly, connectionString));
-        Assert.Equal(2, server.Connections);
+        server.CloseBeforeHandshake = true;
+        Assert.Throws<MySqlException>(() => ResolveContextFromNewProvider(assembly, connectionString));
+        Assert.Throws<MySqlException>(() => ResolveContextFromNewProvider(assembly, connectionString));
+        Assert.Equal(2, server.AcceptedConnections);
 
         // Once the server answers, the next build asks it, and the builds after that don't.
-        server.RefuseConnections = false;
-        BuildContextOptions(assembly, connectionString);
-        BuildContextOptions(assembly, connectionString);
-        Assert.Equal(3, server.Connections);
+        server.CloseBeforeHandshake = false;
+        ResolveContextFromNewProvider(assembly, connectionString);
+        ResolveContextFromNewProvider(assembly, connectionString);
+        Assert.Equal(3, server.AcceptedConnections);
     }
 
-    /// <summary>
-    /// Builds the context's options through the generated registration, as each scope that asks for
-    /// the context does. A fresh service provider each time, so nothing is reused but what the
-    /// generated code keeps itself.
-    /// </summary>
-    private static void BuildContextOptions(Assembly generated, string connectionString)
+    private static void ResolveContextFromNewProvider(Assembly generated, string connectionString)
     {
         using var provider = BuildProviderFor(generated, DatabaseProvider.MySql, connectionString);
         using var scope = provider.CreateScope();

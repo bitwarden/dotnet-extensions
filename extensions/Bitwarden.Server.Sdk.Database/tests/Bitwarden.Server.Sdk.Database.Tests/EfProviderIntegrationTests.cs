@@ -5,10 +5,6 @@ using Testcontainers.PostgreSql;
 
 namespace Bitwarden.Server.Sdk.Database.Tests;
 
-/// <summary>
-/// The EF providers the SDK supports beyond SQLite, each applying the same migrations through the
-/// dispatcher — including a helper script written in that provider's own dialect.
-/// </summary>
 public class EfProviderIntegrationTests
 {
     private static async Task<string> MigrateAndReadWidgetAsync(

@@ -3,10 +3,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Bitwarden.Server.Sdk.Database.Analyzers.Tests;
 
-/// <summary>
-/// Why BW0026 reports a column relaxed to nullable: the previous release still maps it as required.
-/// </summary>
-public class PreviousReleaseReadTests
+public class EfCoreRequiredColumnBoundaryTests
 {
     [Theory]
     [ClassData(typeof(RowsTheNewReleaseLeftNull))]
@@ -27,10 +24,6 @@ public class PreviousReleaseReadTests
             () => previousRelease.Items.ToListAsync(TestContext.Current.CancellationToken));
     }
 
-    /// <summary>
-    /// Rows the new release wrote after relaxing a column to nullable, each leaving a column the
-    /// previous release maps as required holding <c>NULL</c>.
-    /// </summary>
     public sealed class RowsTheNewReleaseLeftNull : TheoryData<string, string>
     {
         public RowsTheNewReleaseLeftNull()

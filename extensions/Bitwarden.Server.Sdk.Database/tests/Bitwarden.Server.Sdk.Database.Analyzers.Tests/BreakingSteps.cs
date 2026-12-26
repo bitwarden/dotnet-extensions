@@ -1,9 +1,5 @@
 namespace Bitwarden.Server.Sdk.Database.Analyzers.Tests;
 
-/// <summary>
-/// Steps BW0026 reports, each with the reason its message gives. The step's name is marked
-/// <c>{|#0:...|}</c>, where the diagnostic is expected.
-/// </summary>
 public sealed class BreakingSteps : TheoryData<string, string, string>
 {
     private const string DropsColumn = "it drops a column the previous release may still read or write";
