@@ -5,12 +5,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Bitwarden.Server.Sdk.MessageBroker.Tests;
 
-/// <summary>
-/// Pins the wire-level forward-compatibility contract: a subscriber reading a message whose
-/// JSON contains a <c>$type</c> discriminator it has not been rebuilt against must skip that
-/// element silently and still surface the ones it recognizes. Breaks here mean a rolling deploy
-/// with a newer publisher dead-letters valid messages.
-/// </summary>
 public class SystemTextJsonMessageSerializerTests
 {
     [Fact]

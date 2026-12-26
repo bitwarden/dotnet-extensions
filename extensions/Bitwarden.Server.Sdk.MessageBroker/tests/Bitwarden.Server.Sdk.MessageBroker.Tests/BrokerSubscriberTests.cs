@@ -6,10 +6,6 @@ using Microsoft.Extensions.Options;
 
 namespace Bitwarden.Server.Sdk.MessageBroker.Tests;
 
-/// <summary>
-/// What a topic subscription on RabbitMQ or Azure Service Bus does with each message its broker
-/// receiver hands it, without a broker.
-/// </summary>
 public sealed class BrokerSubscriberTests : IDisposable
 {
     private const string Topic = "mail-events";
