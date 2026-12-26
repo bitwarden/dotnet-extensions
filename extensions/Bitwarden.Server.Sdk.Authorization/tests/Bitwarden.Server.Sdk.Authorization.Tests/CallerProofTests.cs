@@ -4,20 +4,13 @@ using Microsoft.AspNetCore.Http;
 
 namespace Bitwarden.Server.Sdk.Authorization.Tests;
 
-/// <summary>
-/// What proves whom a request is for, for a service's own calls to exchange their context token from: the session a
-/// product service validated, when it names a party, or the context token a domain service's call carried.
-/// </summary>
 public sealed class CallerProofTests
 {
     private const string Session = "a-session-token";
 
     private static readonly Guid Organization = new("0c000000-0000-4000-8000-00000000000c");
 
-    /// <summary>
-    /// A validated token's claims, by the kind of client it was issued to.
-    /// </summary>
-    private static Claim[] Token(string kind) => kind switch
+    private static Claim[] ClaimsFor(string kind) => kind switch
     {
         "person" => [new("sub", Guid.NewGuid().ToString())],
         "organization" => [new("client_id", $"organization.{Organization}"), new("client_sub", Organization.ToString()), new("client_type", "Organization")],
@@ -33,7 +26,7 @@ public sealed class CallerProofTests
     {
         var http = new DefaultHttpContext
         {
-            User = new ClaimsPrincipal(new ClaimsIdentity(Token(kind), authenticated ? "Bearer" : null)),
+            User = new ClaimsPrincipal(new ClaimsIdentity(ClaimsFor(kind), authenticated ? "Bearer" : null)),
         };
 
         if (authorization is not null)
@@ -44,7 +37,7 @@ public sealed class CallerProofTests
         return http;
     }
 
-    private static CallerProof Proof(HttpContext? http, bool productService) => new(new Accessor(http), productService);
+    private static CallerProof Proof(HttpContext? http, bool productService) => new(new FixedHttpContextAccessor(http), productService);
 
     [Theory]
     [InlineData("person")]
@@ -140,10 +133,7 @@ public sealed class CallerProofTests
     private static VerifiedContext Verified(string token) =>
         new(null, Guid.NewGuid(), null, new ContextValue(), token, ContextToken.Delegated);
 
-    /// <summary>
-    /// The request being handled, held plainly rather than flowed with the async context.
-    /// </summary>
-    private sealed class Accessor(HttpContext? http) : IHttpContextAccessor
+    private sealed class FixedHttpContextAccessor(HttpContext? http) : IHttpContextAccessor
     {
         public HttpContext? HttpContext { get; set; } = http;
     }

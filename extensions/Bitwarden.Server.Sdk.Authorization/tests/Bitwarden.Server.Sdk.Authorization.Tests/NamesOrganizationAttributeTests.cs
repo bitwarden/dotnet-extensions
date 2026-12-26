@@ -1,11 +1,5 @@
 namespace Bitwarden.Server.Sdk.Authorization.Tests;
 
-/// <summary>
-/// [NamesOrganization]: the route value an operation names an organization in, and where it may be declared.
-/// </summary>
-/// <remarks>
-/// What the attribute lets a request do is pinned through the pipeline in <see cref="RequestNamedOwnerTests"/>.
-/// </remarks>
 public sealed class NamesOrganizationAttributeTests
 {
     // The path's {organizationId}, as the API standards name an organization's identifier.

@@ -3,11 +3,6 @@ using Microsoft.AspNetCore.Http;
 
 namespace Bitwarden.Server.Sdk.Authorization.Tests;
 
-/// <summary>
-/// An organization credential is an organization's API key (client <c>organization.{id}</c>, the same organization as
-/// its <c>client_sub</c>, no person, as the server's Identity issues it) or a machine's token naming an organization,
-/// recognised only where the operation being called accepts one.
-/// </summary>
 public sealed class OrganizationCredentialTests
 {
     private static readonly Guid Organization = new("0c000000-0000-4000-8000-00000000000c");

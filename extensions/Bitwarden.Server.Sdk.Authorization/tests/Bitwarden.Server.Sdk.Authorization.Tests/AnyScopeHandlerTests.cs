@@ -4,10 +4,6 @@ using Microsoft.AspNetCore.Authorization;
 
 namespace Bitwarden.Server.Sdk.Authorization.Tests;
 
-/// <summary>
-/// Admits a caller holding any one of an operation's scopes, refuses a provider where the operation forbids one, and
-/// leaves an unauthenticated caller to be challenged.
-/// </summary>
 public sealed class AnyScopeHandlerTests
 {
     private static readonly AnyScopeRequirement ReadOrInvite = new(["vault.read", "invitations.read"]);
@@ -19,7 +15,7 @@ public sealed class AnyScopeHandlerTests
         AnyScopeRequirement requirement, ClaimsPrincipal caller, Guid? provider = null, bool productService = false)
     {
         var context = new AuthorizationHandlerContext([requirement], caller, resource: null);
-        await new AnyScopeHandler(new StatedContext(provider), new TestServiceIdentity(productService)).HandleAsync(context);
+        await new AnyScopeHandler(new FakeContext(provider), new TestServiceIdentity(productService)).HandleAsync(context);
         return context;
     }
 
@@ -96,10 +92,7 @@ public sealed class AnyScopeHandlerTests
         Assert.True(context.HasSucceeded);
     }
 
-    /// <summary>
-    /// A request's context naming a provider, or nothing.
-    /// </summary>
-    private sealed class StatedContext(Guid? provider) : IContext
+    private sealed class FakeContext(Guid? provider) : IContext
     {
         public Guid? OrganizationId => null;
 

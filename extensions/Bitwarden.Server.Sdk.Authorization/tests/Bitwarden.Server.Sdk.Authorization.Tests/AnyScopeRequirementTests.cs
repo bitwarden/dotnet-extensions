@@ -2,9 +2,6 @@ using Microsoft.AspNetCore.Authorization;
 
 namespace Bitwarden.Server.Sdk.Authorization.Tests;
 
-/// <summary>
-/// The requirement [AnyScope] puts on an operation: it is its own requirement, and leaves a provider allowed unless told.
-/// </summary>
 public sealed class AnyScopeRequirementTests
 {
     [Fact]

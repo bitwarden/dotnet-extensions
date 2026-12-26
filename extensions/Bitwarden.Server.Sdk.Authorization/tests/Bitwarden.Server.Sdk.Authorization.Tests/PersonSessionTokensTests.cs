@@ -5,10 +5,6 @@ using Microsoft.AspNetCore.Http;
 
 namespace Bitwarden.Server.Sdk.Authorization.Tests;
 
-/// <summary>
-/// A product service accepts only a token naming a person, failing any other at authentication, except a credential
-/// an operation declares it accepts; and keeps whatever validation was configured before it.
-/// </summary>
 public sealed class PersonSessionTokensTests
 {
     private static readonly AuthenticationScheme Scheme =
@@ -45,10 +41,7 @@ public sealed class PersonSessionTokensTests
         return validated;
     }
 
-    /// <summary>
-    /// Raises MessageReceived as the bearer handler does, with the given claims as the principal a callback may accept.
-    /// </summary>
-    private static async Task<MessageReceivedContext> Receive(
+    private static async Task<MessageReceivedContext> RaiseMessageReceivedAsync(
         JwtBearerOptions options, IEnumerable<Claim> claims, params object[] metadata)
     {
         var http = new DefaultHttpContext();
@@ -62,11 +55,7 @@ public sealed class PersonSessionTokensTests
         return received;
     }
 
-    /// <summary>
-    /// Raises AuthenticationFailed as the bearer handler does when a token fails validation, with the given claims as
-    /// the principal a callback may accept.
-    /// </summary>
-    private static async Task<AuthenticationFailedContext> FailValidation(
+    private static async Task<AuthenticationFailedContext> RaiseAuthenticationFailedAsync(
         JwtBearerOptions options, IEnumerable<Claim> claims, params object[] metadata)
     {
         var http = new DefaultHttpContext();
@@ -90,10 +79,6 @@ public sealed class PersonSessionTokensTests
         },
     });
 
-    /// <summary>
-    /// Options whose OnMessageReceived accepts whatever principal it is given with Success(), which ends
-    /// authentication before any token is read.
-    /// </summary>
     private static JwtBearerOptions AcceptingOnMessageReceived() => Configured(new JwtBearerEvents
     {
         OnMessageReceived = received =>
@@ -107,21 +92,14 @@ public sealed class PersonSessionTokensTests
 
     private static readonly Guid Organization = new("0c000000-0000-4000-8000-00000000000c");
 
-    /// <summary>
-    /// An organization's API key, as the server's Identity issues it: its client, its organization as the client's
-    /// subject (<c>client_sub</c>) and type (<c>client_type</c>), no person.
-    /// </summary>
-    private static Claim[] OrganizationKey() =>
+    private static Claim[] ServerIssuedOrganizationKey() =>
         [
             new Claim("client_id", $"organization.{Organization}"),
             new Claim("client_sub", Organization.ToString()),
             new Claim("client_type", "Organization"),
         ];
 
-    /// <summary>
-    /// A Send's token, as Identity mints it: typed Send, its sub naming the Send.
-    /// </summary>
-    private static Claim[] SendToken() =>
+    private static Claim[] ServerIssuedSendToken() =>
         [
             new Claim(FlagSubject.TypeClaim, FlagSubject.SendType),
             Subject("send:5e4d0000-0000-4000-8000-000000000001"),
@@ -183,7 +161,7 @@ public sealed class PersonSessionTokensTests
     [Fact]
     public async Task EventsOverridingAnotherEvent_TheCheckRuns()
     {
-        var validated = await Validate(Configured(new Challenges()), OrganizationKey());
+        var validated = await Validate(Configured(new Challenges()), ServerIssuedOrganizationKey());
 
         Assert.Equal(NamesNoPerson, validated.Result?.Failure?.Message);
     }
@@ -192,7 +170,7 @@ public sealed class PersonSessionTokensTests
     [Fact]
     public async Task EventsHidingTokenValidated_TheCheckRuns()
     {
-        var validated = await Validate(Configured(new HidesTokenValidated()), OrganizationKey());
+        var validated = await Validate(Configured(new HidesTokenValidated()), ServerIssuedOrganizationKey());
 
         Assert.Equal(NamesNoPerson, validated.Result?.Failure?.Message);
     }
@@ -258,7 +236,7 @@ public sealed class PersonSessionTokensTests
     public async Task AnOrganizationCredential_WhereDeclared_Accepted()
     {
         var validated = await Validate(
-            Configured(), OrganizationKey(), new AcceptsOrganizationCredentialAttribute("api.organization"));
+            Configured(), ServerIssuedOrganizationKey(), new AcceptsOrganizationCredentialAttribute("api.organization"));
 
         Assert.Null(validated.Result);
     }
@@ -266,7 +244,7 @@ public sealed class PersonSessionTokensTests
     [Fact]
     public async Task AnOrganizationCredential_WhereNotDeclared_Failed()
     {
-        var validated = await Validate(Configured(), OrganizationKey());
+        var validated = await Validate(Configured(), ServerIssuedOrganizationKey());
 
         Assert.False(validated.Result!.Succeeded);
         Assert.Equal(NamesNoPerson, validated.Result.Failure!.Message);
@@ -276,7 +254,7 @@ public sealed class PersonSessionTokensTests
     public async Task AnOrganizationCredential_WhereASendCredentialIsDeclared_Failed()
     {
         var validated = await Validate(
-            Configured(), OrganizationKey(), new AcceptsSendCredentialAttribute());
+            Configured(), ServerIssuedOrganizationKey(), new AcceptsSendCredentialAttribute());
 
         Assert.False(validated.Result!.Succeeded);
         Assert.Equal(NamesNoPerson, validated.Result.Failure!.Message);
@@ -321,7 +299,7 @@ public sealed class PersonSessionTokensTests
     [Fact]
     public async Task ASendCredential_WhereDeclared_Accepted()
     {
-        var validated = await Validate(Configured(), SendToken(), new AcceptsSendCredentialAttribute());
+        var validated = await Validate(Configured(), ServerIssuedSendToken(), new AcceptsSendCredentialAttribute());
 
         Assert.Null(validated.Result);
     }
@@ -343,7 +321,7 @@ public sealed class PersonSessionTokensTests
     {
         var validated = await Validate(
             Configured(),
-            SendToken(),
+            ServerIssuedSendToken(),
             new AcceptsOrganizationCredentialAttribute("api.organization"));
 
         Assert.False(validated.Result!.Succeeded);
@@ -391,7 +369,7 @@ public sealed class PersonSessionTokensTests
             },
         });
 
-        var validated = await Validate(options, OrganizationKey());
+        var validated = await Validate(options, ServerIssuedOrganizationKey());
 
         Assert.False(validated.Result!.Succeeded);
         Assert.Equal(NamesNoPerson, validated.Result.Failure!.Message);
@@ -419,7 +397,7 @@ public sealed class PersonSessionTokensTests
     [Fact]
     public async Task ASuccessOnMessageReceived_OfAPrincipalNamingNoPerson_Failed()
     {
-        var received = await Receive(AcceptingOnMessageReceived(), OrganizationKey());
+        var received = await RaiseMessageReceivedAsync(AcceptingOnMessageReceived(), ServerIssuedOrganizationKey());
 
         Assert.False(received.Result!.Succeeded);
         Assert.Equal(NamesNoPerson, received.Result.Failure!.Message);
@@ -428,7 +406,7 @@ public sealed class PersonSessionTokensTests
     [Fact]
     public async Task ASuccessOnMessageReceived_OfAPrincipalNamingAPerson_Stands()
     {
-        var received = await Receive(AcceptingOnMessageReceived(), [Subject(Guid.NewGuid().ToString())]);
+        var received = await RaiseMessageReceivedAsync(AcceptingOnMessageReceived(), [Subject(Guid.NewGuid().ToString())]);
 
         Assert.True(received.Result!.Succeeded);
     }
@@ -436,8 +414,8 @@ public sealed class PersonSessionTokensTests
     [Fact]
     public async Task ASuccessOnMessageReceived_OfAnOrganizationCredentialTheOperationAccepts_Stands()
     {
-        var received = await Receive(
-            AcceptingOnMessageReceived(), OrganizationKey(), new AcceptsOrganizationCredentialAttribute("api.organization"));
+        var received = await RaiseMessageReceivedAsync(
+            AcceptingOnMessageReceived(), ServerIssuedOrganizationKey(), new AcceptsOrganizationCredentialAttribute("api.organization"));
 
         Assert.True(received.Result!.Succeeded);
     }
@@ -445,7 +423,7 @@ public sealed class PersonSessionTokensTests
     [Fact]
     public async Task ASuccessOnMessageReceived_OfASendTheOperationAccepts_Stands()
     {
-        var received = await Receive(AcceptingOnMessageReceived(), SendToken(), new AcceptsSendCredentialAttribute());
+        var received = await RaiseMessageReceivedAsync(AcceptingOnMessageReceived(), ServerIssuedSendToken(), new AcceptsSendCredentialAttribute());
 
         Assert.True(received.Result!.Succeeded);
     }
@@ -463,7 +441,7 @@ public sealed class PersonSessionTokensTests
             },
         });
 
-        var received = await Receive(options, OrganizationKey());
+        var received = await RaiseMessageReceivedAsync(options, ServerIssuedOrganizationKey());
 
         Assert.Null(received.Result);
         Assert.Equal("from-elsewhere", received.Token);
@@ -481,7 +459,7 @@ public sealed class PersonSessionTokensTests
             },
         });
 
-        var received = await Receive(options, [Subject(Guid.NewGuid().ToString())]);
+        var received = await RaiseMessageReceivedAsync(options, [Subject(Guid.NewGuid().ToString())]);
 
         Assert.False(received.Result!.Succeeded);
         Assert.Equal("Refused earlier.", received.Result.Failure!.Message);
@@ -492,7 +470,7 @@ public sealed class PersonSessionTokensTests
     [Fact]
     public async Task ASuccessOnAuthenticationFailed_OfAPrincipalNamingNoPerson_Failed()
     {
-        var failed = await FailValidation(AcceptingOnAuthenticationFailed(), OrganizationKey());
+        var failed = await RaiseAuthenticationFailedAsync(AcceptingOnAuthenticationFailed(), ServerIssuedOrganizationKey());
 
         Assert.False(failed.Result!.Succeeded);
         Assert.Equal(NamesNoPerson, failed.Result.Failure!.Message);
@@ -501,7 +479,7 @@ public sealed class PersonSessionTokensTests
     [Fact]
     public async Task ASuccessOnAuthenticationFailed_OfAPrincipalNamingAPerson_Stands()
     {
-        var failed = await FailValidation(AcceptingOnAuthenticationFailed(), [Subject(Guid.NewGuid().ToString())]);
+        var failed = await RaiseAuthenticationFailedAsync(AcceptingOnAuthenticationFailed(), [Subject(Guid.NewGuid().ToString())]);
 
         Assert.True(failed.Result!.Succeeded);
     }
@@ -510,7 +488,7 @@ public sealed class PersonSessionTokensTests
     [Fact]
     public async Task OnAuthenticationFailedWithoutAnAnswer_LeftAlone()
     {
-        var failed = await FailValidation(Configured(), OrganizationKey());
+        var failed = await RaiseAuthenticationFailedAsync(Configured(), ServerIssuedOrganizationKey());
 
         Assert.Null(failed.Result);
     }

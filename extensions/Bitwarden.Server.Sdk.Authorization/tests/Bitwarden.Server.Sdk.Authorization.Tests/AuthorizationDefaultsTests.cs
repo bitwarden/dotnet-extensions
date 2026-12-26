@@ -1,8 +1,5 @@
 namespace Bitwarden.Server.Sdk.Authorization.Tests;
 
-/// <summary>
-/// What a service's operations demand unless the service says otherwise.
-/// </summary>
 public sealed class AuthorizationDefaultsTests
 {
     [Fact]

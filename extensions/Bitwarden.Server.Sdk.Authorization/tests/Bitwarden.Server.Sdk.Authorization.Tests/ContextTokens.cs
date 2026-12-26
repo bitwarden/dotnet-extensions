@@ -9,10 +9,6 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace Bitwarden.Server.Sdk.Authorization.Tests;
 
-/// <summary>
-/// Context tokens signed as Identity would sign them, and a request from another service presenting one, for the
-/// tests of what verifies them.
-/// </summary>
 internal static class ContextTokens
 {
     public const string Issuer = "https://identity.example.test";
@@ -26,11 +22,6 @@ internal static class ContextTokens
         KeyId = "current",
     };
 
-    /// <summary>
-    /// A context token, by default delegated, addressed to <see cref="Service"/>, issued to <see cref="Caller"/>, valid for
-    /// five minutes, with an empty context object.
-    /// </summary>
-    /// <param name="claims">Payload claims to set, or with a null value to remove.</param>
     public static string Sign(
         Guid? organization = null,
         Guid? user = null,
@@ -101,13 +92,7 @@ internal static class ContextTokens
         });
     }
 
-    /// <summary>
-    /// A call from <paramref name="client"/>, authenticated by its service token, to a service trusting
-    /// <see cref="Key"/> and <see cref="Issuer"/>.
-    /// </summary>
-    /// <param name="configure">Changes to the Bearer scheme's options, after the defaults.</param>
-    /// <param name="services">Further services.</param>
-    public static DefaultHttpContext Request(
+    public static DefaultHttpContext AuthenticatedRequest(
         string client = Caller,
         Action<JwtBearerOptions>? configure = null,
         Action<IServiceCollection>? services = null)

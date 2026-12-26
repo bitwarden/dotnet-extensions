@@ -2,10 +2,6 @@ using System.Security.Claims;
 
 namespace Bitwarden.Server.Sdk.Authorization.Tests;
 
-/// <summary>
-/// Whether a caller is another service: an authenticated token issued to an <c>internal.{service}</c> client, and
-/// nothing that only resembles one.
-/// </summary>
 public sealed class InternalCallerTests
 {
     private static ClaimsPrincipal Caller(string? client, bool authenticated = true)

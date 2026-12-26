@@ -3,10 +3,6 @@ using Bitwarden.Server.Sdk.Context;
 
 namespace Bitwarden.Server.Sdk.Authorization.Tests;
 
-/// <summary>
-/// The party a token's feature flags are evaluated for, by the kind of client it was issued to, and when two such
-/// parties are the same one.
-/// </summary>
 public sealed class FlagSubjectTests
 {
     private static readonly Guid Person = new("a1000000-0000-4000-8000-00000000000a");
@@ -18,11 +14,7 @@ public sealed class FlagSubjectTests
     private static ClaimsPrincipal Token(params (string Type, string Value)[] claims) =>
         new(new ClaimsIdentity(claims.Select(c => new Claim(c.Type, c.Value)), "Bearer"));
 
-    /// <summary>
-    /// An organization's API key, as the server's Identity issues it: the client's own claims prefixed <c>client_</c>,
-    /// its organization in <c>client_sub</c>, and no <c>sub</c>.
-    /// </summary>
-    private static (string Type, string Value)[] OrganizationKey(Guid organization) =>
+    private static (string Type, string Value)[] ServerIssuedOrganizationKey(Guid organization) =>
         [("client_id", $"organization.{organization}"), ("client_sub", organization.ToString()), ("client_type", "Organization")];
 
     [Fact]
@@ -52,7 +44,7 @@ public sealed class FlagSubjectTests
     [Fact]
     public void Of_AnOrganizationsClientListingNone_IsInThatOrganization()
     {
-        var subject = FlagSubject.Of(Token(OrganizationKey(OrganizationA)));
+        var subject = FlagSubject.Of(Token(ServerIssuedOrganizationKey(OrganizationA)));
 
         Assert.Equal(new FlagSubject(FlagSubjectKind.User, null, [OrganizationA]), subject);
     }
@@ -71,7 +63,7 @@ public sealed class FlagSubjectTests
     [Fact]
     public void Of_AnOrganizationsKeyTypedOrganization_IsTheOrganization()
     {
-        var subject = FlagSubject.Of(Token([.. OrganizationKey(OrganizationA), ("type", "Organization")]));
+        var subject = FlagSubject.Of(Token([.. ServerIssuedOrganizationKey(OrganizationA), ("type", "Organization")]));
 
         Assert.Equal(new FlagSubject(FlagSubjectKind.Organization, OrganizationA, null), subject);
     }

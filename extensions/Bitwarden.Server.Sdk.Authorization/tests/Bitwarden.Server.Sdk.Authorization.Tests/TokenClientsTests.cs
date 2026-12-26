@@ -2,10 +2,6 @@ using System.Security.Claims;
 
 namespace Bitwarden.Server.Sdk.Authorization.Tests;
 
-/// <summary>
-/// Which kind of client a token was issued to is read from its <c>type</c>, then an organization's client prefix, then
-/// its <c>sub</c>, as the server's own <c>CurrentContext</c> reads it; never from the shape of its other claims.
-/// </summary>
 public sealed class TokenClientsTests
 {
     private static readonly Guid Person = new("a1000000-0000-4000-8000-00000000000a");
@@ -60,7 +56,7 @@ public sealed class TokenClientsTests
     [Fact]
     public void KindOf_AnOrganizationsKeyAsTheServerIssuesIt_Organization()
     {
-        Assert.Equal(TokenClientKind.Organization, TokenClients.KindOf(ServerIssuedKey()));
+        Assert.Equal(TokenClientKind.Organization, TokenClients.KindOf(ServerIssuedOrganizationKey()));
     }
 
     [Fact]
@@ -81,11 +77,7 @@ public sealed class TokenClientsTests
         Assert.Null(TokenClients.PersonOf(Token(("type", "ServiceAccount"), ("sub", Person.ToString()))));
     }
 
-    /// <summary>
-    /// An organization's API key as the server's Identity issues it: the client's own <c>sub</c> and <c>type</c> claims
-    /// written as <c>client_sub</c> and <c>client_type</c>, no <c>sub</c> and no <c>organization</c>.
-    /// </summary>
-    private static ClaimsPrincipal ServerIssuedKey(string? clientId = null, string? clientSubject = null) =>
+    private static ClaimsPrincipal ServerIssuedOrganizationKey(string? clientId = null, string? clientSubject = null) =>
         Token(
             ("client_id", clientId ?? $"organization.{Organization}"),
             ("client_sub", clientSubject ?? Organization.ToString()),
@@ -95,7 +87,7 @@ public sealed class TokenClientsTests
     [Fact]
     public void OrganizationOf_AKeyAsTheServerIssuesIt_TheOrganization()
     {
-        Assert.Equal(Organization, TokenClients.OrganizationOf(ServerIssuedKey()));
+        Assert.Equal(Organization, TokenClients.OrganizationOf(ServerIssuedOrganizationKey()));
     }
 
     [Fact]
@@ -108,20 +100,20 @@ public sealed class TokenClientsTests
     [Fact]
     public void OrganizationOf_AnotherClient_Null()
     {
-        Assert.Null(TokenClients.OrganizationOf(ServerIssuedKey(clientId: "web")));
+        Assert.Null(TokenClients.OrganizationOf(ServerIssuedOrganizationKey(clientId: "web")));
     }
 
     [Fact]
     public void OrganizationOf_ClientNamingAnotherOrganization_Null()
     {
-        Assert.Null(TokenClients.OrganizationOf(ServerIssuedKey(clientId: $"organization.{Guid.NewGuid()}")));
+        Assert.Null(TokenClients.OrganizationOf(ServerIssuedOrganizationKey(clientId: $"organization.{Guid.NewGuid()}")));
     }
 
     [Fact]
     public void OrganizationOf_AllZeroOrganization_Null()
     {
         Assert.Null(TokenClients.OrganizationOf(
-            ServerIssuedKey(clientId: $"organization.{Guid.Empty}", clientSubject: Guid.Empty.ToString())));
+            ServerIssuedOrganizationKey(clientId: $"organization.{Guid.Empty}", clientSubject: Guid.Empty.ToString())));
     }
 
     [Fact]
@@ -141,7 +133,7 @@ public sealed class TokenClientsTests
     [Fact]
     public void IssuedFor_AKeyAsTheServerIssuesIt_ItsOrganization()
     {
-        Assert.Equal(Organization, TokenClients.IssuedFor(ServerIssuedKey()));
+        Assert.Equal(Organization, TokenClients.IssuedFor(ServerIssuedOrganizationKey()));
     }
 
     [Fact]
