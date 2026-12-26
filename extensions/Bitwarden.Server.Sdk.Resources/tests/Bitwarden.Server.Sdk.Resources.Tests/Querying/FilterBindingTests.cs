@@ -4,11 +4,6 @@ using Microsoft.Extensions.Primitives;
 
 namespace Bitwarden.Server.Sdk.Resources.Tests.Querying;
 
-/// <summary>
-/// <c>filter[name]</c> read from the query into the shape the handler declares: one value taken
-/// whole, a list from repeated parameters or commas, or a range; and every value that cannot be
-/// one of those refused at the parameter.
-/// </summary>
 public sealed class FilterBindingTests
 {
     private const string Parameter = "filter[id]";

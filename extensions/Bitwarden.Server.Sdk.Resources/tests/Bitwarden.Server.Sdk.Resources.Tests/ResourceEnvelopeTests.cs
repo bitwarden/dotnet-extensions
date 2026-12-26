@@ -3,10 +3,6 @@ using Bitwarden.Server.Sdk.Errors;
 
 namespace Bitwarden.Server.Sdk.Resources.Tests;
 
-/// <summary>
-/// The envelope always carries <c>attributes</c>, which the published schema requires, and only
-/// <c>id</c> and <c>type</c> are read from outside it. A resource must declare its expected type.
-/// </summary>
 public sealed class ResourceEnvelopeTests
 {
     [Fact]

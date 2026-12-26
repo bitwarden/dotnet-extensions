@@ -3,10 +3,6 @@ using Bitwarden.Server.Sdk.Resources.Querying;
 
 namespace Bitwarden.Server.Sdk.Resources.Tests.Querying;
 
-/// <summary>
-/// A range always describes some values: its bounds are in order, equal bounds include
-/// themselves, an open end includes nothing, and each end is respected when testing a value.
-/// </summary>
 public sealed class RangeTests
 {
     [Fact]

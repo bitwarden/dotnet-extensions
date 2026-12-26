@@ -3,10 +3,6 @@ using Bitwarden.Server.Sdk.Resources.Querying;
 
 namespace Bitwarden.Server.Sdk.Resources.Tests.Querying;
 
-/// <summary>
-/// A query parameter refused: a 422 at the parameter, by default because it is not a whole number
-/// of 1 or more, quoting the value only in the error the caller reads.
-/// </summary>
 public sealed class InvalidQueryExceptionTests
 {
     [Fact]

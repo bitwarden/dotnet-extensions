@@ -3,10 +3,6 @@ using Bitwarden.Server.Sdk.Resources.Querying;
 
 namespace Bitwarden.Server.Sdk.Resources.Tests.Querying;
 
-/// <summary>
-/// What a bulk operation answers: how many resources it changed, and for a best-effort one how
-/// many it did not, with an error for each.
-/// </summary>
 public sealed class BulkResultTests
 {
     [Fact]

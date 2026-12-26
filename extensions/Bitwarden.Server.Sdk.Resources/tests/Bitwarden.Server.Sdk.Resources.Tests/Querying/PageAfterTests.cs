@@ -4,10 +4,6 @@ using Microsoft.AspNetCore.Http;
 
 namespace Bitwarden.Server.Sdk.Resources.Tests.Querying;
 
-/// <summary>
-/// <c>page[after]</c>: the cursor as sent, or none for the first page, read from the last value
-/// when the parameter is repeated.
-/// </summary>
 public sealed class PageAfterTests
 {
     [Fact]

@@ -3,10 +3,6 @@ using Bitwarden.Server.Sdk.Resources.Querying;
 
 namespace Bitwarden.Server.Sdk.Resources.Tests.Querying;
 
-/// <summary>
-/// A bulk input on the wire: an object is the input for every resource, an array one input per
-/// resource, and it is written back in the shape it was read.
-/// </summary>
 public sealed class BulkInputJsonConverterTests
 {
     [Fact]

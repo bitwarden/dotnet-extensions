@@ -3,9 +3,6 @@ using Bitwarden.Server.Sdk.Resources.Querying;
 
 namespace Bitwarden.Server.Sdk.Resources.Tests.Querying;
 
-/// <summary>
-/// The factory converts every closed <see cref="BulkInput{TInput}"/>, and nothing else.
-/// </summary>
 public sealed class BulkInputJsonConverterFactoryTests
 {
     private readonly BulkInputJsonConverterFactory _factory = new();
