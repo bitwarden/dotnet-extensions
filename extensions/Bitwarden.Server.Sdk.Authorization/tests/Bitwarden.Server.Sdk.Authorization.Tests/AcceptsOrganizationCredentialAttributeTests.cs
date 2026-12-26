@@ -1,8 +1,5 @@
 namespace Bitwarden.Server.Sdk.Authorization.Tests;
 
-/// <summary>
-/// The scope an organization credential must hold to call an operation, which can't be left out.
-/// </summary>
 public sealed class AcceptsOrganizationCredentialAttributeTests
 {
     [Fact]

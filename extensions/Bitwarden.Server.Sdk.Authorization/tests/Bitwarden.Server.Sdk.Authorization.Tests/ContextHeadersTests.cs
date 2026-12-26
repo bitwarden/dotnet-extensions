@@ -6,11 +6,6 @@ using Microsoft.AspNetCore.Http;
 
 namespace Bitwarden.Server.Sdk.Authorization.Tests;
 
-/// <summary>
-/// Reads a domain service's context from the call's context token once, before the operation runs: a call it refuses
-/// goes no further, an asserted context naming a person is refused unless the operation admits its caller, and one it
-/// accepts is kept for the rest of the request.
-/// </summary>
 public sealed class ContextHeadersTests
 {
     private static readonly Guid Organization = new("0c000000-0000-4000-8000-00000000000c");
@@ -34,10 +29,7 @@ public sealed class ContextHeadersTests
         return passed;
     }
 
-    /// <summary>
-    /// What an earlier step might have put on the request: a context no token proved.
-    /// </summary>
-    private static void SetEarlier(HttpContext http) =>
+    private static void SetUnverifiedContext(HttpContext http) =>
         http.Features.Set<IVerifiedContextFeature>(new VerifiedContextFeature
         {
             Context = new VerifiedContext(Guid.NewGuid(), Guid.NewGuid(), null, new ContextValue(), "an-earlier-token", ContextToken.Asserted),
@@ -53,7 +45,7 @@ public sealed class ContextHeadersTests
     [Fact]
     public async Task Invoke_ADelegatedContext_KeptAndPassedOn()
     {
-        var http = ContextTokens.Request();
+        var http = ContextTokens.AuthenticatedRequest();
         var token = ContextTokens.Sign(Organization, User);
         http.Request.Headers[BitwardenHeaders.Delegation] = token;
 
@@ -70,8 +62,8 @@ public sealed class ContextHeadersTests
     [Fact]
     public async Task Invoke_NoContextAtAll_PassedOnWithNothingKept()
     {
-        var http = ContextTokens.Request();
-        SetEarlier(http);
+        var http = ContextTokens.AuthenticatedRequest();
+        SetUnverifiedContext(http);
 
         Assert.True(await Invoke(http));
         Assert.Null(ContextHeaders.Verified(http));
@@ -82,8 +74,8 @@ public sealed class ContextHeadersTests
     [Fact]
     public async Task Invoke_ADelegatedContext_ReplacesOneSetEarlier()
     {
-        var http = ContextTokens.Request();
-        SetEarlier(http);
+        var http = ContextTokens.AuthenticatedRequest();
+        SetUnverifiedContext(http);
         var token = ContextTokens.Sign(Organization, User);
         http.Request.Headers[BitwardenHeaders.Delegation] = token;
 
@@ -104,13 +96,13 @@ public sealed class ContextHeadersTests
     [InlineData(null)]
     public async Task Invoke_NotAnotherService_PassedOnWithNothingKept(string? client)
     {
-        var http = ContextTokens.Request();
+        var http = ContextTokens.AuthenticatedRequest();
         http.User = new ClaimsPrincipal(new ClaimsIdentity(
             client is null ? [] : [new Claim(InternalCaller.ClientClaim, client)],
             client is null ? null : "Bearer"));
         http.Request.Headers[BitwardenHeaders.Delegation] = ContextTokens.Sign(Organization, User);
         http.Request.Headers[BitwardenHeaders.User] = User.ToString();
-        SetEarlier(http);
+        SetUnverifiedContext(http);
 
         Assert.True(await Invoke(http));
         Assert.Null(ContextHeaders.Verified(http));
@@ -120,9 +112,9 @@ public sealed class ContextHeadersTests
     [Fact]
     public async Task Invoke_AContextTokenThisServiceDoesntAccept_Unauthenticated401()
     {
-        var http = ContextTokens.Request();
+        var http = ContextTokens.AuthenticatedRequest();
         http.Request.Headers[BitwardenHeaders.Delegation] = ContextTokens.Sign(user: User, audience: "gadget-service");
-        SetEarlier(http);
+        SetUnverifiedContext(http);
 
         Assert.False(await Invoke(http));
 
@@ -139,7 +131,7 @@ public sealed class ContextHeadersTests
     [Fact]
     public async Task Invoke_APlainHeaderDisagreeingWithTheToken_Refused400()
     {
-        var http = ContextTokens.Request();
+        var http = ContextTokens.AuthenticatedRequest();
         http.Request.Headers[BitwardenHeaders.Delegation] = ContextTokens.Sign(Organization, User);
         http.Request.Headers[BitwardenHeaders.Organization] = Guid.NewGuid().ToString();
 
@@ -160,7 +152,7 @@ public sealed class ContextHeadersTests
     [Fact]
     public async Task Invoke_AnAssertedContextNamingAPerson_Forbidden403()
     {
-        var http = ContextTokens.Request();
+        var http = ContextTokens.AuthenticatedRequest();
         Operation(http);
         http.Request.Headers[BitwardenHeaders.Delegation] = ContextTokens.Sign(user: User, mode: ContextToken.Asserted);
 
@@ -177,7 +169,7 @@ public sealed class ContextHeadersTests
     [Fact]
     public async Task Invoke_AnAssertedContextNamingAPersonWithNoEndpoint_Forbidden403()
     {
-        var http = ContextTokens.Request();
+        var http = ContextTokens.AuthenticatedRequest();
         http.Request.Headers[BitwardenHeaders.Delegation] = ContextTokens.Sign(user: User, mode: ContextToken.Asserted);
 
         Assert.False(await Invoke(http));
@@ -188,7 +180,7 @@ public sealed class ContextHeadersTests
     [Fact]
     public async Task Invoke_AnAssertedContextNamingAPerson_AcceptedWhereTheOperationAdmitsTheCaller()
     {
-        var http = ContextTokens.Request();
+        var http = ContextTokens.AuthenticatedRequest();
         Operation(http, new AcceptsAssertedContextAttribute("Background work about a person.", "gadget-service"));
         http.Request.Headers[BitwardenHeaders.Delegation] = ContextTokens.Sign(user: User, mode: ContextToken.Asserted);
 
@@ -199,7 +191,7 @@ public sealed class ContextHeadersTests
     [Fact]
     public async Task Invoke_AnAssertedContextNamingAPerson_ForbiddenWhereTheOperationAdmitsOnlyOthers()
     {
-        var http = ContextTokens.Request();
+        var http = ContextTokens.AuthenticatedRequest();
         Operation(http, new AcceptsAssertedContextAttribute("Background work about a person.", "widget-service"));
         http.Request.Headers[BitwardenHeaders.Delegation] = ContextTokens.Sign(user: User, mode: ContextToken.Asserted);
 
@@ -213,7 +205,7 @@ public sealed class ContextHeadersTests
     [InlineData(3)]
     public async Task Invoke_AFurtherHopOfAnAssertedContextNamingAPerson_Accepted(int hops)
     {
-        var http = ContextTokens.Request();
+        var http = ContextTokens.AuthenticatedRequest();
         Operation(http);
         http.Request.Headers[BitwardenHeaders.Delegation] =
             ContextTokens.Sign(user: User, mode: ContextToken.Asserted, hops: hops);
@@ -226,7 +218,7 @@ public sealed class ContextHeadersTests
     [Fact]
     public async Task Invoke_AnAssertedContextNamingNobody_Accepted()
     {
-        var http = ContextTokens.Request();
+        var http = ContextTokens.AuthenticatedRequest();
         Operation(http);
         http.Request.Headers[BitwardenHeaders.Delegation] = ContextTokens.Sign(Organization, mode: ContextToken.Asserted);
 
@@ -273,7 +265,7 @@ public sealed class ContextHeadersTests
     [InlineData(StatusCodes.Status403Forbidden, ErrorCodes.Forbidden, ErrorTitles.Forbidden)]
     public async Task Refuse_IsTheStandardErrorPointingAtTheHeader(int status, string code, string title)
     {
-        var http = ContextTokens.Request();
+        var http = ContextTokens.AuthenticatedRequest();
 
         await ContextHeaders.RefuseAsync(http, BitwardenHeaders.User, "Not this one.", status);
 
@@ -290,7 +282,7 @@ public sealed class ContextHeadersTests
     [Fact]
     public async Task Refuse_ByDefault_Is400()
     {
-        var http = ContextTokens.Request();
+        var http = ContextTokens.AuthenticatedRequest();
 
         await ContextHeaders.RefuseAsync(http, BitwardenHeaders.Context, "Not this one.");
 

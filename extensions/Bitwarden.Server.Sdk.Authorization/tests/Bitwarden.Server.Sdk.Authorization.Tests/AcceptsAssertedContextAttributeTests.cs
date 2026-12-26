@@ -1,9 +1,5 @@
 namespace Bitwarden.Server.Sdk.Authorization.Tests;
 
-/// <summary>
-/// Admits only the internal clients of the services an operation names, so each asserted context naming a person is a
-/// reviewed, named exception: a stolen credential asserts a person only where its own service was let.
-/// </summary>
 public sealed class AcceptsAssertedContextAttributeTests
 {
     private static readonly AcceptsAssertedContextAttribute Accepts =

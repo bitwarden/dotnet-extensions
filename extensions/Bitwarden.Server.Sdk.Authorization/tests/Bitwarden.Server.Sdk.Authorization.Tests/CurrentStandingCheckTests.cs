@@ -7,10 +7,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Bitwarden.Server.Sdk.Authorization.Tests;
 
-/// <summary>
-/// A product service reads the person's standing in what their session names, once per request, and refuses a person
-/// who no longer holds it.
-/// </summary>
 public sealed class CurrentStandingCheckTests
 {
     private static readonly Guid Organization = new("a0000000-0000-4000-8000-0000000000aa");
@@ -63,7 +59,7 @@ public sealed class CurrentStandingCheckTests
     {
         _standing.Membership = null;
 
-        var refused = await RefusedAsync(Session(Organization));
+        var refused = await InvokeExpectingRefusalAsync(Session(Organization));
 
         Assert.Equal((StatusCodes.Status404NotFound, ErrorDetails.NotFound), refused);
     }
@@ -90,7 +86,7 @@ public sealed class CurrentStandingCheckTests
         _standing.ProviderOf = movedAway ? Guid.NewGuid() : Provider;
         _standing.ProviderRole = removed ? null : ProviderRole.ProviderAdmin;
 
-        var refused = await RefusedAsync(Session(Organization, Provider));
+        var refused = await InvokeExpectingRefusalAsync(Session(Organization, Provider));
 
         Assert.Equal((StatusCodes.Status403Forbidden, CurrentStandingCheck.NotProviderStaff), refused);
     }
@@ -111,7 +107,7 @@ public sealed class CurrentStandingCheckTests
     {
         _standing.ProviderRole = null;
 
-        var refused = await RefusedAsync(Session(provider: Provider));
+        var refused = await InvokeExpectingRefusalAsync(Session(provider: Provider));
 
         Assert.Equal((StatusCodes.Status404NotFound, ErrorDetails.NotFound), refused);
     }
@@ -126,7 +122,7 @@ public sealed class CurrentStandingCheckTests
     {
         _standing.Membership = MemberStanding.Of(role);
 
-        var refused = await RefusedAsync(Session(Organization));
+        var refused = await InvokeExpectingRefusalAsync(Session(Organization));
 
         Assert.Equal((StatusCodes.Status404NotFound, ErrorDetails.NotFound), refused);
     }
@@ -138,7 +134,7 @@ public sealed class CurrentStandingCheckTests
     {
         _standing.ProviderRole = role;
 
-        var refused = await RefusedAsync(Session(provider: Provider));
+        var refused = await InvokeExpectingRefusalAsync(Session(provider: Provider));
 
         Assert.Equal((StatusCodes.Status404NotFound, ErrorDetails.NotFound), refused);
     }
@@ -151,7 +147,7 @@ public sealed class CurrentStandingCheckTests
         _standing.ProviderOf = Provider;
         _standing.ProviderRole = role;
 
-        var refused = await RefusedAsync(Session(Organization, Provider));
+        var refused = await InvokeExpectingRefusalAsync(Session(Organization, Provider));
 
         Assert.Equal((StatusCodes.Status403Forbidden, CurrentStandingCheck.NotProviderStaff), refused);
     }
@@ -227,10 +223,7 @@ public sealed class CurrentStandingCheckTests
         return http;
     }
 
-    /// <summary>
-    /// Runs the check on a request it refuses, and reads the error document it answered with.
-    /// </summary>
-    private async Task<(int Status, string? Detail)> RefusedAsync(ClaimsPrincipal user)
+    private async Task<(int Status, string? Detail)> InvokeExpectingRefusalAsync(ClaimsPrincipal user)
     {
         var services = new ServiceCollection().AddSingleton<ICurrentStanding>(_standing).BuildServiceProvider();
         var http = new DefaultHttpContext { User = user, RequestServices = services, Response = { Body = new MemoryStream() } };

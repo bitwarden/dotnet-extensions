@@ -4,9 +4,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Bitwarden.Server.Sdk.Authorization.Tests.CallChains;
 
-/// <summary>
-/// Each re-entry is counted once on the published meter, tagged with the chain, the route and whether it was accepted.
-/// </summary>
 public sealed class CallChainMetricsTests
 {
     [Theory]
@@ -16,7 +13,7 @@ public sealed class CallChainMetricsTests
     {
         using var services = new ServiceCollection().AddMetrics().BuildServiceProvider();
         var factory = services.GetRequiredService<IMeterFactory>();
-        using var recorded = new Recorded(factory);
+        using var recorded = new ReentryRecorder(factory);
         var metrics = new CallChainMetrics(factory);
 
         metrics.Reentered("widget-service,gadget-service,widget-service", "api/v1/widgets/{id}", accepted);
@@ -35,7 +32,7 @@ public sealed class CallChainMetricsTests
     {
         using var services = new ServiceCollection().AddMetrics().BuildServiceProvider();
         var factory = services.GetRequiredService<IMeterFactory>();
-        using var recorded = new Recorded(factory);
+        using var recorded = new ReentryRecorder(factory);
 
         _ = new CallChainMetrics(factory);
 
@@ -45,14 +42,11 @@ public sealed class CallChainMetricsTests
         Assert.Equal("{reentry}", counter.Unit);
     }
 
-    /// <summary>
-    /// The re-entry counter's measurements from one meter factory.
-    /// </summary>
-    private sealed class Recorded : IDisposable
+    private sealed class ReentryRecorder : IDisposable
     {
         private readonly MeterListener _listener = new();
 
-        public Recorded(IMeterFactory factory)
+        public ReentryRecorder(IMeterFactory factory)
         {
             _listener.InstrumentPublished = (instrument, listener) =>
             {

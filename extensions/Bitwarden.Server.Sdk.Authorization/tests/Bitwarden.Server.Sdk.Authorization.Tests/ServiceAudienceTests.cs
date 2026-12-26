@@ -6,10 +6,6 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace Bitwarden.Server.Sdk.Authorization.Tests;
 
-/// <summary>
-/// The Bearer scheme accepts only tokens addressed to this service by its own name, beside any audience a service has
-/// added on purpose, and validates the audience whatever it was set to before.
-/// </summary>
 public sealed class ServiceAudienceTests
 {
     private static readonly SymmetricSecurityKey Key = new(Encoding.UTF8.GetBytes("test-signing-key-that-signs-nothing-real-anywhere"));

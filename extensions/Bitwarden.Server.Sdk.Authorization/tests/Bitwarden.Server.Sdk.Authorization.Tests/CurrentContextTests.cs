@@ -5,11 +5,6 @@ using Microsoft.AspNetCore.Http;
 
 namespace Bitwarden.Server.Sdk.Authorization.Tests;
 
-/// <summary>
-/// The current request's context: in a product service the validated session's and the connection's, never a header;
-/// in a domain service what the verified context token says, and only from another service; outside a request, the
-/// scope a consumer began.
-/// </summary>
 public sealed class CurrentContextTests
 {
     private static readonly Guid Organization = new("0c000000-0000-4000-8000-00000000000c");
@@ -30,17 +25,10 @@ public sealed class CurrentContextTests
 
     private static Claim C(string type, string value) => new(type, value);
 
-    /// <summary>
-    /// An organization's API key, as the server's Identity issues it: the client's own claims prefixed <c>client_</c>,
-    /// its organization in <c>client_sub</c>, and no <c>sub</c>.
-    /// </summary>
-    private static Claim[] OrganizationKey() =>
+    private static Claim[] ServerIssuedOrganizationKey() =>
         [C("client_id", $"organization.{Organization}"), C("client_sub", Organization.ToString()), C("client_type", "Organization")];
 
-    /// <summary>
-    /// A call from another service whose context token said all of this, kept as the middleware keeps it.
-    /// </summary>
-    private static DefaultHttpContext Called(string client = "internal.gadget-service", bool authenticated = true)
+    private static DefaultHttpContext CalledByAnotherService(string client = "internal.gadget-service", bool authenticated = true)
     {
         var http = Request([C(InternalCaller.ClientClaim, client)], authenticated);
         ContextHeaders.Keep(http, new VerifiedContext(
@@ -87,7 +75,7 @@ public sealed class CurrentContextTests
     [Fact]
     public void FlagSubject_DomainService_WhatTheCallingServiceCarried()
     {
-        var context = Domain(Called());
+        var context = Domain(CalledByAnotherService());
 
         Assert.Equal(FlagSubjectKind.ServiceAccount, context.FlagSubjectKind);
         Assert.Equal(Person, context.FlagSubjectKey);
@@ -116,7 +104,7 @@ public sealed class CurrentContextTests
     [Fact]
     public void FlagSubject_ProductService_AnOrganizationsKey_NobodyInItsOrganization()
     {
-        var context = Product(Request(OrganizationKey()));
+        var context = Product(Request(ServerIssuedOrganizationKey()));
 
         Assert.Equal(FlagSubjectKind.User, context.FlagSubjectKind);
         Assert.Null(context.FlagSubjectKey);
@@ -128,7 +116,7 @@ public sealed class CurrentContextTests
     [Fact]
     public void FlagSubject_ProductService_AnOrganizationsKeyTypedOrganization_TheOrganization()
     {
-        var context = Product(Request([.. OrganizationKey(), C("type", "Organization")]));
+        var context = Product(Request([.. ServerIssuedOrganizationKey(), C("type", "Organization")]));
 
         Assert.Equal(FlagSubjectKind.Organization, context.FlagSubjectKind);
         Assert.Equal(Organization, context.FlagSubjectKey);
@@ -216,7 +204,7 @@ public sealed class CurrentContextTests
     [Fact]
     public void Everything_DomainService_FromAnotherService_IsWhatItsTokenSaid()
     {
-        var context = Domain(Called());
+        var context = Domain(CalledByAnotherService());
 
         Assert.Equal(Organization, context.OrganizationId);
         Assert.Equal(Person, context.UserId);
@@ -237,13 +225,13 @@ public sealed class CurrentContextTests
     [InlineData("organization.0c000000-0000-4000-8000-00000000000c")]
     public void Everything_DomainService_FromAnybodyButAService_IsEmpty(string client)
     {
-        AssertEmpty(Domain(Called(client)));
+        AssertEmpty(Domain(CalledByAnotherService(client)));
     }
 
     [Fact]
     public void Everything_DomainService_Unauthenticated_IsEmpty()
     {
-        AssertEmpty(Domain(Called(authenticated: false)));
+        AssertEmpty(Domain(CalledByAnotherService(authenticated: false)));
     }
 
     // The plain headers are only ever a copy of the token: with nothing verified, a domain service reads nothing.
@@ -297,7 +285,7 @@ public sealed class CurrentContextTests
     [Fact]
     public void Everything_DomainService_TheContextTokens_NotTheCallersClaims()
     {
-        var http = Called();
+        var http = CalledByAnotherService();
         http.User = new ClaimsPrincipal(new ClaimsIdentity(
             [
                 C(InternalCaller.ClientClaim, "internal.gadget-service"),
@@ -318,7 +306,7 @@ public sealed class CurrentContextTests
     [Fact]
     public void Everything_DomainService_FromASendsToken_IsEmpty()
     {
-        var http = Called();
+        var http = CalledByAnotherService();
         http.User = new ClaimsPrincipal(new ClaimsIdentity(
             [C(SendCredential.Claim, "a-send-id"), C("client_sub", "send:a-send-id")],
             "Bearer"));
@@ -387,7 +375,7 @@ public sealed class CurrentContextTests
         {
             AssertEmpty(Domain(Request()));
             AssertEmpty(Product(Request()));
-            Assert.Equal(Organization, Domain(Called()).OrganizationId);
+            Assert.Equal(Organization, Domain(CalledByAnotherService()).OrganizationId);
         }
     }
 
@@ -422,7 +410,7 @@ public sealed class CurrentContextTests
     {
         using (ContextScope.BeginForEvent(new StatedContext { OrganizationId = Organization, UserId = Person }))
         {
-            Assert.False(Domain(Called()).IsEvent);
+            Assert.False(Domain(CalledByAnotherService()).IsEvent);
             Assert.False(Domain(Request()).IsEvent);
             Assert.False(Product(Request()).IsEvent);
         }
@@ -514,14 +502,14 @@ public sealed class CurrentContextTests
     [Fact]
     public void Credential_ProductService_AnOrganizationsKey_Organization()
     {
-        Assert.Equal(CallerCredential.Organization, Product(Request(OrganizationKey())).Credential);
+        Assert.Equal(CallerCredential.Organization, Product(Request(ServerIssuedOrganizationKey())).Credential);
     }
 
     // The key names its organization in client_sub alone: it carries no organization claim.
     [Fact]
     public void OrganizationId_ProductService_AnOrganizationsKey_ItsOrganization()
     {
-        Assert.Equal(Organization, Product(Request(OrganizationKey())).OrganizationId);
+        Assert.Equal(Organization, Product(Request(ServerIssuedOrganizationKey())).OrganizationId);
     }
 
     [Fact]

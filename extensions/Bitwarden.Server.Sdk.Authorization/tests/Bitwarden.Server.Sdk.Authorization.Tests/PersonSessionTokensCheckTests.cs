@@ -4,10 +4,6 @@ using Microsoft.Extensions.Options;
 
 namespace Bitwarden.Server.Sdk.Authorization.Tests;
 
-/// <summary>
-/// Once the host has started, a product service's Bearer scheme options are built, so one the person check can't hook
-/// stops the service; a domain service's are left alone.
-/// </summary>
 public sealed class PersonSessionTokensCheckTests
 {
     private static IOptionsMonitor<JwtBearerOptions> Options(bool isProductService, Type? eventsType)

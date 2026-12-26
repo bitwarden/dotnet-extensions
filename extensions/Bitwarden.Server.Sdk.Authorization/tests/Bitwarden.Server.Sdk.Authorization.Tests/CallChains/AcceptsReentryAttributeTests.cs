@@ -1,8 +1,5 @@
 namespace Bitwarden.Server.Sdk.Authorization.Tests.CallChains;
 
-/// <summary>
-/// An accepted re-entry is a reviewed exception, so it always says why.
-/// </summary>
 public sealed class AcceptsReentryAttributeTests
 {
     [Fact]

@@ -3,10 +3,6 @@ using Microsoft.AspNetCore.Http;
 
 namespace Bitwarden.Server.Sdk.Authorization.Tests;
 
-/// <summary>
-/// An operation declared to create an organization may name one created organization on its outgoing calls, and
-/// nothing else may.
-/// </summary>
 public sealed class OrganizationCreationTests
 {
     private static readonly Guid Created = new("c1000000-0000-4000-8000-00000000000c");
@@ -54,7 +50,7 @@ public sealed class OrganizationCreationTests
     [Fact]
     public void OutsideARequest_NothingIsAllowed()
     {
-        Assert.False(new OrganizationCreation(new Accessor(null), new StatedContext()).Allows(Created));
+        Assert.False(new OrganizationCreation(new FixedHttpContextAccessor(null), new StatedContext()).Allows(Created));
     }
 
     [Fact]
@@ -87,7 +83,7 @@ public sealed class OrganizationCreationTests
     }
 
     private static OrganizationCreation Creation(HttpContext http, IContext? context = null) =>
-        new(new Accessor(http), context ?? new StatedContext());
+        new(new FixedHttpContextAccessor(http), context ?? new StatedContext());
 
     private static DefaultHttpContext Request(bool creates)
     {
@@ -99,10 +95,7 @@ public sealed class OrganizationCreationTests
         return http;
     }
 
-    /// <summary>
-    /// The request being handled, held plainly rather than flowed with the async context.
-    /// </summary>
-    private sealed class Accessor(HttpContext? http) : IHttpContextAccessor
+    private sealed class FixedHttpContextAccessor(HttpContext? http) : IHttpContextAccessor
     {
         public HttpContext? HttpContext { get; set; } = http;
     }

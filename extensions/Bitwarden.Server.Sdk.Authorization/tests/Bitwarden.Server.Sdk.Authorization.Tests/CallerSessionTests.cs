@@ -4,9 +4,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Bitwarden.Server.Sdk.Authorization.Tests;
 
-/// <summary>
-/// Only identities of a trusted authentication type are believed: the Bearer scheme's, and those a service names.
-/// </summary>
 public sealed class CallerSessionTests
 {
     private static ClaimsIdentity Identity(string? authenticationType, string subject = "a1000000-0000-4000-8000-00000000000a") =>

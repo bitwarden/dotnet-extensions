@@ -7,11 +7,6 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace Bitwarden.Server.Sdk.Authorization.Tests;
 
-/// <summary>
-/// Verifies a call's context token: signed by the keys and issuer the Bearer scheme trusts, of the context token's
-/// type, unexpired, addressed to this service and issued to the caller presenting it; the plain headers only ever a
-/// copy of what it says.
-/// </summary>
 public sealed class CallerDelegationTests
 {
     private static readonly Guid Organization = new("0c000000-0000-4000-8000-00000000000c");
@@ -41,7 +36,7 @@ public sealed class CallerDelegationTests
         HttpContext? http = null,
         IReadOnlyDictionary<string, string>? headers = null)
     {
-        http ??= ContextTokens.Request();
+        http ??= ContextTokens.AuthenticatedRequest();
 
         if (token is not null)
         {
@@ -239,7 +234,7 @@ public sealed class CallerDelegationTests
     [Fact]
     public async Task Verify_AddressedToAnAudienceOnlyTheSchemeAccepts_Unauthenticated()
     {
-        var http = ContextTokens.Request(configure: options =>
+        var http = ContextTokens.AuthenticatedRequest(configure: options =>
         {
             options.TokenValidationParameters.ValidAudiences = ["gadget-service"];
             options.TokenValidationParameters.ValidateAudience = false;
@@ -265,7 +260,7 @@ public sealed class CallerDelegationTests
     [Fact]
     public async Task Verify_IssuedToAnotherCaller_Unauthenticated()
     {
-        AssertUnsigned(await Verify(ContextTokens.Sign(user: User), ContextTokens.Request(client: "internal.another-service")), AnotherCaller);
+        AssertUnsigned(await Verify(ContextTokens.Sign(user: User), ContextTokens.AuthenticatedRequest(client: "internal.another-service")), AnotherCaller);
     }
 
     [Fact]
@@ -281,7 +276,7 @@ public sealed class CallerDelegationTests
     [Fact]
     public async Task Verify_IssuedToACallerDifferingInCase_Unauthenticated()
     {
-        AssertUnsigned(await Verify(ContextTokens.Sign(user: User), ContextTokens.Request(client: "internal.Gadget-service")), AnotherCaller);
+        AssertUnsigned(await Verify(ContextTokens.Sign(user: User), ContextTokens.AuthenticatedRequest(client: "internal.Gadget-service")), AnotherCaller);
     }
 
     [Theory]
@@ -406,7 +401,7 @@ public sealed class CallerDelegationTests
     [MemberData(nameof(Headers))]
     public async Task Verify_AContextHeaderSentTwice_BadRequest(string header)
     {
-        var http = ContextTokens.Request();
+        var http = ContextTokens.AuthenticatedRequest();
         var token = ContextTokens.Sign(Organization, User, Provider);
         http.Request.Headers[BitwardenHeaders.Delegation] = token;
         var value = header switch
@@ -428,7 +423,7 @@ public sealed class CallerDelegationTests
     public async Task Verify_KeysAndIssuerFromThePublishedConfiguration_Accepted()
     {
         var keys = new PublishedKeys(ContextTokens.Key);
-        var http = ContextTokens.Request(configure: options =>
+        var http = ContextTokens.AuthenticatedRequest(configure: options =>
         {
             options.TokenValidationParameters = new TokenValidationParameters { ValidIssuers = [] };
             options.ConfigurationManager = keys;
@@ -448,7 +443,7 @@ public sealed class CallerDelegationTests
             KeyId = "rotated",
         };
         var keys = new RotatingKeys(rotated);
-        var http = ContextTokens.Request(configure: options =>
+        var http = ContextTokens.AuthenticatedRequest(configure: options =>
         {
             options.TokenValidationParameters = new TokenValidationParameters { ValidIssuer = ContextTokens.Issuer };
             options.ConfigurationManager = keys;
@@ -469,7 +464,7 @@ public sealed class CallerDelegationTests
             KeyId = "unknown",
         };
         var keys = new PublishedKeys(ContextTokens.Key);
-        var http = ContextTokens.Request(configure: options =>
+        var http = ContextTokens.AuthenticatedRequest(configure: options =>
         {
             options.TokenValidationParameters = new TokenValidationParameters { ValidIssuer = ContextTokens.Issuer };
             options.ConfigurationManager = keys;
@@ -489,7 +484,7 @@ public sealed class CallerDelegationTests
             KeyId = "next",
         };
         var keys = new PublishedKeys(next, ContextTokens.Key);
-        var http = ContextTokens.Request(configure: options =>
+        var http = ContextTokens.AuthenticatedRequest(configure: options =>
         {
             options.TokenValidationParameters = new TokenValidationParameters { ValidIssuer = ContextTokens.Issuer };
             options.ConfigurationManager = keys;
@@ -503,9 +498,6 @@ public sealed class CallerDelegationTests
         Assert.Equal(0, keys.Refreshes);
     }
 
-    /// <summary>
-    /// Identity's published keys, all of them from the first read.
-    /// </summary>
     private sealed class PublishedKeys(params SecurityKey[] published) : IConfigurationManager<OpenIdConnectConfiguration>
     {
         public int Refreshes { get; private set; }
@@ -524,9 +516,6 @@ public sealed class CallerDelegationTests
         public void RequestRefresh() => Refreshes++;
     }
 
-    /// <summary>
-    /// Identity's published keys, which hold the rotated key only once a refresh is asked for.
-    /// </summary>
     private sealed class RotatingKeys(SecurityKey rotated) : IConfigurationManager<OpenIdConnectConfiguration>
     {
         public int Refreshes { get; private set; }

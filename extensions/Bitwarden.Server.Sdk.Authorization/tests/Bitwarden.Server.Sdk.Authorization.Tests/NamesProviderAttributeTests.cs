@@ -1,11 +1,5 @@
 namespace Bitwarden.Server.Sdk.Authorization.Tests;
 
-/// <summary>
-/// [NamesProvider]: the route value an operation names a provider in, and where it may be declared.
-/// </summary>
-/// <remarks>
-/// What the attribute lets a request do is pinned through the pipeline in <see cref="RequestNamedOwnerTests"/>.
-/// </remarks>
 public sealed class NamesProviderAttributeTests
 {
     // The path's {providerId}, as the API standards name a provider's identifier.

@@ -2,9 +2,6 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 
 namespace Bitwarden.Server.Sdk.Authorization.Tests;
 
-/// <summary>
-/// The Bearer scheme's identity is typed <c>Bearer</c>, the type the package believes; no other scheme is touched.
-/// </summary>
 public sealed class BearerSessionIdentityTests
 {
     [Fact]

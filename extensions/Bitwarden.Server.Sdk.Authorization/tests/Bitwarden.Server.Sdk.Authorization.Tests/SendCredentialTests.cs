@@ -3,10 +3,6 @@ using Microsoft.AspNetCore.Http;
 
 namespace Bitwarden.Server.Sdk.Authorization.Tests;
 
-/// <summary>
-/// A Send credential names the Send it was minted for, and is recognised only where the operation declares it accepts
-/// one.
-/// </summary>
 public sealed class SendCredentialTests
 {
     private static ClaimsPrincipal Token(params Claim[] claims) => new(new ClaimsIdentity(claims, "Bearer"));

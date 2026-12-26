@@ -2,10 +2,6 @@ using Microsoft.AspNetCore.Authorization;
 
 namespace Bitwarden.Server.Sdk.Authorization.Tests;
 
-/// <summary>
-/// [Authorization]: what an operation demands of its caller, which inherits whatever it leaves unsaid and demands
-/// nothing until the platform has settled it.
-/// </summary>
 public sealed class AuthorizationAttributeTests
 {
     [Fact]

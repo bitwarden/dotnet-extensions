@@ -15,28 +15,20 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace Bitwarden.Server.Sdk.Authorization.Tests;
 
-/// <summary>
-/// The package composed into a product service's pipeline as PACKAGE.md composes a host, called over HTTP: what the
-/// framework does with the pieces together, which no test of one piece shows.
-/// </summary>
 public sealed class ComposedHostTests : IAsyncLifetime
 {
     private static readonly Guid Organization = new("0c000000-0000-4000-8000-00000000000c");
     private static readonly Guid Person = new("a1000000-0000-4000-8000-00000000000a");
     private const string KeyScope = "api.organization";
 
-    private readonly Standing _standing = new();
+    private readonly FakeCurrentStanding _standing = new();
     private WebApplication? _app;
     private HttpClient? _client;
 
-    public async ValueTask InitializeAsync() => (_app, _client) = await StartAsync(_standing);
+    public async ValueTask InitializeAsync() => (_app, _client) = await StartHostFromPackageReadmeAsync(_standing);
 
-    /// <summary>
-    /// Starts a product service composed as PACKAGE.md composes one, or, where a test says, without its current
-    /// standing, without the package's fallback policy, or with its own Bearer scheme settings.
-    /// </summary>
-    private static async Task<(WebApplication App, HttpClient Client)> StartAsync(
-        Standing standing,
+    private static async Task<(WebApplication App, HttpClient Client)> StartHostFromPackageReadmeAsync(
+        FakeCurrentStanding standing,
         bool resolvesStanding = true,
         bool keepsFallbackPolicy = true,
         Action<JwtBearerOptions>? configure = null)
@@ -141,7 +133,7 @@ public sealed class ComposedHostTests : IAsyncLifetime
     {
         _standing.Member = MemberStanding.Of(OrganizationRole.Admin);
 
-        using var response = await Get("/admins", Token("widgets.read"));
+        using var response = await Get("/admins", PersonsTokenWithScope("widgets.read"));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
@@ -151,7 +143,7 @@ public sealed class ComposedHostTests : IAsyncLifetime
     {
         _standing.Member = MemberStanding.Of(OrganizationRole.User);
 
-        using var response = await Get("/admins", Token("widgets.read"));
+        using var response = await Get("/admins", PersonsTokenWithScope("widgets.read"));
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
         Assert.Equal("true", Assert.Single(response.Headers.GetValues("X-Forbidden-Ran")));
@@ -163,7 +155,7 @@ public sealed class ComposedHostTests : IAsyncLifetime
     {
         _standing.Member = null;
 
-        using var response = await Get("/admins", Token("widgets.read"));
+        using var response = await Get("/admins", PersonsTokenWithScope("widgets.read"));
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         Assert.Equal((ErrorCodes.NotFound, ErrorDetails.NotFound), await CodeAndDetail(response));
@@ -176,7 +168,7 @@ public sealed class ComposedHostTests : IAsyncLifetime
     {
         _standing.Member = MemberStanding.Of(OrganizationRole.User);
 
-        using var response = await Get("/either", Token(scope));
+        using var response = await Get("/either", PersonsTokenWithScope(scope));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
@@ -186,7 +178,7 @@ public sealed class ComposedHostTests : IAsyncLifetime
     {
         _standing.Member = MemberStanding.Of(OrganizationRole.User);
 
-        using var response = await Get("/either", Token("vault.read"));
+        using var response = await Get("/either", PersonsTokenWithScope("vault.read"));
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
         Assert.Equal("One of the 'widgets.read', 'widgets.invitations' scopes is required.", await Detail(response));
@@ -203,12 +195,12 @@ public sealed class ComposedHostTests : IAsyncLifetime
     public async Task NoCurrentStanding_403StandingUnresolved(string path, bool keepsFallbackPolicy)
     {
         _standing.Member = MemberStanding.Of(OrganizationRole.Owner);
-        var (app, client) = await StartAsync(_standing, resolvesStanding: false, keepsFallbackPolicy);
+        var (app, client) = await StartHostFromPackageReadmeAsync(_standing, resolvesStanding: false, keepsFallbackPolicy);
 
         await using (app)
         using (client)
         {
-            using var response = await Get(client, path, Token("widgets.read"));
+            using var response = await Get(client, path, PersonsTokenWithScope("widgets.read"));
 
             Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
             Assert.Equal(ContextRequirementsHandler.StandingUnresolved, await Detail(response));
@@ -220,7 +212,7 @@ public sealed class ComposedHostTests : IAsyncLifetime
     [Fact]
     public async Task AnOrganizationsKey_AtAnOperationAcceptingIt_AdmittedAsItsOwner()
     {
-        using var response = await Get("/organization/admins", OrganizationKey());
+        using var response = await Get("/organization/admins", ServerIssuedOrganizationKey());
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
@@ -229,7 +221,7 @@ public sealed class ComposedHostTests : IAsyncLifetime
     [Fact]
     public async Task AnOrganizationsKey_AtAnOperationAcceptingIt_TheContextsOrganizationIsTheKeys()
     {
-        using var response = await Get("/organization", OrganizationKey());
+        using var response = await Get("/organization", ServerIssuedOrganizationKey());
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(Organization.ToString(), await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
@@ -239,7 +231,7 @@ public sealed class ComposedHostTests : IAsyncLifetime
     [Fact]
     public async Task NoToken_OnChallengeWritesItsOwnBody_ItsBodyKept()
     {
-        var (app, client) = await StartAsync(_standing, configure: options => options.Events.OnChallenge = async challenge =>
+        var (app, client) = await StartHostFromPackageReadmeAsync(_standing, configure: options => options.Events.OnChallenge = async challenge =>
         {
             challenge.HandleResponse();
             challenge.Response.StatusCode = StatusCodes.Status401Unauthorized;
@@ -261,7 +253,7 @@ public sealed class ComposedHostTests : IAsyncLifetime
     [Fact]
     public async Task NoToken_OnChallengeRedirects_302Kept()
     {
-        var (app, client) = await StartAsync(_standing, configure: options => options.Events.OnChallenge = challenge =>
+        var (app, client) = await StartHostFromPackageReadmeAsync(_standing, configure: options => options.Events.OnChallenge = challenge =>
         {
             challenge.HandleResponse();
             challenge.Response.Redirect("/sign-in");
@@ -284,7 +276,7 @@ public sealed class ComposedHostTests : IAsyncLifetime
     [Fact]
     public async Task ASuccessOnMessageReceived_NamingNoPerson_401()
     {
-        var (app, client) = await StartAsync(_standing, configure: options => options.Events.OnMessageReceived = received =>
+        var (app, client) = await StartHostFromPackageReadmeAsync(_standing, configure: options => options.Events.OnMessageReceived = received =>
         {
             received.Principal = new ClaimsPrincipal(new ClaimsIdentity(
                 [new Claim("client_id", "organization.0c000000-0000-4000-8000-00000000000c")], "Bearer"));
@@ -307,7 +299,7 @@ public sealed class ComposedHostTests : IAsyncLifetime
     [Fact]
     public async Task ASuccessOnAuthenticationFailed_NamingNoPerson_401()
     {
-        var (app, client) = await StartAsync(_standing, configure: options => options.Events.OnAuthenticationFailed = failed =>
+        var (app, client) = await StartHostFromPackageReadmeAsync(_standing, configure: options => options.Events.OnAuthenticationFailed = failed =>
         {
             failed.Principal = new ClaimsPrincipal(new ClaimsIdentity(
                 [new Claim("client_id", "organization.0c000000-0000-4000-8000-00000000000c")], "Bearer"));
@@ -330,7 +322,7 @@ public sealed class ComposedHostTests : IAsyncLifetime
     public async Task EventsOverridingAuthenticationFailed_ServiceStops()
     {
         var failure = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            StartAsync(_standing, configure: options => options.Events = new AcceptsEveryFailedToken()));
+            StartHostFromPackageReadmeAsync(_standing, configure: options => options.Events = new AcceptsEveryFailedToken()));
 
         Assert.Equal(PersonSessionTokens.EventsRefused, failure.Message);
     }
@@ -340,7 +332,7 @@ public sealed class ComposedHostTests : IAsyncLifetime
     public async Task EventsOverridingMessageReceived_ServiceStops()
     {
         var failure = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            StartAsync(_standing, configure: options => options.Events = new AcceptsEveryMessage()));
+            StartHostFromPackageReadmeAsync(_standing, configure: options => options.Events = new AcceptsEveryMessage()));
 
         Assert.Equal(PersonSessionTokens.EventsRefused, failure.Message);
     }
@@ -350,7 +342,7 @@ public sealed class ComposedHostTests : IAsyncLifetime
     public async Task EventsType_ServiceStops()
     {
         var failure = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            StartAsync(_standing, configure: options => options.EventsType = typeof(JwtBearerEvents)));
+            StartHostFromPackageReadmeAsync(_standing, configure: options => options.EventsType = typeof(JwtBearerEvents)));
 
         Assert.Equal(PersonSessionTokens.EventsRefused, failure.Message);
     }
@@ -360,7 +352,7 @@ public sealed class ComposedHostTests : IAsyncLifetime
     public async Task EventsOverridingTokenValidated_ServiceStops()
     {
         var failure = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            StartAsync(_standing, configure: options => options.Events = new AcceptsEveryToken()));
+            StartHostFromPackageReadmeAsync(_standing, configure: options => options.Events = new AcceptsEveryToken()));
 
         Assert.Equal(PersonSessionTokens.EventsRefused, failure.Message);
     }
@@ -381,10 +373,7 @@ public sealed class ComposedHostTests : IAsyncLifetime
         return await client.SendAsync(request, TestContext.Current.CancellationToken);
     }
 
-    /// <summary>
-    /// A person's session for the organization, addressed to this service, granting one scope.
-    /// </summary>
-    private static string Token(string scope) =>
+    private static string PersonsTokenWithScope(string scope) =>
         new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
         {
             Issuer = ContextTokens.Issuer,
@@ -399,11 +388,7 @@ public sealed class ComposedHostTests : IAsyncLifetime
             SigningCredentials = new SigningCredentials(ContextTokens.Key, SecurityAlgorithms.HmacSha256),
         });
 
-    /// <summary>
-    /// An organization's API key, as the server's Identity issues it: the client's own claims prefixed <c>client_</c>,
-    /// its organization in <c>client_sub</c>, and no <c>sub</c>.
-    /// </summary>
-    private static string OrganizationKey() =>
+    private static string ServerIssuedOrganizationKey() =>
         new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
         {
             Issuer = ContextTokens.Issuer,
@@ -432,9 +417,6 @@ public sealed class ComposedHostTests : IAsyncLifetime
         return Assert.Single(document.RootElement.GetProperty("errors").EnumerateArray()).GetProperty("detail").GetString();
     }
 
-    /// <summary>
-    /// Events accepting every token that fails validation.
-    /// </summary>
     private sealed class AcceptsEveryFailedToken : JwtBearerEvents
     {
         public override Task AuthenticationFailed(AuthenticationFailedContext context)
@@ -444,9 +426,6 @@ public sealed class ComposedHostTests : IAsyncLifetime
         }
     }
 
-    /// <summary>
-    /// Events accepting every request before its token is read.
-    /// </summary>
     private sealed class AcceptsEveryMessage : JwtBearerEvents
     {
         public override Task MessageReceived(MessageReceivedContext context)
@@ -456,9 +435,6 @@ public sealed class ComposedHostTests : IAsyncLifetime
         }
     }
 
-    /// <summary>
-    /// Events that accept every validated token themselves, never calling <see cref="JwtBearerEvents.OnTokenValidated"/>.
-    /// </summary>
     private sealed class AcceptsEveryToken : JwtBearerEvents
     {
         public override Task TokenValidated(TokenValidatedContext context)
@@ -468,10 +444,7 @@ public sealed class ComposedHostTests : IAsyncLifetime
         }
     }
 
-    /// <summary>
-    /// What the person holds now in the organization, as a test sets it.
-    /// </summary>
-    private sealed class Standing : ICurrentStanding
+    private sealed class FakeCurrentStanding : ICurrentStanding
     {
         public MemberStanding? Member { get; set; }
 
