@@ -41,10 +41,7 @@ public sealed class CommandRecorder
 {
     private readonly ConcurrentQueue<HandledCommand> _handled = new();
 
-    /// <summary>
-    /// Ids whose deliveries the consumer should fail, up to the given delivery, to exercise redelivery.
-    /// </summary>
-    public ConcurrentDictionary<int, int> FailDeliveries { get; } = new();
+    public ConcurrentDictionary<int, int> DeliveriesToFailById { get; } = new();
 
     public IReadOnlyCollection<HandledCommand> Handled => _handled;
 
@@ -72,7 +69,7 @@ public sealed class SendMailConsumer(CommandRecorder recorder) : IMessageConsume
     public Task HandleAsync(Envelope<SendMailPayload, SendMail> envelope, CancellationToken cancellationToken)
     {
         recorder.Record(new(SendMailPayload.WireName, envelope.Payload.Id, envelope.MessageId, envelope.DeliveryCount));
-        if (recorder.FailDeliveries.TryGetValue(envelope.Payload.Id, out var failUpTo) && envelope.DeliveryCount <= failUpTo)
+        if (recorder.DeliveriesToFailById.TryGetValue(envelope.Payload.Id, out var failUpTo) && envelope.DeliveryCount <= failUpTo)
         {
             throw new InvalidOperationException("Delivery fails on purpose.");
         }
@@ -105,24 +102,13 @@ public abstract class CommandBehaviorTests : IAsyncLifetime
 
     protected virtual bool DetectsMissingQueue => true;
 
-    /// <summary>
-    /// The broker's own delivery limit: how many times it delivers a command that is returned every time
-    /// before setting it aside.
-    /// </summary>
-    protected abstract int DeliveryLimit { get; }
+    protected abstract int BrokerDeliveryLimit { get; }
 
-    /// <summary>
-    /// The queue's <see cref="ConsumerRetryOptions.MaxDeliveries"/>, set on the send.mail registration and
-    /// shared by every family on the queue.
-    /// </summary>
     private const int MailMaxDeliveries = 5;
 
-    /// <summary>
-    /// Fails unless the command with this identifier and family was set aside rather than redelivered.
-    /// </summary>
     protected abstract Task AssertDeadLetteredAsync(IHost host, string family, string messageId);
 
-    protected virtual Task PreStartAsync(IHost host) => Task.CompletedTask;
+    protected virtual Task DeclareTopologyAsync(IHost host) => Task.CompletedTask;
 
     public virtual ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
@@ -153,7 +139,7 @@ public abstract class CommandBehaviorTests : IAsyncLifetime
                 services.AddOptions<MessagingOptions>().BindConfiguration("");
             })
             .Build();
-        await PreStartAsync(host);
+        await DeclareTopologyAsync(host);
         await host.StartAsync(TestContext.Current.CancellationToken);
         if (track)
         {
@@ -218,14 +204,14 @@ public abstract class CommandBehaviorTests : IAsyncLifetime
     [Fact(Timeout = 90 * 1000)]
     public Task CommandThatFailsOnEveryDeliveryIsSetAsideAtTheBrokersDeliveryLimit() =>
         // Above the broker's limit, so the consumer keeps returning the command and the broker sets it aside.
-        AssertSetAsideAfterAsync(maxDeliveries: DeliveryLimit + 1, limit: DeliveryLimit);
+        AssertSetAsideAfterAsync(maxDeliveries: BrokerDeliveryLimit + 1, limit: BrokerDeliveryLimit);
 
     private async Task AssertSetAsideAfterAsync(int maxDeliveries, int limit)
     {
         var host = await CreateHostAsync(maxDeliveries: maxDeliveries);
         var recorder = host.Services.GetRequiredService<CommandRecorder>();
         var (mailId, pushId) = (Random.Shared.Next(), Random.Shared.Next());
-        recorder.FailDeliveries[mailId] = int.MaxValue;
+        recorder.DeliveriesToFailById[mailId] = int.MaxValue;
         var mailMessageId = Guid.CreateVersion7().ToString();
 
         await Sender<SendMailPayload, SendMail>(host, QueueName).Publish(new SendMail(mailId))
@@ -249,7 +235,7 @@ public abstract class CommandBehaviorTests : IAsyncLifetime
         var host = await CreateHostAsync();
         var recorder = host.Services.GetRequiredService<CommandRecorder>();
         var mailId = Random.Shared.Next();
-        recorder.FailDeliveries[mailId] = 2;
+        recorder.DeliveriesToFailById[mailId] = 2;
         var messageId = Guid.CreateVersion7().ToString();
 
         await Sender<SendMailPayload, SendMail>(host, QueueName).Publish(new SendMail(mailId))
@@ -318,7 +304,7 @@ public class ChannelCommandBehaviorTests : CommandBehaviorTests
     protected override bool DetectsMissingQueue => false;
     protected override Dictionary<string, string?> CreateConfig() => [];
 
-    protected override int DeliveryLimit => new MessagingOptions().MaxDeliveryCount;
+    protected override int BrokerDeliveryLimit => new MessagingOptions().MaxDeliveryCount;
 
     // The in-memory queue keeps no dead-letter queue: it logs the command and discards it.
     protected override Task AssertDeadLetteredAsync(IHost host, string family, string messageId)
@@ -344,7 +330,7 @@ public class RabbitCommandBehaviorTests : CommandBehaviorTests, IClassFixture<Ra
     protected override Dictionary<string, string?> CreateConfig() => new() { ["RabbitUri"] = _fixture.GetUri() };
 
     // A quorum queue delivers a message once more than its x-delivery-limit before dead-lettering it.
-    protected override int DeliveryLimit => 4;
+    protected override int BrokerDeliveryLimit => 4;
 
     protected override async Task AssertDeadLetteredAsync(IHost host, string family, string messageId)
     {
@@ -366,7 +352,7 @@ public class RabbitCommandBehaviorTests : CommandBehaviorTests, IClassFixture<Ra
             Assert.IsType<byte[]>(deadLettered.BasicProperties.Headers?[BrokerProperties.PayloadFamily])));
     }
 
-    protected override async Task PreStartAsync(IHost host)
+    protected override async Task DeclareTopologyAsync(IHost host)
     {
         var uri = host.Services.GetRequiredService<IOptions<MessagingOptions>>().Value.RabbitUri!;
         var factory = new ConnectionFactory { Uri = new Uri(uri) };
@@ -390,7 +376,7 @@ public class RabbitCommandBehaviorTests : CommandBehaviorTests, IClassFixture<Ra
                 arguments: new Dictionary<string, object?>
                 {
                     ["x-queue-type"] = "quorum",
-                    ["x-delivery-limit"] = DeliveryLimit - 1,
+                    ["x-delivery-limit"] = BrokerDeliveryLimit - 1,
                     ["x-dead-letter-exchange"] = $"dlx.{queue}",
                 },
                 cancellationToken: TestContext.Current.CancellationToken);
@@ -485,7 +471,7 @@ public class AzureServiceBusCommandBehaviorTests : CommandBehaviorTests
     }
 
     // The emulator's commands queue has MaxDeliveryCount 10.
-    protected override int DeliveryLimit => 10;
+    protected override int BrokerDeliveryLimit => 10;
 
     protected override async Task AssertDeadLetteredAsync(IHost host, string family, string messageId)
     {

@@ -18,20 +18,20 @@ public class ChannelBehaviorTests : BehaviorTests
 
     // The in-memory channel has no lock concept — messages are consumed from the channel and
     // never automatically redelivered if the consumer doesn't settle them.
-    protected override bool SupportsAutomaticRedelivery => false;
+    protected override bool RedeliversAfterLockExpiry => false;
 
     // Disposing the enumerator without settling simply discards the message for the channel
     // backend — there is no lock to release and no broker to requeue it.
-    protected override bool SupportsDisposalRequeue => false;
+    protected override bool RequeuesUnsettledMessageOnDisposal => false;
 
     // The in-memory channel scheduler may deliver all messages to the first-scheduled consumer
     // rather than interleaving across both, making fair distribution non-deterministic. Only
     // the safety invariant (no duplicate or dropped messages) is verified for this backend.
-    protected override void AssertFairDistribution(ConcurrentBag<int> received1, ConcurrentBag<int> received2) { }
+    protected override void AssertBothConsumersReceived(ConcurrentBag<int> received1, ConcurrentBag<int> received2) { }
 
     // All subscribers must be registered when the host is built — the in-memory channel
     // cannot add subscriptions after startup. Pre-register the default subscription and
-    // the two pub-sub groups so CreateSecondaryInstanceAsync can return the same host.
+    // the two pub-sub groups.
     protected override Task<IHost> CreateInstanceAsync() => BuildHostAsync(services =>
     {
         services.AddPublisher<MyItemPayload, MyItem>(TopicName);
@@ -64,10 +64,6 @@ public class ChannelBehaviorTests : BehaviorTests
                 return Task.CompletedTask;
             });
     }
-
-    // Channel does not support out-of-process communication; all participants share one host.
-    protected override Task<IHost> CreateSecondaryInstanceAsync(IHost originalHost, string? subscriptionName = null) =>
-        Task.FromResult(originalHost);
 
     [Fact(Timeout = 60 * 1000)]
     public async Task BufferedMessagesAreDrainedOnShutdown()
@@ -168,12 +164,6 @@ public class ChannelBehaviorTests : BehaviorTests
         }
     }
 
-    /// <summary>
-    /// Verifies that receiving an envelope via <see cref="ISubscriber{T}"/> without calling any
-    /// settlement method silently consumes it — the message is not requeued and does not
-    /// reappear. Contrast with <see cref="BehaviorTests.AbandonedMessageIsRedelivered"/> which
-    /// shows that an explicit <see cref="Envelope{T}.RequeueAsync"/> call does reappear.
-    /// </summary>
     [Fact(Timeout = 60 * 1000)]
     public async Task UnsettledEnvelopeIsNotRequeued()
     {
@@ -201,10 +191,6 @@ public class ChannelBehaviorTests : BehaviorTests
         }
     }
 
-    /// <summary>
-    /// Verifies that <see cref="Envelope{T}.DeadLetterAsync"/> discards the message — it does
-    /// not reappear, in contrast to <see cref="Envelope{T}.RequeueAsync"/>.
-    /// </summary>
     [Fact(Timeout = 60 * 1000)]
     public async Task DeadLetteredEnvelopeIsNotRequeued()
     {

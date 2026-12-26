@@ -29,12 +29,6 @@ public class AzureServiceBusBehaviorTests : BehaviorTests
     protected override Dictionary<string, string?> CreateConfig() =>
         new() { { "AzureServiceBusConnectionString", _fixture.GetConnectionString() } };
 
-    // All subscriptions are pre-declared on the shared host so CreateSecondaryInstanceAsync
-    // can return the same host. Each SubscribeAsync() call creates an independent receiver,
-    // making concurrent calls on the same subscriber singleton behave as competing consumers.
-    protected override Task<IHost> CreateSecondaryInstanceAsync(IHost originalHost, string? subscriptionName = null) =>
-        Task.FromResult(originalHost);
-
     // The emulator's configuration gives the subscription a MaxDeliveryCount of 10; a message
     // abandoned on its tenth delivery moves to the subscription's dead-letter subqueue.
     protected override async Task<DeliveryLimitedSubscription> CreateDeliveryLimitedSubscriptionAsync()
@@ -43,7 +37,7 @@ public class AzureServiceBusBehaviorTests : BehaviorTests
         return new DeliveryLimitedSubscription(
             host.Services.GetRequiredKeyedService<Publisher<MyItemPayload, MyItem>>(PublisherKey),
             host.Services.GetRequiredKeyedService<ISubscriber<MyItemPayload, MyItem>>(SubscriptionKey),
-            Deliveries: 10,
+            DeliveriesBeforeDeadLetter: 10,
             async messageId =>
             {
                 await using var client = new ServiceBusClient(_fixture.GetConnectionString());
@@ -69,7 +63,7 @@ public class AzureServiceBusBehaviorTests : BehaviorTests
             });
     }
 
-    protected override async Task<bool> TryInjectInvalidMessageAsync(string topicName)
+    protected override async Task<bool> TryInjectNullBodyAsync(string topicName)
     {
         // Publish a JSON null body directly to the topic so the subscriber receives a message
         // that deserializes to null and exercises the dead-letter path.
@@ -98,7 +92,7 @@ public class AzureServiceBusBehaviorTests : BehaviorTests
     private const string UnreachableConnectionString =
         "Endpoint=sb://localhost:1;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;";
 
-    protected override Dictionary<string, string?> CreateBrokerDownConfig() =>
+    protected override Dictionary<string, string?> UnreachableBrokerConfigOrNull() =>
         new() { { "AzureServiceBusConnectionString", UnreachableConnectionString } };
 
     // ASB connects lazily: ReceiveMessagesAsync fails with ServiceBusException when the
@@ -107,7 +101,7 @@ public class AzureServiceBusBehaviorTests : BehaviorTests
     protected override Task<(Dictionary<string, string?>, Func<Task>)?>
         TrySetupDroppableBrokerAsync() =>
         Task.FromResult<(Dictionary<string, string?>, Func<Task>)?>(
-            (CreateBrokerDownConfig()!, () => Task.CompletedTask));
+            (UnreachableBrokerConfigOrNull()!, () => Task.CompletedTask));
 
     [Fact(Timeout = 60 * 1000)]
     public async Task HostedConsumerOnAQuietSubscription_IsReportedHealthy()
@@ -129,7 +123,7 @@ public class AzureServiceBusBehaviorTests : BehaviorTests
     public async Task HostedConsumerThatCannotReachTheBroker_IsReportedFailing()
     {
         var failing = $"'{SubscriptionKey}' cannot receive from the message broker, and is trying again.";
-        var host = await BuildHostAsync(CreateBrokerDownConfig(), services =>
+        var host = await BuildHostAsync(UnreachableBrokerConfigOrNull(), services =>
         {
             services.AddHealthChecks();
             services.AddSingleton<ItemRecorder>();
@@ -168,13 +162,8 @@ public class AzureServiceBusBehaviorTests : BehaviorTests
             publisher.Publish(new OversizedVariant(oversizedPayload)).SendAsync(TestContext.Current.CancellationToken));
     }
 
-    /// <summary>
-    /// Verifies that calling <see cref="Envelope{T}.RequeueAsync"/> after the iterator has been
-    /// disposed (receiver closed, and the message abandoned with it) completes without error, covering
-    /// the <c>receiver.IsClosed</c> branch.
-    /// </summary>
     [Fact(Timeout = 60 * 1000)]
-    public async Task AbandonOnClosedReceiverCompletesCleanly()
+    public async Task RequeueAfterTheReceiverCloses_CompletesWithoutError()
     {
         var host = await BuildHostAsync(services =>
         {
@@ -222,14 +211,8 @@ public class AzureServiceBusBehaviorTests : BehaviorTests
         } while (batch.Count > 0);
     }
 
-    /// <summary>
-    /// A misconfigured subscription — its Correlation filter selects <c>user.deleted</c>, but the
-    /// client is registered as a <see cref="UserCreatedPayload"/> subscriber. The broker filter
-    /// passes the mismatched message through; the subscriber's defensive x-bw-payload-family
-    /// check must catch it, dead-letter the message, and never yield it to the consumer.
-    /// </summary>
     [Fact(Timeout = 60 * 1000)]
-    public async Task MismatchedFamilyIsDeadLetteredByDefensiveCheck()
+    public async Task MessageOfAnotherFamily_IsDeadLetteredAndNotDelivered()
     {
         const string MisconfiguredTopic = "misconfigured";
         const string MisfilteredSubscription = "misfiltered";
@@ -330,7 +313,7 @@ public class AzureServiceBusFixture : IAsyncLifetime
         // (AMQP). ServiceBusAdministrationClient defaults to the standard HTTPS management URL
         // derived from the endpoint host and does not honor UseDevelopmentEmulator=true for URL
         // selection, so runtime admin-API provisioning (which would let the ASB tests mirror the
-        // Rabbit PreStartAsync pattern) connects to localhost:80 and fails. Revisit if a future
+        // Rabbit DeclareTopologyAsync pattern) connects to localhost:80 and fails. Revisit if a future
         // emulator image exposes the admin HTTP endpoint, or if the SDK adds a dedicated
         // emulator-aware admin client constructor — at that point we could drop this JSON and
         // declare topology per-test from the infrastructure requirements.

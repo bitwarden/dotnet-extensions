@@ -4,12 +4,6 @@ using Microsoft.Extensions.Hosting;
 namespace Bitwarden.Server.Sdk.MessageBroker.Tests;
 
 [Collection("InMemory")]
-/// <summary>
-/// Verifies that calling AddPublisher, AddSubscriber, and AddMessageConsumer multiple times with
-/// the same arguments produces the same set of service registrations as calling them once.
-/// Duplicate IHostedService registrations are particularly dangerous because the host calls
-/// StartAsync and StopAsync on every registered instance.
-/// </summary>
 public class RegistrationIdempotencyTests
 {
     [Fact]

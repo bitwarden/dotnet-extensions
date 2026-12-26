@@ -66,7 +66,7 @@ public sealed class RabbitOutageTests : IAsyncLifetime
         _broker ??= new ContainerBuilder()
             .WithImage(AmqpTestBroker.Image)
             .WithPortBinding(_port, 5672)
-            .WithWaitStrategy(AmqpTestBroker.Ready)
+            .WithWaitStrategy(AmqpTestBroker.StartupComplete)
             .Build();
         await _broker.StartAsync(TestContext.Current.CancellationToken);
     }
