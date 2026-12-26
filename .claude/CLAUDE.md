@@ -36,13 +36,14 @@ See the [README.md](README.md) for detailed information about each package. Main
 
 ### Test Project Structure
 
--   Test projects are in `tests/` subfolder of each extension
+-   A test project is any project under an extension's `tests/` folder. It is never published.
+-   A testing package, such as `Bitwarden.Server.Sdk.Database.Testing`, is published from `src/` to help other teams test their code. It is not a test project: name it `*.Testing` and follow the same rules as for any other package, including XML docs on public APIs.
 -   Test projects use exact version pinning: `Version="[X.Y.Z]"`
 -   `<Using Include="Xunit" />` for global xUnit usings
 
 ### Test Names and Comments
 
--   Never put an XML comment (`<summary>`, `<remarks>`, `<param>`) on a test method, a test class or any other code in a test project. Intention revealing names and established domain terminology is required for test class names. The same goes for the methods and helpers in them: when a name needs a comment to explain it, rename it.
+-   Never put an XML comment (`<summary>`, `<remarks>`, `<param>`) on a test method, a test class or any other code in a [test project](#test-project-structure). Intention revealing names and established domain terminology is required for test class names. The same goes for the methods and helpers in them: when a name needs a comment to explain it, rename it.
 -   Write a `//` comment in a test only for a reason the code can't show, such as a runtime behavior the test relies on.
 
 ## Code Style and Conventions
