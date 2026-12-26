@@ -6,9 +6,6 @@ using static Bitwarden.Server.Sdk.RateLimiting.Tests.IpRateLimitingTests;
 
 namespace Bitwarden.Server.Sdk.RateLimiting.Tests;
 
-/// <summary>
-/// <c>UseIpRateLimiting</c> puts the limits in the pipeline where it is called, ahead of what follows.
-/// </summary>
 public sealed class IpRateLimitingApplicationBuilderExtensionsTests
 {
     [Fact]

@@ -3,9 +3,6 @@ using DotNet.Testcontainers.Containers;
 
 namespace Bitwarden.Server.Sdk.RateLimiting.Tests;
 
-/// <summary>
-/// A Redis of its own for the shared per-address counts.
-/// </summary>
 public sealed class RateLimitRedisFixture : IAsyncLifetime
 {
     private const int InnerRedisPort = 6379;

@@ -2,9 +2,6 @@ using static Bitwarden.Server.Sdk.RateLimiting.Tests.IpRateLimitingTests;
 
 namespace Bitwarden.Server.Sdk.RateLimiting.Tests;
 
-/// <summary>
-/// One limit's defaults: every request, a minute, no allowance until one is given, and every grant counted.
-/// </summary>
 public sealed class IpRateLimitRuleTests
 {
     [Fact]

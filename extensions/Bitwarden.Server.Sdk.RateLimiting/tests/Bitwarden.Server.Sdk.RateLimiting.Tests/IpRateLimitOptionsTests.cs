@@ -2,10 +2,6 @@ using Microsoft.Extensions.Configuration;
 
 namespace Bitwarden.Server.Sdk.RateLimiting.Tests;
 
-/// <summary>
-/// The per-address limits' settings: on, counting each endpoint apart and refusing with <c>429</c> unless configured
-/// otherwise, read from the <c>IpRateLimitOptions</c> section in AspNetCoreRateLimit's shape.
-/// </summary>
 public sealed class IpRateLimitOptionsTests
 {
     [Fact]

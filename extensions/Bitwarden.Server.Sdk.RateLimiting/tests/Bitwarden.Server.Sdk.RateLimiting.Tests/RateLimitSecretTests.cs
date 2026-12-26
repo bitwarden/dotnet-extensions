@@ -4,9 +4,6 @@ using Microsoft.Extensions.Primitives;
 
 namespace Bitwarden.Server.Sdk.RateLimiting.Tests;
 
-/// <summary>
-/// RateLimitSecret reads RateLimiting:Secret with the SDK's one rule (CacheSecretSetting, tested there); these check only what is its own.
-/// </summary>
 public sealed class RateLimitSecretTests
 {
     private static readonly CacheSecret Secret = new(Enumerable.Repeat((byte)1, CacheSecret.Length).ToArray());
