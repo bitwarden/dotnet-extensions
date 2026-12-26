@@ -4,11 +4,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Bitwarden.Server.Sdk.Http.Tests;
 
-/// <summary>
-/// The filter puts a guarded client's guard below every handler the client adds, and, after every other configuration
-/// has run, turns its sending handler's redirects and cookies off and hands that handler to the guard; it leaves other
-/// clients, and a client the guard doesn't apply to, as they were.
-/// </summary>
 public sealed class SsrfPrimaryHandlerFilterTests
 {
     [Fact]
@@ -172,9 +167,9 @@ public sealed class SsrfPrimaryHandlerFilterTests
     private static SsrfProtectionHandler GuardOf(HttpMessageHandlerBuilder builder) =>
         builder.AdditionalHandlers.OfType<SsrfProtectionHandler>().Single();
 
-    private static FakeBuilder Builder(string name, HttpMessageHandler primary, bool guarded = true)
+    private static FakeHttpMessageHandlerBuilder Builder(string name, HttpMessageHandler primary, bool guarded = true)
     {
-        var builder = new FakeBuilder { Name = name, PrimaryHandler = primary };
+        var builder = new FakeHttpMessageHandlerBuilder { Name = name, PrimaryHandler = primary };
         if (guarded)
         {
             builder.AdditionalHandlers.Add(
@@ -184,10 +179,7 @@ public sealed class SsrfPrimaryHandlerFilterTests
         return builder;
     }
 
-    /// <summary>
-    /// A handler builder holding what a configuration sets, with the guard's resolver as its only service.
-    /// </summary>
-    private sealed class FakeBuilder : HttpMessageHandlerBuilder
+    private sealed class FakeHttpMessageHandlerBuilder : HttpMessageHandlerBuilder
     {
         private readonly ServiceProvider _services = new ServiceCollection().AddSingleton<SsrfResolver>().BuildServiceProvider();
 

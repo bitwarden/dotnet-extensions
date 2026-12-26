@@ -6,28 +6,16 @@ namespace Bitwarden.Server.Sdk.Http.Tests;
 
 public class SsrfProtectionHandlerTests
 {
-    /// <summary>
-    /// A test handler standing in for the guard's sender: it captures requests and returns canned responses.
-    /// </summary>
     private class TestInnerHandler : DelegatingHandler
     {
         public HttpRequestMessage? LastRequest { get; private set; }
         public List<HttpRequestMessage> AllRequests { get; } = [];
 
-        /// <summary>
-        /// Each request's address as it was sent.
-        /// </summary>
         public List<Uri> SentUris { get; } = [];
 
-        /// <summary>
-        /// Each request's Host header as it was sent.
-        /// </summary>
-        public List<string?> Hosts { get; } = [];
+        public List<string?> SentHostHeaders { get; } = [];
 
-        /// <summary>
-        /// Each request's body and content type as it was sent, read before the handler disposes the request.
-        /// </summary>
-        public List<(string? Body, string? ContentType)> Bodies { get; } = [];
+        public List<(string? Body, string? ContentType)> SentBodies { get; } = [];
 
         private readonly Queue<HttpResponseMessage> _responses = new();
 
@@ -43,10 +31,10 @@ public class SsrfProtectionHandlerTests
             LastRequest = request;
             AllRequests.Add(request);
             SentUris.Add(request.RequestUri!);
-            Hosts.Add(request.Headers.Host);
-            Bodies.Add(request.Content is null
+            SentHostHeaders.Add(request.Headers.Host);
+            SentBodies.Add(request.Content is null
                 ? (null, null)
-                : (await Sent(request.Content, cancellationToken), request.Content.Headers.ContentType?.ToString()));
+                : (await ReadUnbufferedAsync(request.Content, cancellationToken), request.Content.Headers.ContentType?.ToString()));
             var response = _responses.Count > 0
                 ? _responses.Dequeue()
                 : new HttpResponseMessage(HttpStatusCode.OK);
@@ -56,10 +44,7 @@ public class SsrfProtectionHandlerTests
             return response;
         }
 
-        /// <summary>
-        /// The body as a connection would send it: written out, not buffered.
-        /// </summary>
-        private static async Task<string> Sent(HttpContent content, CancellationToken cancellationToken)
+        private static async Task<string> ReadUnbufferedAsync(HttpContent content, CancellationToken cancellationToken)
         {
             using var sent = new MemoryStream();
             await content.CopyToAsync(sent, cancellationToken);
@@ -67,10 +52,6 @@ public class SsrfProtectionHandlerTests
         }
     }
 
-    /// <summary>
-    /// A client sending through a guard that resolves names with the system's DNS, in front of a
-    /// <see cref="TestInnerHandler"/>.
-    /// </summary>
     private static (HttpClient client, TestInnerHandler inner) CreateClient(bool followRedirects = true)
     {
         var inner = new TestInnerHandler();
@@ -115,7 +96,7 @@ public class SsrfProtectionHandlerTests
         var response = await client.GetAsync(url, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal(IPAddress.Parse(address), SentTo(inner.SentUris[^1]));
+        Assert.Equal(IPAddress.Parse(address), DestinationAddress(inner.SentUris[^1]));
     }
 
     [Fact]
@@ -495,7 +476,7 @@ public class SsrfProtectionHandlerTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(2, inner.AllRequests.Count);
         Assert.Equal(HttpMethod.Post, inner.AllRequests[1].Method);
-        Assert.Equal(("{\"event\":1}", "application/json; charset=utf-8"), inner.Bodies[1]);
+        Assert.Equal(("{\"event\":1}", "application/json; charset=utf-8"), inner.SentBodies[1]);
         Assert.Null(inner.AllRequests[1].Headers.Authorization);
     }
 
@@ -520,7 +501,7 @@ public class SsrfProtectionHandlerTests
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal([HttpMethod.Post, HttpMethod.Post, HttpMethod.Post], inner.AllRequests.Select(sent => sent.Method));
-        Assert.All(inner.Bodies, sent => Assert.Equal(("{\"event\":1}", "application/json; charset=utf-8"), sent));
+        Assert.All(inner.SentBodies, sent => Assert.Equal(("{\"event\":1}", "application/json; charset=utf-8"), sent));
         Assert.Equal("/final", response.RequestMessage!.RequestUri!.AbsolutePath);
         Assert.Equal("{\"event\":1}", await response.RequestMessage.Content!.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
@@ -541,7 +522,7 @@ public class SsrfProtectionHandlerTests
         var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal(["payload", "payload"], inner.Bodies.Select(sent => sent.Body));
+        Assert.Equal(["payload", "payload"], inner.SentBodies.Select(sent => sent.Body));
     }
 
     // A redirect that changes the method to GET leaves the body behind.
@@ -583,7 +564,7 @@ public class SsrfProtectionHandlerTests
     [Fact]
     public async Task SendAsync_AHandlerBelowFollowingARedirect_IsRefused()
     {
-        var (invoker, _, _) = Guard(new FakeNetwork(null), new FollowingHandler(new Uri("http://169.254.169.254/latest/meta-data/")));
+        var (invoker, _, _) = CreateGuard(new FakeNetwork(null), new RedirectFollowingHandler(new Uri("http://169.254.169.254/latest/meta-data/")));
 
         var exception = await Assert.ThrowsAsync<SsrfProtectionException>(() => invoker.SendAsync(
             new HttpRequestMessage(HttpMethod.Get, "http://8.8.8.8/start"), TestContext.Current.CancellationToken));
@@ -598,7 +579,7 @@ public class SsrfProtectionHandlerTests
     [Fact]
     public async Task SendAsync_AHandlerBelowReaddressingTheRequest_IsRefused()
     {
-        var (invoker, _, _) = Guard(Names(("example.test", ["93.184.216.34"])), new Readdressing(new Uri("http://169.254.169.254/")));
+        var (invoker, _, _) = CreateGuard(NetworkResolving(("example.test", ["93.184.216.34"])), new ReaddressingHandler(new Uri("http://169.254.169.254/")));
 
         var exception = await Assert.ThrowsAsync<SsrfProtectionException>(() => invoker.SendAsync(
             new HttpRequestMessage(HttpMethod.Get, "http://example.test/"), TestContext.Current.CancellationToken));
@@ -612,7 +593,7 @@ public class SsrfProtectionHandlerTests
     [Fact]
     public async Task SendAsync_NoRequestUri_ThrowsSsrfProtectionException()
     {
-        var (invoker, inner, _) = Guard(Names());
+        var (invoker, inner, _) = CreateGuard(NetworkResolving());
         using var request = new HttpRequestMessage(HttpMethod.Get, (Uri?)null);
 
         var exception = await Assert.ThrowsAsync<SsrfProtectionException>(
@@ -655,7 +636,7 @@ public class SsrfProtectionHandlerTests
     [Fact]
     public async Task SendAsync_ARefusedRequest_ReadsNoBody()
     {
-        var (invoker, _, _) = Guard(Names(("example.test", ["10.0.0.1"])));
+        var (invoker, _, _) = CreateGuard(NetworkResolving(("example.test", ["10.0.0.1"])));
         var body = new CountingStream();
 
         await Assert.ThrowsAsync<SsrfProtectionException>(() => invoker.SendAsync(
@@ -672,7 +653,7 @@ public class SsrfProtectionHandlerTests
     [InlineData(1, HttpVersionPolicy.RequestVersionOrHigher)]
     public async Task SendAsync_ARequestThatMayUseHttp3_IsRefused(int major, HttpVersionPolicy policy)
     {
-        var (invoker, inner, _) = Guard(Names());
+        var (invoker, inner, _) = CreateGuard(NetworkResolving());
 
         var exception = await Assert.ThrowsAsync<SsrfProtectionException>(() => invoker.SendAsync(
             new HttpRequestMessage(HttpMethod.Get, "http://8.8.8.8/") { Version = new Version(major, major == 1 ? 1 : 0), VersionPolicy = policy },
@@ -725,7 +706,7 @@ public class SsrfProtectionHandlerTests
     public async Task SendAsync_ASenderChangedAfterItWasSetUp_Throws(string change)
     {
         var network = new FakeNetwork(null);
-        var sender = network.Sender();
+        var sender = network.GuardedHandler();
         switch (change)
         {
             case "redirects":
@@ -742,13 +723,13 @@ public class SsrfProtectionHandlerTests
                 break;
         }
 
-        var (invoker, _, _) = Guard(network, sender);
+        var (invoker, _, _) = CreateGuard(network, sender);
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => invoker.SendAsync(
             new HttpRequestMessage(HttpMethod.Get, "http://8.8.8.8/"), TestContext.Current.CancellationToken));
 
         Assert.Equal("SSRF protection's primary handler was replaced or changed after it was set up.", exception.Message);
-        Assert.Empty(network.Opened);
+        Assert.Empty(network.ConnectedEndpoints);
     }
 
     // A name is sent to the address it was checked at, with the name in the Host header, so nothing below the guard
@@ -758,16 +739,16 @@ public class SsrfProtectionHandlerTests
     {
         using var server = new ScriptedServer();
         var network = new FakeNetwork(server, ("example.test", ["93.184.216.34"]));
-        var (invoker, _, _) = Guard(network, network.Sender());
+        var (invoker, _, _) = CreateGuard(network, network.GuardedHandler());
 
         using var response = await invoker.SendAsync(
             new HttpRequestMessage(HttpMethod.Get, "http://example.test/path?query=1"), TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal([new DnsEndPoint("93.184.216.34", 80)], network.Opened);
+        Assert.Equal([new DnsEndPoint("93.184.216.34", 80)], network.ConnectedEndpoints);
         Assert.Equal(["example.test"], network.Resolved);
-        Assert.StartsWith("GET /path?query=1 HTTP/1.1\n", server.Requests.Single(), StringComparison.Ordinal);
-        Assert.Contains("Host: example.test\n", server.Requests.Single(), StringComparison.Ordinal);
+        Assert.StartsWith("GET /path?query=1 HTTP/1.1\n", server.RequestHeads.Single(), StringComparison.Ordinal);
+        Assert.Contains("Host: example.test\n", server.RequestHeads.Single(), StringComparison.Ordinal);
         Assert.Equal(new Uri("http://example.test/path?query=1"), response.RequestMessage!.RequestUri);
     }
 
@@ -778,14 +759,14 @@ public class SsrfProtectionHandlerTests
     {
         using var server = new ScriptedServer();
         var network = new FakeNetwork(server, ("example.test", ["93.184.216.34"]));
-        var (invoker, _, _) = Guard(network, network.Sender(new WebProxy("http://proxy.test:3128")));
+        var (invoker, _, _) = CreateGuard(network, network.GuardedHandler(new WebProxy("http://proxy.test:3128")));
         var request = new HttpRequestMessage(HttpMethod.Get, "http://example.test/path");
 
         using var response = await invoker.SendAsync(request, TestContext.Current.CancellationToken);
 
-        Assert.Equal([new DnsEndPoint("proxy.test", 3128)], network.Opened);
-        Assert.StartsWith("GET http://93.184.216.34/path HTTP/1.1\n", server.Requests.Single(), StringComparison.Ordinal);
-        Assert.Contains("Host: example.test\n", server.Requests.Single(), StringComparison.Ordinal);
+        Assert.Equal([new DnsEndPoint("proxy.test", 3128)], network.ConnectedEndpoints);
+        Assert.StartsWith("GET http://93.184.216.34/path HTTP/1.1\n", server.RequestHeads.Single(), StringComparison.Ordinal);
+        Assert.Contains("Host: example.test\n", server.RequestHeads.Single(), StringComparison.Ordinal);
         Assert.Equal(new Uri("http://example.test/path"), request.RequestUri);
         Assert.Equal(new Uri("http://example.test/path"), response.RequestMessage!.RequestUri);
     }
@@ -796,14 +777,14 @@ public class SsrfProtectionHandlerTests
     {
         using var server = new ScriptedServer();
         var network = new FakeNetwork(server, ("example.test", ["93.184.216.34"]));
-        var (invoker, _, _) = Guard(network, network.Sender(new WebProxy("http://proxy.test:3128")));
+        var (invoker, _, _) = CreateGuard(network, network.GuardedHandler(new WebProxy("http://proxy.test:3128")));
 
         // The server can't speak TLS, so the request fails once the tunnel is open.
         await Record.ExceptionAsync(() => invoker.SendAsync(
             new HttpRequestMessage(HttpMethod.Get, "https://example.test/"), TestContext.Current.CancellationToken));
 
-        Assert.Equal([new DnsEndPoint("proxy.test", 3128)], network.Opened);
-        Assert.StartsWith("CONNECT 93.184.216.34:443 HTTP/1.1\n", server.Requests[0], StringComparison.Ordinal);
+        Assert.Equal([new DnsEndPoint("proxy.test", 3128)], network.ConnectedEndpoints);
+        Assert.StartsWith("CONNECT 93.184.216.34:443 HTTP/1.1\n", server.RequestHeads[0], StringComparison.Ordinal);
     }
 
     // The proxy decides by the address the request is sent to: a bypass rule naming the checked address connects to
@@ -816,13 +797,13 @@ public class SsrfProtectionHandlerTests
         using var server = new ScriptedServer();
         var network = new FakeNetwork(server, ("example.test", ["93.184.216.34"]));
         var proxy = new WebProxy("http://proxy.test:3128", BypassOnLocal: false, BypassList: [bypass]);
-        var (invoker, _, _) = Guard(network, network.Sender(proxy));
+        var (invoker, _, _) = CreateGuard(network, network.GuardedHandler(proxy));
 
         using var response = await invoker.SendAsync(
             new HttpRequestMessage(HttpMethod.Get, "http://example.test/path"), TestContext.Current.CancellationToken);
 
-        Assert.Equal([new DnsEndPoint(connectedTo, port)], network.Opened);
-        Assert.StartsWith(requestLine, server.Requests.Single(), StringComparison.Ordinal);
+        Assert.Equal([new DnsEndPoint(connectedTo, port)], network.ConnectedEndpoints);
+        Assert.StartsWith(requestLine, server.RequestHeads.Single(), StringComparison.Ordinal);
     }
 
     // Through a proxy, a port that isn't the scheme's default stays in the Host header.
@@ -833,12 +814,12 @@ public class SsrfProtectionHandlerTests
     {
         using var server = new ScriptedServer();
         var network = new FakeNetwork(server, ("example.test", ["93.184.216.34"]));
-        var (invoker, _, _) = Guard(network, network.Sender(new WebProxy("http://proxy.test:3128")));
+        var (invoker, _, _) = CreateGuard(network, network.GuardedHandler(new WebProxy("http://proxy.test:3128")));
 
         using var response = await invoker.SendAsync(new HttpRequestMessage(HttpMethod.Get, url), TestContext.Current.CancellationToken);
 
-        Assert.StartsWith($"GET {addressed} HTTP/1.1\n", server.Requests.Single(), StringComparison.Ordinal);
-        Assert.Contains($"Host: {hostHeader}\n", server.Requests.Single(), StringComparison.Ordinal);
+        Assert.StartsWith($"GET {addressed} HTTP/1.1\n", server.RequestHeads.Single(), StringComparison.Ordinal);
+        Assert.Contains($"Host: {hostHeader}\n", server.RequestHeads.Single(), StringComparison.Ordinal);
     }
 
     // Through a proxy, a Host header the caller set is sent as it is; the request is still addressed to the checked
@@ -848,14 +829,14 @@ public class SsrfProtectionHandlerTests
     {
         using var server = new ScriptedServer();
         var network = new FakeNetwork(server, ("example.test", ["93.184.216.34"]));
-        var (invoker, _, _) = Guard(network, network.Sender(new WebProxy("http://proxy.test:3128")));
+        var (invoker, _, _) = CreateGuard(network, network.GuardedHandler(new WebProxy("http://proxy.test:3128")));
         var request = new HttpRequestMessage(HttpMethod.Get, "http://example.test/");
         request.Headers.Host = "virtual.example";
 
         using var response = await invoker.SendAsync(request, TestContext.Current.CancellationToken);
 
-        Assert.StartsWith("GET http://93.184.216.34/ HTTP/1.1\n", server.Requests.Single(), StringComparison.Ordinal);
-        Assert.Contains("Host: virtual.example\n", server.Requests.Single(), StringComparison.Ordinal);
+        Assert.StartsWith("GET http://93.184.216.34/ HTTP/1.1\n", server.RequestHeads.Single(), StringComparison.Ordinal);
+        Assert.Contains("Host: virtual.example\n", server.RequestHeads.Single(), StringComparison.Ordinal);
     }
 
     // Through a proxy, a redirect's relative Location resolves against the host the caller asked for, and the next
@@ -865,13 +846,13 @@ public class SsrfProtectionHandlerTests
     {
         using var server = new ScriptedServer("HTTP/1.1 302 Found\r\nLocation: /next");
         var network = new FakeNetwork(server, ("example.test", ["93.184.216.34"]));
-        var (invoker, _, _) = Guard(network, network.Sender(new WebProxy("http://proxy.test:3128")));
+        var (invoker, _, _) = CreateGuard(network, network.GuardedHandler(new WebProxy("http://proxy.test:3128")));
 
         using var response = await invoker.SendAsync(
             new HttpRequestMessage(HttpMethod.Get, "http://example.test/start"), TestContext.Current.CancellationToken);
 
         Assert.Equal(["example.test", "example.test"], network.Resolved);
-        Assert.StartsWith("GET http://93.184.216.34/next HTTP/1.1\n", server.Requests[1], StringComparison.Ordinal);
+        Assert.StartsWith("GET http://93.184.216.34/next HTTP/1.1\n", server.RequestHeads[1], StringComparison.Ordinal);
         Assert.Equal(new Uri("http://example.test/next"), response.RequestMessage!.RequestUri);
     }
 
@@ -880,7 +861,7 @@ public class SsrfProtectionHandlerTests
     public async Task SendAsync_ThroughAProxy_ASendThatFails_LeavesTheRequestNamingTheHost()
     {
         var network = new FakeNetwork(null, ("example.test", ["93.184.216.34"]));
-        var (invoker, _, _) = Guard(network, network.Sender(new WebProxy("http://proxy.test:3128")));
+        var (invoker, _, _) = CreateGuard(network, network.GuardedHandler(new WebProxy("http://proxy.test:3128")));
         var request = new HttpRequestMessage(HttpMethod.Get, "http://example.test/start");
 
         await Assert.ThrowsAsync<HttpRequestException>(() => invoker.SendAsync(request, TestContext.Current.CancellationToken));
@@ -895,7 +876,7 @@ public class SsrfProtectionHandlerTests
     [InlineData("2606:4700::1111", "::1")]
     public async Task SendAsync_ANameResolvingToAnyInternalAddress_IsRefused(string first, string second)
     {
-        var (invoker, inner, _) = Guard(Names(("example.test", [first, second])));
+        var (invoker, inner, _) = CreateGuard(NetworkResolving(("example.test", [first, second])));
 
         await Assert.ThrowsAsync<SsrfProtectionException>(() => invoker.SendAsync(
             new HttpRequestMessage(HttpMethod.Get, "http://example.test/"), TestContext.Current.CancellationToken));
@@ -909,12 +890,12 @@ public class SsrfProtectionHandlerTests
     [InlineData(new[] { "2606:4700::1111" }, "2606:4700::1111")]
     public async Task SendAsync_AName_IsSentToIPv4WhenItHasOne(string[] addresses, string sentTo)
     {
-        var (invoker, inner, _) = Guard(Names(("example.test", addresses)));
+        var (invoker, inner, _) = CreateGuard(NetworkResolving(("example.test", addresses)));
 
         using var response = await invoker.SendAsync(
             new HttpRequestMessage(HttpMethod.Get, "http://example.test/"), TestContext.Current.CancellationToken);
 
-        Assert.Equal(IPAddress.Parse(sentTo), SentTo(inner.SentUris[^1]));
+        Assert.Equal(IPAddress.Parse(sentTo), DestinationAddress(inner.SentUris[^1]));
     }
 
     // An internationalized name is resolved, and sent in the Host header, in its ASCII form, which is all a connection
@@ -924,15 +905,15 @@ public class SsrfProtectionHandlerTests
     {
         using var server = new ScriptedServer();
         var network = new FakeNetwork(server, ("xn--bcher-kva.de", ["93.184.216.34"]));
-        var (invoker, _, _) = Guard(network, network.Sender());
+        var (invoker, _, _) = CreateGuard(network, network.GuardedHandler());
 
         using var response = await invoker.SendAsync(
             new HttpRequestMessage(HttpMethod.Get, "http://bücher.de/"), TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(["xn--bcher-kva.de"], network.Resolved);
-        Assert.Contains("Host: xn--bcher-kva.de\n", server.Requests.Single(), StringComparison.Ordinal);
-        Assert.Equal([new DnsEndPoint("93.184.216.34", 80)], network.Opened);
+        Assert.Contains("Host: xn--bcher-kva.de\n", server.RequestHeads.Single(), StringComparison.Ordinal);
+        Assert.Equal([new DnsEndPoint("93.184.216.34", 80)], network.ConnectedEndpoints);
     }
 
     // A relative Location resolves against the host name the request was for, so the next hop is resolved and checked
@@ -940,7 +921,7 @@ public class SsrfProtectionHandlerTests
     [Fact]
     public async Task SendAsync_ARelativeRedirect_ResolvesAgainstTheHostName()
     {
-        var (invoker, inner, network) = Guard(Names(("example.test", ["93.184.216.34"])));
+        var (invoker, inner, network) = CreateGuard(NetworkResolving(("example.test", ["93.184.216.34"])));
         var redirect = new HttpResponseMessage(HttpStatusCode.Found);
         redirect.Headers.Location = new Uri("/next", UriKind.Relative);
         inner.EnqueueResponse(redirect);
@@ -950,7 +931,7 @@ public class SsrfProtectionHandlerTests
 
         Assert.Equal(["example.test", "example.test"], network.Resolved);
         Assert.Equal(new Uri("http://93.184.216.34/next"), inner.SentUris[1]);
-        Assert.Equal("example.test", inner.Hosts[1]);
+        Assert.Equal("example.test", inner.SentHostHeaders[1]);
     }
 
     // The Host header the guard adds goes again with the address it sent to: the caller's request comes back as it was
@@ -958,7 +939,7 @@ public class SsrfProtectionHandlerTests
     [Fact]
     public async Task SendAsync_TheRequestSentAgainToAnotherHost_NamesTheNewHost()
     {
-        var (invoker, inner, _) = Guard(Names(("example.test", ["93.184.216.34"]), ("other.test", ["93.184.216.35"])));
+        var (invoker, inner, _) = CreateGuard(NetworkResolving(("example.test", ["93.184.216.34"]), ("other.test", ["93.184.216.35"])));
         var request = new HttpRequestMessage(HttpMethod.Get, "http://example.test/start");
 
         using (await invoker.SendAsync(request, TestContext.Current.CancellationToken))
@@ -966,7 +947,7 @@ public class SsrfProtectionHandlerTests
         }
 
         Assert.Null(request.Headers.Host);
-        Assert.Equal("example.test", inner.Hosts[0]);
+        Assert.Equal("example.test", inner.SentHostHeaders[0]);
 
         request.RequestUri = new Uri("http://other.test/start");
         using (await invoker.SendAsync(request, TestContext.Current.CancellationToken))
@@ -974,14 +955,14 @@ public class SsrfProtectionHandlerTests
         }
 
         Assert.Equal(new Uri("http://93.184.216.35/start"), inner.SentUris[1]);
-        Assert.Equal("other.test", inner.Hosts[1]);
+        Assert.Equal("other.test", inner.SentHostHeaders[1]);
     }
 
     // A Host header the caller set is the caller's: it stays on the request after the send.
     [Fact]
     public async Task SendAsync_AHostHeaderTheCallerSet_StaysOnTheRequest()
     {
-        var (invoker, inner, _) = Guard(Names(("example.test", ["93.184.216.34"])));
+        var (invoker, inner, _) = CreateGuard(NetworkResolving(("example.test", ["93.184.216.34"])));
         var request = new HttpRequestMessage(HttpMethod.Get, "http://example.test/start");
         request.Headers.Host = "virtual.example";
 
@@ -989,7 +970,7 @@ public class SsrfProtectionHandlerTests
         {
         }
 
-        Assert.Equal("virtual.example", inner.Hosts[0]);
+        Assert.Equal("virtual.example", inner.SentHostHeaders[0]);
         Assert.Equal("virtual.example", request.Headers.Host);
     }
 
@@ -998,7 +979,7 @@ public class SsrfProtectionHandlerTests
     public async Task SendAsync_ASendThatFails_LeavesNoHostHeaderTheGuardAdded()
     {
         var network = new FakeNetwork(null, ("example.test", ["93.184.216.34"]));
-        var (invoker, _, _) = Guard(network, network.Sender(new WebProxy("http://proxy.test:3128")));
+        var (invoker, _, _) = CreateGuard(network, network.GuardedHandler(new WebProxy("http://proxy.test:3128")));
         var request = new HttpRequestMessage(HttpMethod.Get, "http://example.test/start");
 
         await Assert.ThrowsAsync<HttpRequestException>(() => invoker.SendAsync(request, TestContext.Current.CancellationToken));
@@ -1006,21 +987,11 @@ public class SsrfProtectionHandlerTests
         Assert.Null(request.Headers.Host);
     }
 
-    /// <summary>
-    /// A network resolving each of <paramref name="names"/> to its addresses, with nothing to connect to.
-    /// </summary>
-    private static FakeNetwork Names(params (string Name, string[] Addresses)[] names) => new(null, names);
+    private static FakeNetwork NetworkResolving(params (string Name, string[] Addresses)[] names) => new(null, names);
 
-    /// <summary>
-    /// The address a request was sent to.
-    /// </summary>
-    private static IPAddress SentTo(Uri sent) => IPAddress.Parse(sent.Host.Trim('[', ']'));
+    private static IPAddress DestinationAddress(Uri sent) => IPAddress.Parse(sent.Host.Trim('[', ']'));
 
-    /// <summary>
-    /// A guard resolving through <paramref name="network"/>, set up in front of <paramref name="below"/>, or else a
-    /// <see cref="TestInnerHandler"/>, as its sender.
-    /// </summary>
-    private static (HttpMessageInvoker Invoker, TestInnerHandler Inner, FakeNetwork Network) Guard(
+    private static (HttpMessageInvoker Invoker, TestInnerHandler Inner, FakeNetwork Network) CreateGuard(
         FakeNetwork network,
         HttpMessageHandler? below = null,
         bool followRedirects = true)
@@ -1036,11 +1007,7 @@ public class SsrfProtectionHandlerTests
         return (new HttpMessageInvoker(handler), inner, network);
     }
 
-    /// <summary>
-    /// Readdresses the request to <paramref name="to"/> and answers with a response whose request still names the
-    /// address it was sent to.
-    /// </summary>
-    private sealed class Readdressing(Uri to) : HttpMessageHandler
+    private sealed class ReaddressingHandler(Uri to) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
@@ -1050,11 +1017,7 @@ public class SsrfProtectionHandlerTests
         }
     }
 
-    /// <summary>
-    /// Follows a redirect to <paramref name="to"/> as a primary handler with automatic redirects would: the request
-    /// it answers for is now addressed there.
-    /// </summary>
-    private sealed class FollowingHandler(Uri to) : HttpMessageHandler
+    private sealed class RedirectFollowingHandler(Uri to) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
@@ -1063,17 +1026,11 @@ public class SsrfProtectionHandlerTests
         }
     }
 
-    /// <summary>
-    /// A stream that can be read through once and not rewound.
-    /// </summary>
     private sealed class OnceOnlyStream(string text) : MemoryStream(System.Text.Encoding.UTF8.GetBytes(text))
     {
         public override bool CanSeek => false;
     }
 
-    /// <summary>
-    /// A stream counting the reads made of it.
-    /// </summary>
     private sealed class CountingStream() : MemoryStream("body"u8.ToArray())
     {
         public int Reads { get; private set; }
