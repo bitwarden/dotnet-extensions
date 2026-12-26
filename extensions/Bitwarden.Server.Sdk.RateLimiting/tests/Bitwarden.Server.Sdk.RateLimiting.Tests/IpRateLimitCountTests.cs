@@ -1,8 +1,5 @@
 namespace Bitwarden.Server.Sdk.RateLimiting.Tests;
 
-/// <summary>
-/// A chosen count is a value: two are the same count when their rule, period and bucket are.
-/// </summary>
 public sealed class IpRateLimitCountTests
 {
     [Fact]
