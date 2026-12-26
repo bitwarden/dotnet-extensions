@@ -2,17 +2,12 @@ using System.Diagnostics.CodeAnalysis;
 
 namespace Bitwarden.Server.Sdk.RestrictedDependencies.Analyzers.Tests.Analysis;
 
-/// <summary>
-/// BW0010, BW0011, and what an exception covers. A valid exception on a class covers the
-/// injection sites inside it; one on a member covers member uses inside that member and its
-/// accessors. An invalid exception excepts nothing, and an expired one warns but still excepts.
-/// </summary>
 public class DependencyExceptionTrackerTests
 {
     [Fact]
     public async Task ValidClassLevelException_CoversInjectionSite()
     {
-        await AnalyzerHarness.WithBaseline()
+        await AnalyzerHarness.WithServiceAndBaseline()
             .WithConsumer($$"""
                 using Bitwarden.Server.Sdk.RestrictedDependencies;
                 using Test;
@@ -33,7 +28,7 @@ public class DependencyExceptionTrackerTests
     [Fact]
     public async Task ValidMemberLevelException_CoversMemberUsesInThatMemberOnly()
     {
-        await AnalyzerHarness.WithBaseline(SampleProjectFixture.Site(DependencyUsageType.Injection, SampleProjectFixture.ConsumerSite))
+        await AnalyzerHarness.WithServiceAndBaseline(SampleProjectFixture.Site(DependencyUsageType.Injection, SampleProjectFixture.ConsumerSite))
             .WithConsumer($$"""
                 using System.Threading.Tasks;
                 using Bitwarden.Server.Sdk.RestrictedDependencies;
@@ -87,7 +82,7 @@ public class DependencyExceptionTrackerTests
     [InlineData(EventAddAccessor)]
     public async Task ValidPropertyOrEventLevelException_CoversMemberUsesInItsAccessors([StringSyntax("C#-test")] string excepted)
     {
-        await AnalyzerHarness.WithBaseline(SampleProjectFixture.Site(DependencyUsageType.Injection, SampleProjectFixture.ConsumerSite))
+        await AnalyzerHarness.WithServiceAndBaseline(SampleProjectFixture.Site(DependencyUsageType.Injection, SampleProjectFixture.ConsumerSite))
             .WithConsumer($$"""
                 using System;
                 using System.Threading.Tasks;
@@ -116,7 +111,7 @@ public class DependencyExceptionTrackerTests
     [Fact]
     public async Task IncompleteException_ReportsInvalidAndDoesNotExcept()
     {
-        await AnalyzerHarness.WithBaseline()
+        await AnalyzerHarness.WithServiceAndBaseline()
             .WithConsumer("""
                 using Bitwarden.Server.Sdk.RestrictedDependencies;
                 using Test;
@@ -137,7 +132,7 @@ public class DependencyExceptionTrackerTests
     [Fact]
     public async Task MalformedExpiryDate_ReportsInvalid()
     {
-        await AnalyzerHarness.WithBaseline()
+        await AnalyzerHarness.WithServiceAndBaseline()
             .WithConsumer("""
                 using Bitwarden.Server.Sdk.RestrictedDependencies;
                 using Test;
@@ -155,7 +150,7 @@ public class DependencyExceptionTrackerTests
     [Fact]
     public async Task ExpiredException_WarnsAndStillExcepts()
     {
-        await AnalyzerHarness.WithBaseline()
+        await AnalyzerHarness.WithServiceAndBaseline()
             .WithConsumer("""
                 using Bitwarden.Server.Sdk.RestrictedDependencies;
                 using Test;
@@ -192,7 +187,7 @@ public class DependencyExceptionTrackerTests
     [InlineData(RestrictedTypeNotATypeOf)]
     public async Task MissingRequiredPart_ReportsInvalid([StringSyntax("C#-test")] string declaration)
     {
-        await AnalyzerHarness.WithBaseline()
+        await AnalyzerHarness.WithServiceAndBaseline()
             .WithConsumer($$"""
                 using Bitwarden.Server.Sdk.RestrictedDependencies;
                 using Test;

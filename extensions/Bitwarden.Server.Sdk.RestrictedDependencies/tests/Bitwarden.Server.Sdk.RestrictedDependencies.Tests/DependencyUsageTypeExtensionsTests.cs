@@ -1,11 +1,5 @@
 namespace Bitwarden.Server.Sdk.RestrictedDependencies.Tests;
 
-/// <summary>
-/// <c>ToToken</c> and <c>TryParse</c> are two independent hand-written switches over the same
-/// enum, and <c>ToToken</c>'s <c>_ =&gt; throw</c> arm suppresses the exhaustiveness warning that
-/// would otherwise catch a new member. That throw would reach Roslyn as AD0001 rather than a
-/// diagnostic, because every caller catches only <see cref="FormatException"/>.
-/// </summary>
 public class DependencyUsageTypeExtensionsTests
 {
     [Fact]

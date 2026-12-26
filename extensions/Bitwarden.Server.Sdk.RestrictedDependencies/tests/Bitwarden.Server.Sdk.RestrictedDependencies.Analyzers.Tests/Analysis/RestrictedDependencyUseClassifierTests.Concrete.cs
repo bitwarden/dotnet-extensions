@@ -48,7 +48,7 @@ public partial class RestrictedDependencyUseClassifierTests
     [InlineData(InheritingFromImplementation)]
     public async Task ReferenceToTheImplementation_NotBaselined_ReportsConcrete([StringSyntax("C#-test")] string consumer)
     {
-        await AnalyzerHarness.WithBaseline()
+        await AnalyzerHarness.WithServiceAndBaseline()
             .WithConsumer($$"""
                 using System;
                 using Test;
@@ -65,7 +65,7 @@ public partial class RestrictedDependencyUseClassifierTests
     {
         // Metadata, not a call: an attribute naming the implementation is how ASP.NET filters and
         // converters are wired, and the reference does nothing at the site.
-        await AnalyzerHarness.WithBaseline()
+        await AnalyzerHarness.WithServiceAndBaseline()
             .WithConsumer("""
                 using System;
                 using Test;
@@ -91,7 +91,7 @@ public partial class RestrictedDependencyUseClassifierTests
     [InlineData("services.AddScoped(typeof(IUserService), typeof(UserService));")]
     public async Task DependencyInjectionRegistration_IsExempt([StringSyntax("C#-test")] string registration)
     {
-        await AnalyzerHarness.WithBaseline()
+        await AnalyzerHarness.WithServiceAndBaseline()
             .WithConsumer($$"""
                 using Microsoft.Extensions.DependencyInjection;
                 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -133,16 +133,10 @@ public partial class RestrictedDependencyUseClassifierTests
         }
         """;
 
-    /// <summary>
-    /// An interface that extends a restricted interface carries every restricted member, so using
-    /// it is using the restricted type: it counts as an implementation and needs a baseline row or
-    /// an exception like any other. Otherwise ordinary typed code routes straight around the
-    /// ratchet.
-    /// </summary>
     [Fact]
     public async Task SubInterfaceOfARestrictedInterface_NotBaselined_ReportsConcrete()
     {
-        await AnalyzerHarness.WithBaseline()
+        await AnalyzerHarness.WithServiceAndBaseline()
             .WithSource(SubInterfacePath, SubInterface)
             .WithConsumer("""
                 using Test;
@@ -162,7 +156,7 @@ public partial class RestrictedDependencyUseClassifierTests
     [Fact]
     public async Task SubInterfaceRegistration_IsExempt()
     {
-        await AnalyzerHarness.WithBaseline()
+        await AnalyzerHarness.WithServiceAndBaseline()
             .WithSource(SubInterfacePath, SubInterface)
             .WithConsumer("""
                 using Microsoft.Extensions.DependencyInjection;

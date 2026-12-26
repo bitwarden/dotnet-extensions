@@ -12,6 +12,7 @@ internal static class RestrictedDependencyConfig
 {
     public static bool IsEnabled(AnalyzerConfigOptions options) => IsTrue(options, AnalyzerConfigConstants.Analysis);
 
+    // Compares the value: a file the build didn't mark still has this key, with an empty value.
     public static bool IsBaseline(AnalyzerConfigOptions options) => IsTrue(options, AnalyzerConfigConstants.BaselineMetadata);
 
     public static string? GetRepoRoot(AnalyzerConfigOptions options) => GetNonEmpty(options, AnalyzerConfigConstants.RepositoryRoot);

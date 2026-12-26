@@ -7,10 +7,10 @@ public partial class RestrictedDependencyUseClassifierTests
     [Fact]
     public async Task ForbiddenMember_EveryUseReported_EvenWhenBaselined()
     {
-        await AnalyzerHarness.WithBaseline(
+        await AnalyzerHarness.WithServiceAndBaseline(
                 SampleProjectFixture.Site(DependencyUsageType.Injection, SampleProjectFixture.ConsumerSite),
-                SampleProjectFixture.MemberSite(SampleProjectFixture.GetUserName, SampleProjectFixture.ConsumerSite, count: 1))
-            .WithConsumer(SampleProjectFixture.ConsumerPreamble + """
+                SampleProjectFixture.MemberSite(SampleProjectFixture.ForbiddenMember, SampleProjectFixture.ConsumerSite, count: 1))
+            .WithConsumer(SampleProjectFixture.ConsumerWithOpenBody + """
                     public string Run(User user)
                     {
                         return {|BW0006:_userService.GetUserName(new Principal())|};
@@ -23,8 +23,8 @@ public partial class RestrictedDependencyUseClassifierTests
     [Fact]
     public async Task TrackedOnlyMember_NotBaselined_ReportsNothing()
     {
-        await AnalyzerHarness.WithBaseline(SampleProjectFixture.Site(DependencyUsageType.Injection, SampleProjectFixture.ConsumerSite))
-            .WithConsumer(SampleProjectFixture.ConsumerPreamble + """
+        await AnalyzerHarness.WithServiceAndBaseline(SampleProjectFixture.Site(DependencyUsageType.Injection, SampleProjectFixture.ConsumerSite))
+            .WithConsumer(SampleProjectFixture.ConsumerWithOpenBody + """
                     public Guid? Run(User user)
                     {
                         return _userService.GetProperUserId(new Principal());
@@ -37,7 +37,7 @@ public partial class RestrictedDependencyUseClassifierTests
     [Fact]
     public async Task CallThroughImplementationTypedVariable_CountsAsInterfaceMemberUse()
     {
-        await AnalyzerHarness.WithBaseline(
+        await AnalyzerHarness.WithServiceAndBaseline(
                 SampleProjectFixture.Site(DependencyUsageType.Concrete, SampleProjectFixture.ConsumerSite))
             .WithConsumer("""
                 using System.Threading.Tasks;
@@ -60,8 +60,8 @@ public partial class RestrictedDependencyUseClassifierTests
     [Fact]
     public async Task NameOf_IsNotAUse()
     {
-        await AnalyzerHarness.WithBaseline(SampleProjectFixture.Site(DependencyUsageType.Injection, SampleProjectFixture.ConsumerSite))
-            .WithConsumer(SampleProjectFixture.ConsumerPreamble + """
+        await AnalyzerHarness.WithServiceAndBaseline(SampleProjectFixture.Site(DependencyUsageType.Injection, SampleProjectFixture.ConsumerSite))
+            .WithConsumer(SampleProjectFixture.ConsumerWithOpenBody + """
                     public string Run(User user)
                     {
                         return nameof(_userService.CanAccessPremium);
@@ -74,8 +74,8 @@ public partial class RestrictedDependencyUseClassifierTests
     [Fact]
     public async Task MethodGroupReference_CountsAsUse()
     {
-        await AnalyzerHarness.WithBaseline(SampleProjectFixture.Site(DependencyUsageType.Injection, SampleProjectFixture.ConsumerSite))
-            .WithConsumer(SampleProjectFixture.ConsumerPreamble + """
+        await AnalyzerHarness.WithServiceAndBaseline(SampleProjectFixture.Site(DependencyUsageType.Injection, SampleProjectFixture.ConsumerSite))
+            .WithConsumer(SampleProjectFixture.ConsumerWithOpenBody + """
                     public Func<User, Task<bool>> Run(User user)
                     {
                         return {|BW0006:_userService.CanAccessPremium|};
@@ -88,7 +88,7 @@ public partial class RestrictedDependencyUseClassifierTests
     [Fact]
     public async Task ImplementationCallingItsOwnSealedMember_InAllowedPath_ReportsNothing()
     {
-        await AnalyzerHarness.WithBaseline()
+        await AnalyzerHarness.WithServiceAndBaseline()
             .WithSource("/repo/src/Core/Services/PremiumUserService.cs", """
                 using System.Threading.Tasks;
                 using Test;
@@ -120,20 +120,16 @@ public partial class RestrictedDependencyUseClassifierTests
         }
         """;
 
-    /// <summary>
-    /// A member row names the type, so changing the parameters or name of the method that holds the
-    /// use, or moving the use to another method of the same type, leaves the row where it was.
-    /// </summary>
     [Theory]
     [InlineData(ParameterAdded)]
     [InlineData(MethodRenamed)]
     [InlineData(UseMovedToAnotherMethod)]
     public async Task GatedMember_ReshapedMethod_ConsumesTheTypesBudget([StringSyntax("C#-test")] string body)
     {
-        await AnalyzerHarness.WithBaseline(
+        await AnalyzerHarness.WithServiceAndBaseline(
                 SampleProjectFixture.Site(DependencyUsageType.Injection, SampleProjectFixture.ConsumerSite),
-                SampleProjectFixture.MemberSite(SampleProjectFixture.CanAccessPremium, SampleProjectFixture.ConsumerSite, count: 1))
-            .WithConsumer(SampleProjectFixture.ConsumerPreamble + body)
+                SampleProjectFixture.MemberSite(SampleProjectFixture.GatedMember, SampleProjectFixture.ConsumerSite, count: 1))
+            .WithConsumer(SampleProjectFixture.ConsumerWithOpenBody + body)
             .RunAsync();
     }
 
@@ -189,11 +185,7 @@ public partial class RestrictedDependencyUseClassifierTests
         }
         """;
 
-    /// <summary>
-    /// A use inside a lambda, local function, anonymous method or query clause is keyed to the type
-    /// that contains it, like any other use. A budget of one passes only when the use is counted
-    /// exactly once: none would leave the row stale and two would exceed it.
-    /// </summary>
+    // A budget of one passes only if the use is counted once: zero leaves the row stale, two exceed it.
     [Theory]
     [InlineData(LambdaBody)]
     [InlineData(LocalFunctionBody)]
@@ -204,23 +196,23 @@ public partial class RestrictedDependencyUseClassifierTests
     [InlineData(ExpressionBodiedPropertyLambda)]
     public async Task GatedMember_UsedInsideNestedFunction_ConsumesTheContainingTypesBudget([StringSyntax("C#-test")] string body)
     {
-        await AnalyzerHarness.WithBaseline(
+        await AnalyzerHarness.WithServiceAndBaseline(
                 SampleProjectFixture.Site(DependencyUsageType.Injection, SampleProjectFixture.ConsumerSite),
-                SampleProjectFixture.MemberSite(SampleProjectFixture.CanAccessPremium, SampleProjectFixture.ConsumerSite, count: 1))
+                SampleProjectFixture.MemberSite(SampleProjectFixture.GatedMember, SampleProjectFixture.ConsumerSite, count: 1))
             .WithConsumer("""
                 using System.Collections.Generic;
                 using System.Linq;
                 using System.Linq.Expressions;
 
-                """ + SampleProjectFixture.ConsumerPreamble + body)
+                """ + SampleProjectFixture.ConsumerWithOpenBody + body)
             .RunAsync();
     }
 
     [Fact]
     public async Task GatedMember_ReachedThroughALambdaParameter_IsAMemberUse()
     {
-        await AnalyzerHarness.WithBaseline(
-                SampleProjectFixture.MemberSite(SampleProjectFixture.CanAccessPremium, SampleProjectFixture.ConsumerSite, count: 1),
+        await AnalyzerHarness.WithServiceAndBaseline(
+                SampleProjectFixture.MemberSite(SampleProjectFixture.GatedMember, SampleProjectFixture.ConsumerSite, count: 1),
                 SampleProjectFixture.Site(DependencyUsageType.Escape, "T:Test.Account"))
             .WithConsumer("""
                 using System.Collections.Generic;
@@ -247,8 +239,8 @@ public partial class RestrictedDependencyUseClassifierTests
     [Fact]
     public async Task GatedMember_UsedInsideLambda_WithoutBudget_IsReportedAtTheUse()
     {
-        await AnalyzerHarness.WithBaseline(SampleProjectFixture.Site(DependencyUsageType.Injection, SampleProjectFixture.ConsumerSite))
-            .WithConsumer(SampleProjectFixture.ConsumerPreamble + """
+        await AnalyzerHarness.WithServiceAndBaseline(SampleProjectFixture.Site(DependencyUsageType.Injection, SampleProjectFixture.ConsumerSite))
+            .WithConsumer(SampleProjectFixture.ConsumerWithOpenBody + """
                     public Task<bool> Run(User user)
                     {
                         Func<Task<bool>> call = () => {|BW0006:_userService.CanAccessPremium(user)|};

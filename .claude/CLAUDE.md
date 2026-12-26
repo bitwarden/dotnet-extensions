@@ -40,6 +40,11 @@ See the [README.md](README.md) for detailed information about each package. Main
 -   Test projects use exact version pinning: `Version="[X.Y.Z]"`
 -   `<Using Include="Xunit" />` for global xUnit usings
 
+### Test Names and Comments
+
+-   Never put an XML comment (`<summary>`, `<remarks>`, `<param>`) on a test method, a test class or any other code in a test project. Intention revealing names and established domain terminology is required for test class names. The same goes for the methods and helpers in them: when a name needs a comment to explain it, rename it.
+-   Write a `//` comment in a test only for a reason the code can't show, such as a runtime behavior the test relies on.
+
 ## Code Style and Conventions
 
 ### C# Language Features
@@ -78,7 +83,7 @@ Before releasing a package or adding a new one, read `docs/release-process.md`.
 ### XML docs and code comments
 
 -   An XML doc says what the member does for its caller: what it returns, what it refuses and when. Keep it accurate and short. A doc that is wrong, or longer than a caller needs, is a defect.
--   Describe each type in a short XML `<summary>`, not in a table in a README. (#493)
+-   Describe each type in a short XML `<summary>`, not in a table in a README. (#493) Test projects are the exception: see [Test Names and Comments](#test-names-and-comments).
 -   Prefer code that needs no `//` comment: a clearer name, a smaller method, a well-named constant.
 -   Behavior a consumer relies on goes in PACKAGE.md, and design a maintainer needs goes in README.md, not in a comment.
 -   When to write a comment at all, and keeping comments and XML docs true after a change, are in `.claude/rules/csharp-code-lessons.md`.

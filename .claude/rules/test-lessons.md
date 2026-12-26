@@ -26,3 +26,4 @@ Reviewers raised each of these on a pull request. Check every test change agains
 
 -   Give each branch and each lookup-table row a case where only that branch decides the outcome, and assert the full message text, not only an id. Check that each test actually reaches the state its name claims. (#514, #380)
 -   Pin every test container image by digest, with its version in a comment: `"rabbitmq@sha256:…"; // 4.4.1`. When a package has a shared definition of an image, use it. (#493)
+-   Don't write XML docs in test projects. Use a `//` only for a reason the code can't show.

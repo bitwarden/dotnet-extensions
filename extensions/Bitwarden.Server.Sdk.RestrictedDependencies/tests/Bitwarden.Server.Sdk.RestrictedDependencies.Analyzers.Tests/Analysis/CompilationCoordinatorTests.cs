@@ -3,10 +3,6 @@ using Microsoft.CodeAnalysis.Testing;
 
 namespace Bitwarden.Server.Sdk.RestrictedDependencies.Analyzers.Tests.Analysis;
 
-/// <summary>
-/// The startup checks the coordinator runs once per compilation, and the mode it routes the end
-/// of the compilation by: enforce reports excess and stale uses, observe reports rows.
-/// </summary>
 public class CompilationCoordinatorTests
 {
     [Fact]
@@ -27,11 +23,6 @@ public class CompilationCoordinatorTests
             .RunAsync();
     }
 
-    /// <summary>
-    /// Observe mode takes both halves of a baseline tool's wiring. A seed list alone — the half an
-    /// .editorconfig can reach, since it cannot touch CompilationOptions.SpecificDiagnosticOptions
-    /// — leaves the build enforcing and is reported, so it cannot be used to stand a project down.
-    /// </summary>
     [Fact]
     public async Task SeedTypesWithoutTheObservationChannel_StaysEnforcing_AndReportsAttributeInvalid()
     {
@@ -44,12 +35,6 @@ public class CompilationCoordinatorTests
                 && d.GetMessage(CultureInfo.InvariantCulture).Contains("stays enforcing", StringComparison.Ordinal));
     }
 
-    /// <summary>
-    /// "Stays enforcing" has to mean it still gates, not just that it says so. The seed here names
-    /// a type this compilation does not restrict: a seed read off the key would make that the whole
-    /// restricted-type set and let the real violation through, while one read off the mode ignores
-    /// it and keeps the committed baselines as the authority.
-    /// </summary>
     [Fact]
     public async Task SeedTypesWithoutTheObservationChannel_StillGatesAgainstTheCommittedBaselines()
     {
@@ -64,10 +49,6 @@ public class CompilationCoordinatorTests
         Assert.Contains(diagnostics, d => d.Id == DiagnosticConstants.Injection);
     }
 
-    /// <summary>
-    /// Analysis on with no baseline supplied gates nothing, so the project that consumes a
-    /// restricted type without one is told rather than silently exempted.
-    /// </summary>
     [Fact]
     public async Task AnalysisEnabled_WithNoBaselineSupplied_ReportsAttributeInvalid()
     {
@@ -84,11 +65,6 @@ public class CompilationCoordinatorTests
             .RunAsync();
     }
 
-    /// <summary>
-    /// The malformed baseline already says what is wrong, and a project that declares no restricted
-    /// type of its own gets no per-type diagnostic to say it either. The no-baseline check must not
-    /// pile a second, misleading BW0015 on top: a baseline was supplied here, it just did not parse.
-    /// </summary>
     [Fact]
     public async Task MalformedBaseline_InAConsumingProject_ReportsOnlyTheMalformedBaseline()
     {
