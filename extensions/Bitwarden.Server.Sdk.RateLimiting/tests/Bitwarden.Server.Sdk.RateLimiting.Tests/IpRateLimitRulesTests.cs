@@ -3,10 +3,6 @@ using static Bitwarden.Server.Sdk.RateLimiting.Tests.IpRateLimitingTests;
 
 namespace Bitwarden.Server.Sdk.RateLimiting.Tests;
 
-/// <summary>
-/// Which rules count a request, in which order and in which bucket: the most restrictive for each period, shortest
-/// period first, a rule for grants left out for another grant, and counting stopped at the first rule over.
-/// </summary>
 public sealed class IpRateLimitRulesTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -136,7 +132,7 @@ public sealed class IpRateLimitRulesTests
     [Fact]
     public async Task Count_StopsAtTheFirstRuleOver()
     {
-        var counters = new Recording();
+        var counters = new RecordingCounters();
         var rules = new IpRateLimitRules([Rule("*", "1h", 10), Rule("*", "1s", 1)], enableEndpointRateLimiting: true);
 
         Assert.Null(await rules.CountAsync(counters, "203.0.113.9", "GET", "/a", cancellationToken: Token));
@@ -149,7 +145,7 @@ public sealed class IpRateLimitRulesTests
     [Fact]
     public async Task Count_ALimitOfZero_RefusesWithoutCounting_AndTheAddressEndsTheBucket()
     {
-        var counters = new Recording();
+        var counters = new RecordingCounters();
         var blocked = new IpRateLimitRules([Rule("get:/z", "1m", 0)], enableEndpointRateLimiting: true);
         var open = new IpRateLimitRules([Rule("get:/z", "1m", 1)], enableEndpointRateLimiting: true);
 
@@ -160,10 +156,7 @@ public sealed class IpRateLimitRulesTests
         Assert.EndsWith("\n203.0.113.9", Assert.Single(counters.Buckets), StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// Counts in memory, recording each count's bucket and period.
-    /// </summary>
-    private sealed class Recording : IRateLimitCounters
+    private sealed class RecordingCounters : IRateLimitCounters
     {
         private readonly MemoryRateLimitCounters _inner = new(new FakeTimeProvider());
 

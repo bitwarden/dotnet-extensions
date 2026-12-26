@@ -39,7 +39,7 @@ public sealed class IpRateLimitingTests
     [Fact]
     public async Task AServicesOwnRefusal_WritesTheBody()
     {
-        var limits = Limits(new IpRateLimitOptions { GeneralRules = [Rule("post:*", "1s", 1)] }, refusal: new TextRefusal());
+        var limits = Limits(new IpRateLimitOptions { GeneralRules = [Rule("post:*", "1s", 1)] }, refusal: new PlainTextRefusal());
 
         Assert.Equal(200, await Send(limits, "POST", "/a"));
         var http = Request("POST", "/a", Browser);
@@ -222,7 +222,7 @@ public sealed class IpRateLimitingTests
     {
         var limits = Limits(Rule("post:/connect/token", "1m", 5));
         var http = Request("POST", "/connect/token", Browser, "grant_type=password&username=a");
-        var body = new FailingBody(new IOException("The limiter read the body."));
+        var body = new UnreadableBody(new IOException("The limiter read the body."));
         http.Request.Body = body;
 
         await new IpRateLimitMiddleware(_ => Task.CompletedTask, limits).InvokeAsync(http);
@@ -288,7 +288,7 @@ public sealed class IpRateLimitingTests
         var limits = Limits(rule);
 
         var http = Request("POST", "/connect/token", Browser, "grant_type=password");
-        http.Request.Body = new FailingBody(refused
+        http.Request.Body = new UnreadableBody(refused
             ? new BadHttpRequestException("Request body too large.", StatusCodes.Status413PayloadTooLarge)
             : new IOException("The client disconnected."));
         var answered = false;
@@ -625,14 +625,11 @@ public sealed class IpRateLimitingTests
     internal static IpRateLimiting Limits(IpRateLimitOptions options, bool selfHosted = false, IIpRateLimitRefusal? refusal = null, IRateLimitCounters? counters = null) =>
         new(
             Options.Create(options),
-            new Install(selfHosted),
+            new FakeBitwardenEnvironment(selfHosted),
             refusal ?? new PlatformIpRateLimitRefusal(),
             counters ?? new MemoryRateLimitCounters(new FakeTimeProvider()),
             NullLogger<IpRateLimiting>.Instance);
 
-    /// <summary>
-    /// Forms that name no single <c>grant_type</c>.
-    /// </summary>
     public sealed class FormsNamingNoSingleGrant : TheoryData<string>
     {
         public FormsNamingNoSingleGrant()
@@ -656,10 +653,7 @@ public sealed class IpRateLimitingTests
         }
     }
 
-    /// <summary>
-    /// An install, self-hosted or in Bitwarden's cloud.
-    /// </summary>
-    private sealed class Install(bool selfHosted) : IBitwardenEnvironment
+    private sealed class FakeBitwardenEnvironment(bool selfHosted) : IBitwardenEnvironment
     {
         public string Version => "1.0.0";
 
@@ -670,9 +664,6 @@ public sealed class IpRateLimitingTests
         public string? SelfHostFlavor => selfHosted ? "test" : null;
     }
 
-    /// <summary>
-    /// Counts in memory, and records each count's period.
-    /// </summary>
     private sealed class RecordingCounters(TimeProvider time) : IRateLimitCounters
     {
         private readonly MemoryRateLimitCounters _inner = new(time);
@@ -686,18 +677,12 @@ public sealed class IpRateLimitingTests
         }
     }
 
-    /// <summary>
-    /// A service's own refusal body: the sentence alone, as text.
-    /// </summary>
-    private sealed class TextRefusal : IIpRateLimitRefusal
+    private sealed class PlainTextRefusal : IIpRateLimitRefusal
     {
         public Task WriteAsync(HttpContext http, string message) => http.Response.WriteAsync(message);
     }
 
-    /// <summary>
-    /// A request body whose every read fails.
-    /// </summary>
-    private sealed class FailingBody(Exception failure) : Stream
+    private sealed class UnreadableBody(Exception failure) : Stream
     {
         public override bool CanRead => true;
 

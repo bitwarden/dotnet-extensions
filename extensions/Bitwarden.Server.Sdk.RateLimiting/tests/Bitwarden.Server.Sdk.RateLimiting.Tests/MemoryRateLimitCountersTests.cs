@@ -3,10 +3,6 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace Bitwarden.Server.Sdk.RateLimiting.Tests;
 
-/// <summary>
-/// Counts in this process's memory: a fixed window per bucket that opens with its first request and lasts its
-/// period, at least one request allowed in each, and an exact count under concurrent requests.
-/// </summary>
 public sealed class MemoryRateLimitCountersTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -74,7 +70,7 @@ public sealed class MemoryRateLimitCountersTests
     {
         var time = new FakeTimeProvider();
         using var counters = new MemoryRateLimitCounters(time);
-        var bucket = await CountOnce(counters);
+        var bucket = await CountInUnreferencedBucket(counters);
 
         time.Advance(TimeSpan.FromMinutes(2));
         Assert.True(await counters.TryTakeAsync("other", 1, TimeSpan.FromSeconds(1), Token));
@@ -96,11 +92,9 @@ public sealed class MemoryRateLimitCountersTests
         Assert.True(await counters.TryTakeAsync("bucket", 1, TimeSpan.FromMinutes(1), Token));
     }
 
-    /// <summary>
-    /// Counts once in a bucket no one else holds; the bucket is reachable afterwards only through the counters.
-    /// </summary>
+    // Not inlined, so no local in the caller keeps the bucket alive when the test forces a collection.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static async Task<WeakReference<string>> CountOnce(MemoryRateLimitCounters counters)
+    private static async Task<WeakReference<string>> CountInUnreferencedBucket(MemoryRateLimitCounters counters)
     {
         var bucket = string.Concat("bucket-", Guid.NewGuid().ToString("N"));
         Assert.True(await counters.TryTakeAsync(bucket, 1, TimeSpan.FromSeconds(1), Token));

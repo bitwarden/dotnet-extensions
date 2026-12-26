@@ -2,10 +2,6 @@ using Microsoft.Extensions.Configuration;
 
 namespace Bitwarden.Server.Sdk.RateLimiting.Tests;
 
-/// <summary>
-/// Shared counting's settings: on once a connection string is given, and Redis set aside after 10 failures within
-/// 120 seconds unless configured otherwise.
-/// </summary>
 public sealed class DistributedIpRateLimitingOptionsTests
 {
     [Fact]

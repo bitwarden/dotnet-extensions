@@ -12,11 +12,6 @@ using static Bitwarden.Server.Sdk.RateLimiting.Tests.IpRateLimitingTests;
 
 namespace Bitwarden.Server.Sdk.RateLimiting.Tests;
 
-/// <summary>
-/// Counts kept in Redis (<c>globalSettings:distributedIpRateLimiting</c>): every instance of a service counts an
-/// address against one allowance, under the service's own keys, holding no address; while Redis is away, limiting is
-/// skipped, and no request is refused for Redis's sake.
-/// </summary>
 public sealed class RedisRateLimitCountersTests(RateLimitRedisFixture redis) : IClassFixture<RateLimitRedisFixture>
 {
     private static readonly CacheSecret Secret = new(Enumerable.Repeat((byte)1, CacheSecret.Length).ToArray());
@@ -336,9 +331,6 @@ public sealed class RedisRateLimitCountersTests(RateLimitRedisFixture redis) : I
         public void Advance(TimeSpan by) => _now += by;
     }
 
-    /// <summary>
-    /// A Redis whose every script fails (times out unless asked otherwise), connected unless asked otherwise.
-    /// </summary>
     public class FailingRedis : DispatchProxy
     {
         public int Calls;

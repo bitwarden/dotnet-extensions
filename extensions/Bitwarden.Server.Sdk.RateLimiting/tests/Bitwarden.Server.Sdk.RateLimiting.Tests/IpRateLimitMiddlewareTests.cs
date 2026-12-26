@@ -4,9 +4,6 @@ using static Bitwarden.Server.Sdk.RateLimiting.Tests.IpRateLimitingTests;
 
 namespace Bitwarden.Server.Sdk.RateLimiting.Tests;
 
-/// <summary>
-/// The middleware hands a request within its limits on, and answers one over them itself, so nothing after it runs.
-/// </summary>
 public sealed class IpRateLimitMiddlewareTests
 {
     [Fact]
