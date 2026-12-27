@@ -138,6 +138,65 @@ Run it and open its address: `/` redirects to the documentation UI. Every operat
 documentation and health probes answers `401` until the caller sends a token from the Identity
 service named in `Authentication:Schemes:Bearer:Authority`.
 
+## Run several services in one process
+
+For the smallest installs, `SingleProcessHost` runs several services in one process, each in its own DI container,
+behind one web server. A service is written as usual and doesn't know it shares the process. The host builds each
+service through its normal startup, gives it its own settings, and passes each request to the service listening on
+the port it arrived on.
+
+In `Program.cs`:
+
+```csharp
+using Bitwarden.Server.Sdk.Service.SingleProcess;
+using Microsoft.Extensions.Configuration;
+
+await using var host = SingleProcessHost.Build(
+    args,
+    [
+        new SingleProcessService(new IdentityService(args), settings => settings.AddJsonFile("identity.json")),
+        new SingleProcessService(new VaultService(args), settings => settings.AddJsonFile("vault.json")),
+    ]);
+
+await host.RunAsync();
+```
+
+- **Give each service its own settings.** Give each its own source, such as its own settings file, which wins over
+  the service's own sources. Every service also reads the process environment, the process arguments and the
+  `appsettings*.json` files in the content root, so keep there only what every service shares.
+- **Each service listens on its own fixed ports,** where its settings say (`Kestrel:Endpoints`, `urls`, or
+  `http_ports` and `https_ports`). Port 0 is refused. An HTTPS address serves the service's own certificate (its
+  endpoint's, `Tls:ServerCertificate`, or `Kestrel:Certificates:Default`), taken only from the service's own
+  settings: one with none there is refused, even when the shared settings hold one, since any service could
+  answer with that.
+- **Every service is built before any starts,** so a service's subscriptions and command queues exist before another
+  sends. The web server starts before the services, so a service that calls another as it starts reaches it: each
+  service is served once it has started, and until then its requests get 503.
+- **The `compose` callback**, `SingleProcessHost.Build`'s third argument, runs on each service's registrations after
+  the service's own: share one instance among the services there, as `(services, _) => services.AddSingleton(shared)`.
+- **A service that fails to start stops every service already started,** and the host fails with its error. A
+  service that stops on its own stops the host. Stopping cuts off requests still open after the shutdown timeout
+  (`shutdownTimeoutSeconds`, 30 by default).
+
+```mermaid
+sequenceDiagram
+    participant Host as Single-process host
+    participant Identity as Identity service
+    participant Vault as Vault service
+    participant Server as Web server
+    Host->>Identity: Build, with its own settings
+    Host->>Vault: Build, with its own settings
+    Host->>Server: Start, on every service's addresses
+    par Every service at once
+        Host->>Identity: Start
+    and
+        Host->>Vault: Start
+        Vault->>Server: A call to Identity, as Vault starts
+        Server-->>Vault: 503 until Identity has started
+    end
+    Server->>Vault: A request on Vault's port
+```
+
 ## Gotchas and constraints
 
 - **Declare an operation whose writes span services.** `Service` notices an operation that writes to
