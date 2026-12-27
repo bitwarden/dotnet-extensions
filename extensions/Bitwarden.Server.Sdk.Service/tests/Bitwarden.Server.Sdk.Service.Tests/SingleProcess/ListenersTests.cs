@@ -5,11 +5,6 @@ using Microsoft.Extensions.Configuration;
 
 namespace Bitwarden.Server.Sdk.Service.Tests.SingleProcess;
 
-/// <summary>
-/// Each HTTPS endpoint gets its own service's certificate, chosen as the service's own server chooses it: the
-/// endpoint's own, else <c>Tls:ServerCertificate</c>, else <c>Kestrel:Certificates:Default</c>; never another's, and
-/// never one from settings every service in the process reads.
-/// </summary>
 public sealed class ListenersTests
 {
     [Fact]

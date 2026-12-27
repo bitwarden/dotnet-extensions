@@ -16,10 +16,6 @@ using Microsoft.Extensions.Logging;
 
 namespace Bitwarden.Server.Sdk.Service.Tests.SingleProcess;
 
-/// <summary>
-/// Several services in one process, each in its own container, behind one web server that passes each request to the
-/// service listening on its port.
-/// </summary>
 public sealed class SingleProcessHostTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -541,9 +537,6 @@ public sealed class SingleProcessHostTests
         }
     }
 
-    /// <summary>
-    /// A type every probe registers, each with its own name.
-    /// </summary>
     public sealed record Marker(string Name);
 
     private sealed class ProbeService(
