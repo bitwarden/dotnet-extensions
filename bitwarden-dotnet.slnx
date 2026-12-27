@@ -178,6 +178,10 @@
   <Folder Name="/extensions/Bitwarden.Server.Sdk.Service/">
     <Project Path="extensions/Bitwarden.Server.Sdk.Service/src/Bitwarden.Server.Sdk.Service.csproj" />
   </Folder>
+  <Folder Name="/extensions/Bitwarden.Server.Sdk.Service/tests/">
+    <Project Path="extensions/Bitwarden.Server.Sdk.Service/tests/Bitwarden.Server.Sdk.Service.MinimalApi.Tests/Bitwarden.Server.Sdk.Service.MinimalApi.Tests.csproj" />
+    <Project Path="extensions/Bitwarden.Server.Sdk.Service/tests/Bitwarden.Server.Sdk.Service.Tests/Bitwarden.Server.Sdk.Service.Tests.csproj" />
+  </Folder>
   <Folder Name="/extensions/Bitwarden.Server.Sdk.Service.Abstractions/">
     <Project Path="extensions/Bitwarden.Server.Sdk.Service.Abstractions/src/Bitwarden.Server.Sdk.Service.Abstractions.csproj" />
   </Folder>

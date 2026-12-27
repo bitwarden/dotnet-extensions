@@ -2,6 +2,20 @@
   "version": 1,
   "dependencies": {
     "net10.0": {
+      "Bitwarden.Server.Sdk.Authorization": {
+        "type": "Direct",
+        "requested": "[0.3.0, )",
+        "resolved": "0.3.0",
+        "contentHash": "1c8zjkQSRCDjORO4v6XPAUNTebzv7z/b5qhBsOlD08i4s393UWd7137cVmRy5EtzlK6AEtAWcOYN0sY5Sk8EpQ==",
+        "dependencies": {
+          "Bitwarden.Server.Sdk.Authentication": "0.6.0",
+          "Bitwarden.Server.Sdk.Context": "0.1.0",
+          "Bitwarden.Server.Sdk.Errors": "0.1.0",
+          "Microsoft.Bcl.Cryptography": "10.0.16",
+          "Microsoft.IdentityModel.Protocols.OpenIdConnect": "8.23.0",
+          "System.IdentityModel.Tokens.Jwt": "8.23.0"
+        }
+      },
       "Bitwarden.Server.Sdk.Context": {
         "type": "Direct",
         "requested": "[0.1.0, )",
@@ -109,17 +123,6 @@
         "dependencies": {
           "Microsoft.IdentityModel.JsonWebTokens": "8.23.0",
           "Microsoft.IdentityModel.Tokens": "8.23.0"
-        }
-      },
-      "bitwarden.server.sdk.authorization": {
-        "type": "Project",
-        "dependencies": {
-          "Bitwarden.Server.Sdk.Authentication": "[0.6.0, )",
-          "Bitwarden.Server.Sdk.Context": "[0.1.0, )",
-          "Bitwarden.Server.Sdk.Errors": "[0.1.0, )",
-          "Microsoft.Bcl.Cryptography": "[10.0.16, )",
-          "Microsoft.IdentityModel.Protocols.OpenIdConnect": "[8.23.0, )",
-          "System.IdentityModel.Tokens.Jwt": "[8.23.0, )"
         }
       }
     }
