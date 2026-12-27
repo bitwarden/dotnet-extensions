@@ -12,9 +12,6 @@ using SecurityClaim = System.Security.Claims.Claim;
 
 namespace Bitwarden.Server.Sdk.Idempotency.Tests;
 
-/// <summary>
-/// The middleware in a host, built from what <c>AddIdempotencyKeys</c> registers, over a mapped operation.
-/// </summary>
 public sealed class IdempotencyApplicationBuilderExtensionsTests
 {
     [Fact]

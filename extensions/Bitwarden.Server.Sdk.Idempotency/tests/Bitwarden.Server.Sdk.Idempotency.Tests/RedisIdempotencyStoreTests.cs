@@ -6,10 +6,6 @@ using StackExchange.Redis;
 
 namespace Bitwarden.Server.Sdk.Idempotency.Tests;
 
-/// <summary>
-/// Keys in the service cache: one record per key across every instance of a service, a claim atomic, and an outage
-/// never stopping a write.
-/// </summary>
 public sealed class RedisIdempotencyStoreTests(IdempotencyRedisFixture redis) : IClassFixture<IdempotencyRedisFixture>
 {
     [Fact]
@@ -195,9 +191,6 @@ public sealed class RedisIdempotencyStoreTests(IdempotencyRedisFixture redis) : 
         new TimeoutException("The test Redis timed out."),
     ];
 
-    /// <summary>
-    /// A store on a connection that is up, whose every command fails with <paramref name="failure"/>.
-    /// </summary>
     private static RedisIdempotencyStore Failing(Exception failure)
     {
         var database = Intercepting<IDatabase>.Over(null, (method, args, forward) => method.ReturnType.IsGenericType
@@ -219,9 +212,6 @@ public sealed class RedisIdempotencyStoreTests(IdempotencyRedisFixture redis) : 
             _ => forward(),
         });
 
-    /// <summary>
-    /// A store on the test Redis whose database is <paramref name="wrap"/>ped, once its connection is up.
-    /// </summary>
     private RedisIdempotencyStore Store(Func<IDatabase, IDatabase> wrap)
     {
         var connect = RedisIdempotencyStore.Connect(redis.ConnectionString);
@@ -232,9 +222,7 @@ public sealed class RedisIdempotencyStoreTests(IdempotencyRedisFixture redis) : 
             NullLogger<RedisIdempotencyStore>.Instance));
     }
 
-    /// <summary>
-    /// A store whose connection is up: under load the first command can find it still connecting.
-    /// </summary>
+    // Under load, the first command can find the connection still connecting.
     private RedisIdempotencyStore Store() =>
         Warm(new RedisIdempotencyStore(RedisIdempotencyStore.Connect(redis.ConnectionString), NullLogger<RedisIdempotencyStore>.Instance));
 
@@ -254,10 +242,6 @@ public sealed class RedisIdempotencyStoreTests(IdempotencyRedisFixture redis) : 
 
     private IDatabase Database() => redis.Database;
 
-    /// <summary>
-    /// An <typeparamref name="T"/> that passes each call to <c>intercept</c>, which answers it or forwards it to the
-    /// inner one (none: forwarding fails).
-    /// </summary>
     public class Intercepting<T> : DispatchProxy
         where T : class
     {

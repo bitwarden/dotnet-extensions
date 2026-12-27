@@ -4,11 +4,7 @@ using StackExchange.Redis;
 
 namespace Bitwarden.Server.Sdk.Idempotency.Tests;
 
-/// <summary>
-/// A Redis of its own for the idempotency keys, and one connection to it that the tests read through, opened once and
-/// closed before the container: under the whole suite's load, reads through a connection opened per read and never
-/// closed failed inside the Redis client.
-/// </summary>
+// One shared connection: under the whole suite's load, opening one per read failed inside the Redis client.
 public sealed class IdempotencyRedisFixture : IAsyncLifetime
 {
     private const int InnerRedisPort = 6379;

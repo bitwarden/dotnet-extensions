@@ -2,9 +2,6 @@ using Microsoft.Extensions.Logging;
 
 namespace Bitwarden.Server.Sdk.Idempotency.Tests;
 
-/// <summary>
-/// Keeps each entry logged.
-/// </summary>
 internal sealed class RecordingLogger<T> : ILogger<T>
 {
     public List<(LogLevel Level, string Message)> Recorded { get; } = [];

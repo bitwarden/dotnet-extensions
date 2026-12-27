@@ -13,11 +13,6 @@ using SecurityClaim = System.Security.Claims.Claim;
 
 namespace Bitwarden.Server.Sdk.Idempotency.Tests;
 
-/// <summary>
-/// A write another service sends with an <c>Idempotency-Key</c> is done at most once: a repeat is answered with the
-/// first answer, a repeat with another request is refused 422, one while the first runs 409. A browser's write, and a
-/// write to an operation that doesn't accept keys, run every time.
-/// </summary>
 public sealed class IdempotentWritesTests
 {
     private const string Service = "widget-service";
@@ -782,9 +777,6 @@ public sealed class IdempotentWritesTests
         return document.RootElement.GetProperty("errors")[0].GetProperty("detail").GetString();
     }
 
-    /// <summary>
-    /// The operation behind the middleware: it counts its runs, reads the body, and answers as a create would.
-    /// </summary>
     private sealed class Operation
     {
         public const string Request = "{\"name\":\"widget\"}";
@@ -819,9 +811,6 @@ public sealed class IdempotentWritesTests
         }
     }
 
-    /// <summary>
-    /// A store that counts what the middleware asks of it, and passes it on.
-    /// </summary>
     private sealed class RecordingStore(IIdempotencyStore inner) : IIdempotencyStore
     {
         public int Claims { get; private set; }

@@ -1,9 +1,5 @@
 namespace Bitwarden.Server.Sdk.Idempotency.Tests;
 
-/// <summary>
-/// Keys held in this process: a claim holds its key until its lease ends, an answer for its retention, a release lets
-/// go only of the write's own pending record, and the store is bounded.
-/// </summary>
 public sealed class MemoryIdempotencyStoreTests
 {
     private static readonly TimeSpan Lease = TimeSpan.FromMinutes(2);

@@ -2,9 +2,6 @@ using Microsoft.Extensions.Logging;
 
 namespace Bitwarden.Server.Sdk.Idempotency.Tests;
 
-/// <summary>
-/// A Redis connection without a persisted key ring is refused outside Development and warned about in it.
-/// </summary>
 public sealed class SharedKeyRingCheckTests
 {
     private const string Redis = "localhost:6379,user=shelf-service,password=secret-value";

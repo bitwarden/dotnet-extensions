@@ -7,10 +7,6 @@ using Microsoft.Extensions.Options;
 
 namespace Bitwarden.Server.Sdk.Idempotency.Tests;
 
-/// <summary>
-/// Records are kept in Redis only when it is configured and every instance can open what another sealed; otherwise in
-/// this process.
-/// </summary>
 public sealed class IdempotencyServiceCollectionExtensionsTests
 {
     // An address nothing listens on: the Redis store connects on first use, never at registration.

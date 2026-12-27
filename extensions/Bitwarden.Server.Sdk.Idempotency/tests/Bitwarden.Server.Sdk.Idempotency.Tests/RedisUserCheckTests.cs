@@ -1,10 +1,5 @@
 namespace Bitwarden.Server.Sdk.Idempotency.Tests;
 
-/// <summary>
-/// Connected as Redis's default user, any holder of the connection could claim the service's keys or overwrite its
-/// records: outside Development the host refuses an idempotency connection that names no user of the service's own,
-/// never echoing the string.
-/// </summary>
 public sealed class RedisUserCheckTests
 {
     private const string Setting = IdempotencyOptions.RedisConfigurationKey;

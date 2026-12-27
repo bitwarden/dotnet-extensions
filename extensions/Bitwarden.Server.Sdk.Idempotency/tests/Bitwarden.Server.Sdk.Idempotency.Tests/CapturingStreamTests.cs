@@ -1,9 +1,5 @@
 namespace Bitwarden.Server.Sdk.Idempotency.Tests;
 
-/// <summary>
-/// The response stream a recorded write runs against: everything reaches the caller, and a copy is kept until the
-/// answer passes the limit, when the copy is dropped for good.
-/// </summary>
 public sealed class CapturingStreamTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
