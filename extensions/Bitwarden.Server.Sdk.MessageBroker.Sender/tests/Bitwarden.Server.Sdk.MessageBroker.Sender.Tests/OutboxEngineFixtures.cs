@@ -9,9 +9,6 @@ namespace Bitwarden.Server.Sdk.MessageBroker.Sender.Tests;
 
 public abstract class OutboxEngineFixture : IAsyncLifetime
 {
-    /// <summary>
-    /// A context on its own connection, outside any instance's container.
-    /// </summary>
     public ShopContext Database()
     {
         var options = new DbContextOptionsBuilder<ShopContext>();
@@ -40,9 +37,7 @@ public abstract class OutboxEngineFixture : IAsyncLifetime
     protected abstract void ConfigureEngine(DbContextOptionsBuilder options);
 }
 
-/// <summary>
-/// SQL Server, configured to retry transient failures, as a cloud deployment is.
-/// </summary>
+// Retries transient failures, as a cloud deployment does.
 public sealed class SqlServerOutboxFixture : OutboxEngineFixture
 {
     private readonly MsSqlContainer _container = new MsSqlBuilder().WithImage("mcr.microsoft.com/mssql/server:2022-latest").Build();
@@ -67,9 +62,7 @@ public sealed class PostgreSqlOutboxFixture : OutboxEngineFixture
         options.UseNpgsql(_container.GetConnectionString());
 }
 
-/// <remarks>
-/// Microting's fork of Pomelo, the MySQL provider Bitwarden's server uses, whose own releases stop at EF Core 9.
-/// </remarks>
+// Microting's fork, because Pomelo's own releases stop at EF Core 9.
 public sealed class MySqlOutboxFixture : OutboxEngineFixture
 {
     private readonly MySqlContainer _container = new MySqlBuilder().WithImage("mysql:8.4").Build();

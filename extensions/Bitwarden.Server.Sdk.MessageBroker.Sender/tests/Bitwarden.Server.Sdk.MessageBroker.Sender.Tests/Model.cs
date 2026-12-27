@@ -96,9 +96,7 @@ public sealed class ReserveStockHandler(StockReservations reservations) : IMessa
     }
 }
 
-/// <summary>
-/// A type no test registers through the outbox.
-/// </summary>
+// No test registers this type through the outbox.
 public sealed record RefundIssued(int OrderId) : RefundIssuedPayload.ISole;
 
 public class RefundIssuedPayload : Payload<RefundIssuedPayload, RefundIssued, RefundIssued>, IPayloadVariants<RefundIssuedPayload>, IPayloadWireName<RefundIssuedPayload>
@@ -107,9 +105,6 @@ public class RefundIssuedPayload : Payload<RefundIssuedPayload, RefundIssued, Re
     public static IReadOnlyList<(Type, string)> Variants => [(typeof(RefundIssued), "v1")];
 }
 
-/// <summary>
-/// Another payload under <see cref="SendReceiptPayload"/>'s name.
-/// </summary>
 public sealed record ImpostorReceipt(string Note) : ImpostorReceiptPayload.ISole;
 
 public class ImpostorReceiptPayload : Payload<ImpostorReceiptPayload, ImpostorReceipt, ImpostorReceipt>, IPayloadVariants<ImpostorReceiptPayload>, IPayloadWireName<ImpostorReceiptPayload>

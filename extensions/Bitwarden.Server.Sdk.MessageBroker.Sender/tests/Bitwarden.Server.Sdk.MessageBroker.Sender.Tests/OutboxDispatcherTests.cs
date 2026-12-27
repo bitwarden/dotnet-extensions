@@ -143,9 +143,6 @@ public sealed class OutboxDispatcherTests : IAsyncDisposable
         Assert.Single(logs.Messages);
     }
 
-    /// <summary>
-    /// The dispatcher's warnings about messages it has no route for.
-    /// </summary>
     private sealed class WarningLog : ILoggerProvider
     {
         public ConcurrentQueue<string> Messages { get; } = new();

@@ -15,9 +15,6 @@ public sealed class OutboxHealthCheckTests : IAsyncLifetime
 
     public ValueTask DisposeAsync() => _outbox.DisposeAsync();
 
-    /// <summary>
-    /// An instance whose backlog is counted afresh every time, with health checks.
-    /// </summary>
     internal static Task<IHost> BuildHealthHostAsync(OutboxTestHost outbox) => outbox.BuildAsync(services =>
     {
         services.Configure<MessageOutboxOptions>(o => o.BacklogSampleInterval = TimeSpan.Zero);
@@ -200,9 +197,7 @@ public sealed class OutboxHealthCheckTests : IAsyncLifetime
             ToTheMinute(result.Description));
     }
 
-    /// <summary>
-    /// The description with each lateness's seconds zeroed, as the clock moves on between insert and check.
-    /// </summary>
+    // The clock moves on between the insert and the check.
     internal static string? ToTheMinute(string? description) =>
         description is null ? null : System.Text.RegularExpressions.Regex.Replace(description, @"(\d+\.\d\d:\d\d):\d\d(\.\d+)? late", "$1:00 late");
 }

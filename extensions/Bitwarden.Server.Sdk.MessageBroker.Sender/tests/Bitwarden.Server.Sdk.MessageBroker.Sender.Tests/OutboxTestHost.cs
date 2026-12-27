@@ -6,10 +6,6 @@ using Microsoft.Extensions.Hosting;
 
 namespace Bitwarden.Server.Sdk.MessageBroker.Sender.Tests;
 
-/// <summary>
-/// Instances of a service with an outbox, all on one SQLite database in memory and the in-memory
-/// broker unless the settings name another.
-/// </summary>
 internal sealed class OutboxTestHost : IAsyncDisposable
 {
     public const string Topic = "shop.events";
@@ -21,11 +17,6 @@ internal sealed class OutboxTestHost : IAsyncDisposable
 
     public SqliteConnection Connection { get; } = new("DataSource=:memory:");
 
-    /// <summary>
-    /// Builds an instance and creates the database's tables. Its dispatcher polls every 50 ms
-    /// once started; settings under <c>MessageOutbox</c> bind <see cref="MessageOutboxOptions"/>,
-    /// and the rest <see cref="MessagingOptions"/>.
-    /// </summary>
     public async Task<IHost> BuildAsync(
         Action<IServiceCollection>? configure = null,
         bool start = false,
