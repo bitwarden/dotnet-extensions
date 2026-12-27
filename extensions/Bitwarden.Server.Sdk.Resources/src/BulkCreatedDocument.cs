@@ -42,7 +42,7 @@ public sealed record BulkCreatedDocument<T> where T : Resource
     /// attributes, which is where the standards put a local identifier.
     /// </remarks>
     [JsonIgnore]
-    public IReadOnlyList<string?>? Lids { get; init; }
+    public IReadOnlyList<string?>? LocalIds { get; init; }
 
     /// <summary>
     /// Answers a bulk create with what it made.
@@ -67,7 +67,7 @@ public sealed record BulkCreatedDocument<T> where T : Resource
         {
             Data = created,
             Meta = new Dictionary<string, object?> { ["affectedCount"] = created.Count },
-            Lids = request.Lids,
+            LocalIds = request.LocalIds,
         };
     }
 }

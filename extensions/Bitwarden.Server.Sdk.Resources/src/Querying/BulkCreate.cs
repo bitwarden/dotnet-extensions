@@ -15,7 +15,7 @@ namespace Bitwarden.Server.Sdk.Resources.Querying;
 /// Each item may carry a <c>lid</c>, a local identifier the caller chose, beside its
 /// <c>type</c>. The standards allow one so a caller can correlate what
 /// came back with what it sent, and require an API that accepts it to echo it on the created
-/// resource. It is read off the item here and kept in <see cref="Lids"/> rather than put on
+/// resource. It is read off the item here and kept in <see cref="LocalIds"/> rather than put on
 /// <see cref="Resource"/>, because it means something only for the length of one bulk create
 /// and every other resource in the platform would otherwise publish a field that is never set.
 /// Answer with <see cref="BulkCreatedDocument{T}.For"/> and it goes back on each created
@@ -38,7 +38,7 @@ public sealed record BulkCreate<T> where T : Resource
     /// that two items share: a duplicated local identifier correlates nothing.
     /// </remarks>
     [JsonIgnore]
-    public IReadOnlyList<string?> Lids { get; internal set; } = [];
+    public IReadOnlyList<string?> LocalIds { get; internal set; } = [];
 
     /// <inheritdoc cref="BulkTargeting{T}.Atomicity"/>
     [JsonIgnore]
@@ -48,5 +48,5 @@ public sealed record BulkCreate<T> where T : Resource
     /// The <c>lid</c> the item at a position carried, or null.
     /// </summary>
     /// <param name="index">Which item, from zero.</param>
-    public string? LidAt(int index) => index < Lids.Count ? Lids[index] : null;
+    public string? LocalIdAt(int index) => index < LocalIds.Count ? LocalIds[index] : null;
 }

@@ -9,10 +9,10 @@ namespace Bitwarden.Server.Sdk.Resources.Tests;
 public sealed class BulkCreatedDocumentTests
 {
     [Fact]
-    public void For_OneMadeForEach_CountsThemAndKeepsTheLids()
+    public void For_OneMadeForEach_CountsThemAndKeepsTheLocalIds()
     {
         var request = new BulkCreate<Widget> { Data = [new Widget(), new Widget()] };
-        request.Lids = ["one", null];
+        request.LocalIds = ["one", null];
         Widget[] created = [new Widget { Id = "1" }, new Widget { Id = "2" }];
 
         var actual = BulkCreatedDocument<Widget>.For(request, created);
@@ -20,7 +20,7 @@ public sealed class BulkCreatedDocumentTests
         Assert.Same(created, actual.Data);
         Assert.Equal(2, Assert.Single(actual.Meta!, entry => entry.Key == "affectedCount").Value);
         Assert.Single(actual.Meta!);
-        Assert.Equal(["one", null], actual.Lids);
+        Assert.Equal(["one", null], actual.LocalIds);
     }
 
     // Anything but one for one is a bug in the operation, caught before it reaches a caller.
