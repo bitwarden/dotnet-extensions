@@ -43,13 +43,13 @@ public class SdkListDeploymentFilesTests
     {
         using var d = CreateProject()
             .WithFile("D.cs", "public class D {}")
-            .Save();
+            .WriteWithoutBuilding();
         using var b = CreateProject()
             .WithItem("ProjectReference", d.ProjectPath)
-            .Save();
+            .WriteWithoutBuilding();
         using var c = CreateProject()
             .WithItem("ProjectReference", d.ProjectPath)
-            .Save();
+            .WriteWithoutBuilding();
         using var a = CreateProject()
             .WithItem("ProjectReference", b.ProjectPath)
             .WithItem("ProjectReference", c.ProjectPath);
@@ -67,7 +67,7 @@ public class SdkListDeploymentFilesTests
     {
         using var lib = CreateProject()
             .WithFile("LibClass.cs", "public class LibClass {}")
-            .Save();
+            .WriteWithoutBuilding();
         using var app = CreateProject()
             .WithFile("AppClass.cs", "public class AppClass {}")
             .WithItem("ProjectReference", lib.ProjectPath);
@@ -102,7 +102,7 @@ public class SdkListDeploymentFilesTests
     {
         using var lib = CreateProject();
         var plainProjectPath = CreatePlainProject(lib.Directory);
-        lib.WithItem("ProjectReference", plainProjectPath).Save();
+        lib.WithItem("ProjectReference", plainProjectPath).WriteWithoutBuilding();
         using var app = CreateProject()
             .WithItem("ProjectReference", lib.ProjectPath);
 
@@ -276,13 +276,13 @@ public class SdkListDeploymentFilesTests
     {
         using var d = CreateProject()
             .WithFile("D.cs", "public class D {}")
-            .Save();
+            .WriteWithoutBuilding();
         using var b = CreateProject()
             .WithItem("ProjectReference", d.ProjectPath)
-            .Save();
+            .WriteWithoutBuilding();
         using var c = CreateProject()
             .WithItem("ProjectReference", d.ProjectPath)
-            .Save();
+            .WriteWithoutBuilding();
         using var a = CreateProject()
             .WithItem("ProjectReference", b.ProjectPath)
             .WithItem("ProjectReference", c.ProjectPath);

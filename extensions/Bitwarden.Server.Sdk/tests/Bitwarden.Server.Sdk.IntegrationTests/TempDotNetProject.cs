@@ -9,12 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Bitwarden.Server.Sdk.IntegrationTests;
 
-/// <summary>
-/// Creates a temporary .NET project directory and drives builds out-of-process via the
-/// dotnet CLI. This avoids in-process MSBuild version conflicts that arise when multiple
-/// SDK versions are installed on the same machine (e.g. the preinstalled SDK on CI plus
-/// the pinned SDK added by actions/setup-dotnet).
-/// </summary>
+// Builds run through the dotnet CLI, because in-process MSBuild breaks when several SDK versions are installed, as on CI.
 internal sealed class TempDotNetProject : IDisposable
 {
     private const string TargetFramework = "net10.0";
@@ -22,11 +17,6 @@ internal sealed class TempDotNetProject : IDisposable
     private static readonly string ThisAssemblyDirectory =
         Path.GetDirectoryName(typeof(TempDotNetProject).Assembly.Location)!;
 
-    /// <summary>
-    /// Locally built NuGet packages discovered from the repo's package projects.
-    /// These are copied into each project's local feed so that the temp project can
-    /// pick up an in-development version when <c>Sdk.targets</c> references that version.
-    /// </summary>
     public static IReadOnlyCollection<FileInfo> LocalNugetPackages { get; } = DiscoverLocalPackages();
 
     private readonly string _directory;
@@ -52,32 +42,25 @@ internal sealed class TempDotNetProject : IDisposable
 
     public string ProjectPath => _projectPath;
 
-    /// <summary>Adds a property to the generated project file, placed after the Sdk.props import.</summary>
     public TempDotNetProject WithProperty(string name, string value)
     {
         _properties.Add((name, value));
         return this;
     }
 
-    /// <summary>Adds an MSBuild item to the generated project file.</summary>
     public TempDotNetProject WithItem(string type, string include, Dictionary<string, string?>? metadata = null)
     {
         _items.Add((type, include, metadata ?? []));
         return this;
     }
 
-    /// <summary>Writes a file into the project directory.</summary>
     public TempDotNetProject WithFile(string name, string content)
     {
         File.WriteAllText(Path.Combine(_directory, name), content);
         return this;
     }
 
-    /// <summary>
-    /// Adds the standard Bitwarden SDK web application entry point.  The
-    /// <paramref name="additional"/> snippet is injected after <c>app.Build()</c>.
-    /// </summary>
-    public TempDotNetProject WithDefaultProgramCs(string? additional = null)
+    public TempDotNetProject WithDefaultProgramCs(string? beforeRun = null)
     {
         return WithFile("Program.cs", $"""
             var builder = WebApplication.CreateBuilder(args);
@@ -85,20 +68,18 @@ internal sealed class TempDotNetProject : IDisposable
 
             var app = builder.Build();
 
-            {additional}
+            {beforeRun}
 
             app.Run();
             """);
     }
 
-    /// <summary>Writes the project file without building it, so another project can reference it.</summary>
-    public TempDotNetProject Save()
+    public TempDotNetProject WriteWithoutBuilding()
     {
         EnsureProjectWritten();
         return this;
     }
 
-    /// <summary>Restores and builds the project, returning structured diagnostics.</summary>
     public DotNetBuildResult Build()
     {
         EnsureProjectWritten();
@@ -107,9 +88,6 @@ internal sealed class TempDotNetProject : IDisposable
         return result;
     }
 
-    /// <summary>
-    /// Runs MSBuild targets (e.g. <c>Publish</c>, <c>PublishContainer</c>) on the project.
-    /// </summary>
     public DotNetBuildResult MsBuild(
         bool restore,
         string[] targets,
@@ -145,12 +123,9 @@ internal sealed class TempDotNetProject : IDisposable
         return result;
     }
 
-    /// <summary>
-    /// Reads a single MSBuild property value from the project.  Ensures packages are
-    /// restored first so that NuGet-generated imports are available.
-    /// </summary>
     public string? GetProperty(string name)
     {
+        // NuGet's generated imports can set properties, so they have to exist before one is read.
         EnsureRestored();
 
         using var process = Process.Start(MakeProcessStartInfo(
@@ -173,7 +148,6 @@ internal sealed class TempDotNetProject : IDisposable
         return string.IsNullOrEmpty(output) ? null : output;
     }
 
-    /// <summary>Returns true if <paramref name="name"/> appears in <c>DefineConstants</c>.</summary>
     public bool HasConstant(string name)
     {
         var constants = GetProperty("DefineConstants") ?? "";
@@ -424,7 +398,6 @@ internal sealed class TempDotNetProject : IDisposable
     }
 }
 
-/// <summary>The result of a <c>dotnet build</c> or <c>dotnet msbuild</c> invocation.</summary>
 internal sealed class DotNetBuildResult
 {
     public DotNetBuildResult(
@@ -451,7 +424,6 @@ internal sealed class DotNetBuildResult
     public string GetConsoleLog() => Output;
 }
 
-/// <summary>A single MSBuild diagnostic (warning or error) parsed from build output.</summary>
 internal sealed class BuildDiagnostic
 {
     public BuildDiagnostic(string code, string message)
