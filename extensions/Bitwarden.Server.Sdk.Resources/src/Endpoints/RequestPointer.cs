@@ -1,19 +1,14 @@
 namespace Bitwarden.Server.Sdk.Resources.Endpoints;
 
 /// <summary>
-/// Where in the request document a binding or validation failure is.
+/// Converts binding and validation keys into pointers into the request document.
 /// </summary>
 internal static class RequestPointer
 {
     /// <summary>
-    /// Turns a validation key into a JSON Pointer into the request document.
+    /// Turns a key such as <c>Data.Email</c> into a JSON Pointer such as <c>/data/attributes/email</c>.
     /// </summary>
-    /// <remarks>
-    /// A key names the member path as the binder saw it (<c>Data.Email</c>), while the standards
-    /// want a pointer into the wire document, which carries the attributes envelope:
-    /// <c>/data/attributes/email</c>. An empty key refers to the document as a whole.
-    /// </remarks>
-    /// <param name="key">The key, as binding or validation names it.</param>
+    /// <param name="key">The key, as binding or validation names it. Empty refers to the document as a whole.</param>
     /// <param name="plainData">True when <c>data</c> is a bulk action's plain input rather than a resource.</param>
     internal static string For(string key, bool plainData = false)
     {
@@ -56,13 +51,9 @@ internal static class RequestPointer
     }
 
     /// <summary>
-    /// A key's segments as they are named on the wire.
+    /// A key's segments as they are named on the wire: member names camel-cased, and bracketed indexes and
+    /// dictionary keys kept as they are.
     /// </summary>
-    /// <remarks>
-    /// A member's name is camel-cased. What is in brackets is an index or a dictionary's key
-    /// (<c>Items[Home].Number</c>), sent as it is, so it is kept as it is, escaped as a pointer
-    /// escapes a segment.
-    /// </remarks>
     private static IEnumerable<string> Segments(string key)
     {
         var at = 0;

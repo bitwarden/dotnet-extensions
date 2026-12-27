@@ -3,13 +3,8 @@ using System.Linq.Expressions;
 namespace Bitwarden.Server.Sdk.Resources.Querying;
 
 /// <summary>
-/// A value placed in an expression tree as a provider sends it: as a parameter.
+/// A value placed in an expression tree through a closure, which a query provider sends as a parameter.
 /// </summary>
-/// <remarks>
-/// Read through a closure rather than inlined as a constant, so the provider sends it as a
-/// parameter: one query plan whatever the value, and no value spliced into SQL text. The shape is
-/// the one the compiler gives a lambda that captures a local, which is what providers look for.
-/// </remarks>
 internal static class CapturedValue
 {
     /// <summary>

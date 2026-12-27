@@ -1,7 +1,7 @@
 namespace Bitwarden.Server.Sdk.Resources.Querying;
 
 /// <summary>
-/// Which way a field is ordered.
+/// The direction a field is ordered in.
 /// </summary>
 public enum SortDirection
 {

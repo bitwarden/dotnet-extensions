@@ -3,14 +3,11 @@ using System.Reflection;
 namespace Bitwarden.Server.Sdk.Resources.Endpoints;
 
 /// <summary>
-/// What was wrong with the service's endpoints, found while they were built and reported
-/// together when the service starts.
+/// The problems found in the service's endpoints while they are built, reported together when the
+/// service starts.
 /// </summary>
 /// <remarks>
-/// Collected rather than thrown where found, so one start names everything that needs
-/// changing. A set, because the framework builds each endpoint more than once. Each problem is
-/// kept with the handler it was found on, because route builders that share a service provider
-/// share this one instance: a check reports only the problems of the handlers its builder maps.
+/// Duplicates are dropped because the framework builds each endpoint more than once.
 /// </remarks>
 internal sealed class StandardEndpointProblems
 {

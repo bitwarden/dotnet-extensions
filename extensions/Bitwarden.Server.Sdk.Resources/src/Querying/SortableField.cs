@@ -7,8 +7,8 @@ namespace Bitwarden.Server.Sdk.Resources.Querying;
 /// </summary>
 /// <param name="Name">The field's published name, as it appears in the resource's schema.</param>
 /// <param name="Property">The property it was declared on.</param>
-/// <param name="Default">Whether this is the order used when the caller does not ask.</param>
-/// <param name="Direction">Which way the default order runs.</param>
+/// <param name="Default">True when this is the order used when the caller does not ask.</param>
+/// <param name="Direction">The direction of the default order.</param>
 /// <param name="Stored">The entity property it is stored as: <c>MappedTo</c>, or the property's own name.</param>
 internal sealed record SortableField(
     string Name,

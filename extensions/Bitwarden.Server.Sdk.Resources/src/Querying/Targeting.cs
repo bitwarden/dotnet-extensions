@@ -1,7 +1,7 @@
 namespace Bitwarden.Server.Sdk.Resources.Querying;
 
 /// <summary>
-/// Which ways of naming resources an operation accepts.
+/// The ways of naming resources an operation accepts.
 /// </summary>
 [Flags]
 public enum Targeting

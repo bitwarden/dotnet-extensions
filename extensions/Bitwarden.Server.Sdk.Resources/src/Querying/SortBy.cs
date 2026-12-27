@@ -4,11 +4,11 @@ namespace Bitwarden.Server.Sdk.Resources.Querying;
 /// One field of a sort, and the direction it is ordered in.
 /// </summary>
 /// <param name="Field">The field's published name, as it appears in the resource's schema.</param>
-/// <param name="Direction">Which way it is ordered.</param>
+/// <param name="Direction">The direction it is ordered in.</param>
 public readonly record struct SortBy(string Field, SortDirection Direction)
 {
     /// <summary>
-    /// Whether the field is ordered largest first.
+    /// True when the field is ordered largest first.
     /// </summary>
     public bool IsDescending => Direction == SortDirection.Descending;
 

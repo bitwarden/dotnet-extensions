@@ -1,7 +1,7 @@
 namespace Bitwarden.Server.Sdk.Resources.Endpoints;
 
 /// <summary>
-/// Where a handler's parameter comes from, as far as the standards are concerned.
+/// The source of a handler's parameter.
 /// </summary>
 internal enum ParameterKind
 {

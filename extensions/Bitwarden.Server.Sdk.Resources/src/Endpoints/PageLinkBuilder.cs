@@ -23,9 +23,6 @@ internal static class PageLinkBuilder
     /// <summary>
     /// One page's link: the request's own address and query, with the page replaced.
     /// </summary>
-    /// <remarks>
-    /// The address includes the path base, so a link is right for a service mapped below one.
-    /// </remarks>
     public static string Link(HttpRequest request, Page requested, int number)
     {
         var query = request.Query

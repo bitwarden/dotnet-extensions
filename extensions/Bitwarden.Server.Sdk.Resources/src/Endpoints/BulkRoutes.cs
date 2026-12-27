@@ -4,22 +4,13 @@ namespace Bitwarden.Server.Sdk.Resources;
 /// Builds the absolute route a bulk operation answers on.
 /// </summary>
 /// <remarks>
-/// Absolute (prefixed <c>~/</c>) because the standards put the operation at
-/// <c>{collection}:bulk-update</c>, a suffix on the collection itself. A route group joins its
-/// prefix to an endpoint's route with a slash and offers no way to append without one, so the
-/// endpoint is mapped at its whole path, outside the collection's group, and the attribute states
-/// that whole path for the startup check to compare it with.
+/// Absolute (<c>~/</c>) because a route group cannot add a suffix to its own prefix.
 /// </remarks>
 internal static class BulkRoutes
 {
     /// <summary>
-    /// The names a bulk action may not take.
+    /// The action names that would publish another bulk operation's route.
     /// </summary>
-    /// <remarks>
-    /// Bulk actions share a namespace with the other bulk operations, so an action called
-    /// "delete" would publish <c>{collection}:bulk-delete</c> and collide with the real one.
-    /// Refused at startup rather than left to whichever route wins.
-    /// </remarks>
     private static readonly string[] Reserved = ["create", "update", "replace", "delete"];
 
     public static string For(string collection, string operation)

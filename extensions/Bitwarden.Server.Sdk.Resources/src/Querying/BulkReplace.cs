@@ -7,9 +7,7 @@ namespace Bitwarden.Server.Sdk.Resources.Querying;
 /// </summary>
 /// <typeparam name="T">The resource being replaced.</typeparam>
 /// <remarks>
-/// <c>PUT</c> once per resource, with the same replace-everything semantics: a field left out
-/// is cleared, not kept. Each item carries its own identifier, and its version where the
-/// service checks one.
+/// A field left out is cleared, not kept.
 /// </remarks>
 public sealed record BulkReplace<T> where T : Resource
 {

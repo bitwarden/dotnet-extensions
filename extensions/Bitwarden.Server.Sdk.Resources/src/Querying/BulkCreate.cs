@@ -6,22 +6,6 @@ namespace Bitwarden.Server.Sdk.Resources.Querying;
 /// The creation of many resources.
 /// </summary>
 /// <typeparam name="T">The resource being created.</typeparam>
-/// <remarks>
-/// <para>
-/// Targeted by <c>data</c> rather than by identifier or expression, because nothing exists yet
-/// to name. Each item is shaped exactly as the single-resource create expects it.
-/// </para>
-/// <para>
-/// Each item may carry a <c>lid</c>, a local identifier the caller chose, beside its
-/// <c>type</c>. The standards allow one so a caller can correlate what
-/// came back with what it sent, and require an API that accepts it to echo it on the created
-/// resource. It is read off the item here and kept in <see cref="LocalIds"/> rather than put on
-/// <see cref="Resource"/>, because it means something only for the length of one bulk create
-/// and every other resource in the platform would otherwise publish a field that is never set.
-/// Answer with <see cref="BulkCreatedDocument{T}.For"/> and it goes back on each created
-/// resource, in request order.
-/// </para>
-/// </remarks>
 public sealed record BulkCreate<T> where T : Resource
 {
     /// <summary>
@@ -30,13 +14,9 @@ public sealed record BulkCreate<T> where T : Resource
     public required IReadOnlyList<T> Data { get; init; }
 
     /// <summary>
-    /// The <c>lid</c> each item in <see cref="Data"/> carried, position for position, or null
+    /// The local identifier (<c>lid</c>) each item in <see cref="Data"/> carried, in the same order, or null
     /// where it carried none.
     /// </summary>
-    /// <remarks>
-    /// Read from the body by the platform, which refuses one that is not a non-empty string or
-    /// that two items share: a duplicated local identifier correlates nothing.
-    /// </remarks>
     [JsonIgnore]
     public IReadOnlyList<string?> LocalIds { get; internal set; } = [];
 
@@ -45,8 +25,8 @@ public sealed record BulkCreate<T> where T : Resource
     public Atomicity Atomicity { get; internal set; } = Atomicity.AllOrNothing;
 
     /// <summary>
-    /// The <c>lid</c> the item at a position carried, or null.
+    /// The local identifier the item at a position carried, or null.
     /// </summary>
-    /// <param name="index">Which item, from zero.</param>
+    /// <param name="index">The item's position, from zero.</param>
     public string? LocalIdAt(int index) => index < LocalIds.Count ? LocalIds[index] : null;
 }
