@@ -31,6 +31,19 @@ public sealed class PageLinkBuilderTests
         Assert.Equal("/widget-service/api/v1/items?page[number]=2&page[size]=10", links.Next);
     }
 
+    [Theory]
+    [InlineData(9, 3, 3)]
+    [InlineData(3, 3, 2)]
+    [InlineData(2, 0, 1)]
+    public void Links_PageAfterTheFirst_PrevIsAnExistingPage(int number, int last, int expected)
+    {
+        var request = Request(pathBase: string.Empty, $"?page[number]={number}");
+
+        var links = PageLinkBuilder.Links(request, new Page { Number = number, Size = 10 }, last);
+
+        Assert.Equal($"/api/v1/items?page[number]={expected}&page[size]=10", links.Prev);
+    }
+
     private static HttpRequest Request(string pathBase, string query)
     {
         var http = new DefaultHttpContext();

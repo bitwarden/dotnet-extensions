@@ -15,7 +15,7 @@ internal static class PageLinkBuilder
         new()
         {
             First = Link(request, requested, 1),
-            Prev = requested.Number > 1 ? Link(request, requested, requested.Number - 1) : null,
+            Prev = requested.Number > 1 ? Link(request, requested, Math.Max(1, Math.Min(requested.Number - 1, last))) : null,
             Next = requested.Number < last ? Link(request, requested, requested.Number + 1) : null,
             Last = Link(request, requested, last),
         };
