@@ -1,8 +1,5 @@
 namespace Bitwarden.Server.Sdk.Context.Tests;
 
-/// <summary>
-/// The stack <see cref="ContextScope"/> and <see cref="CallChain"/> keep their current value in.
-/// </summary>
 public sealed class AmbientStackTests
 {
     [Fact]

@@ -1,9 +1,5 @@
 namespace Bitwarden.Server.Sdk.Context.Tests;
 
-/// <summary>
-/// The call chain: service names only, bounded, appended by each caller, and the current request's on the execution
-/// context.
-/// </summary>
 public sealed class CallChainTests
 {
     [Fact]
