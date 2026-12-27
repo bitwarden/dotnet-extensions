@@ -84,6 +84,7 @@ public sealed class StandardActionAttribute([CallerMemberName] string action = "
     private static string Route(string template, string action)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(template);
+        ArgumentException.ThrowIfNullOrWhiteSpace(action);
 
         return $"{template.Trim('/')}/actions/{ResourceTypes.KebabCase(action)}";
     }
