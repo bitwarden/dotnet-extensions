@@ -53,24 +53,21 @@ internal static class StandardOperationShape
     }
 
     /// <summary>
-    /// The suffix the first versioned template gives an operation identifier, such as <c>V2</c>; empty for
-    /// <c>v1</c> or no version.
+    /// The suffix a route's version gives an operation identifier, such as <c>V2</c>; empty for <c>v1</c> or
+    /// no version.
     /// </summary>
-    internal static string VersionSuffix(IEnumerable<string?> templates)
+    internal static string OperationIdSuffix(string? route)
     {
-        foreach (var template in templates)
+        if (route is null || VersionSegment.Match(route) is not { Success: true } match)
         {
-            if (template is not null && VersionSegment.Match(template) is { Success: true } match)
-            {
-                var version = match.Groups[1].Value;
-
-                return version == FirstVersion
-                    ? string.Empty
-                    : char.ToUpperInvariant(version[0]) + version[1..];
-            }
+            return string.Empty;
         }
 
-        return string.Empty;
+        var version = match.Groups[1].Value;
+
+        return version == FirstVersion
+            ? string.Empty
+            : char.ToUpperInvariant(version[0]) + version[1..];
     }
 
     internal static string CamelCase(string name) =>
