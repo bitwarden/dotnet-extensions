@@ -5,30 +5,30 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Bitwarden.Server.Sdk.Resources.Tests.Endpoints;
 
-public sealed class PersonTests
+public sealed class CurrentUserTests
 {
     private static readonly Guid User = new("b2000000-0000-4000-8000-00000000000b");
 
     [Fact]
     public async Task BindAsync_ContextNamesAUser_IsThatUser()
     {
-        var actual = await Person.BindAsync(Request(User));
+        var actual = await CurrentUser.BindAsync(Request(User));
 
         Assert.Equal(User, actual.Id);
     }
 
     [Fact]
-    public async Task BindAsync_ContextNamesNobody_Forbidden()
+    public async Task BindAsync_ContextNamesNoUser_Forbidden()
     {
-        var actual = await Assert.ThrowsAsync<ForbiddenException>(async () => await Person.BindAsync(Request(null)));
+        var actual = await Assert.ThrowsAsync<ForbiddenException>(async () => await CurrentUser.BindAsync(Request(null)));
 
-        Assert.Equal("The person is required.", actual.Message);
+        Assert.Equal("The user is required.", actual.Message);
     }
 
     [Fact]
     public async Task BindAsync_NoRequest_Refused()
     {
-        var actual = await Assert.ThrowsAsync<ArgumentNullException>(async () => await Person.BindAsync(null!));
+        var actual = await Assert.ThrowsAsync<ArgumentNullException>(async () => await CurrentUser.BindAsync(null!));
 
         Assert.Equal("context", actual.ParamName);
     }
