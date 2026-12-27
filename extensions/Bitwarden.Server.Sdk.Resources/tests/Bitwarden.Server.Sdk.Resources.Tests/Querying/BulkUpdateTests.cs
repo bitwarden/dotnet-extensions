@@ -3,10 +3,6 @@ using Bitwarden.Server.Sdk.Resources.Querying;
 
 namespace Bitwarden.Server.Sdk.Resources.Tests.Querying;
 
-/// <summary>
-/// A bulk update carries the changes as sent, member by member, so the operation can tell a
-/// member set to null from one left out.
-/// </summary>
 public sealed class BulkUpdateTests
 {
     [Fact]

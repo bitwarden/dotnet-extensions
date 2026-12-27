@@ -2,9 +2,6 @@ using Bitwarden.Server.Sdk.Resources.Querying;
 
 namespace Bitwarden.Server.Sdk.Resources.Tests.Querying;
 
-/// <summary>
-/// Offset paging counts the collection only when the page's own rows cannot say how big it is.
-/// </summary>
 public sealed class OffsetQueryableTests
 {
     private static readonly int[] Collection = [.. Enumerable.Range(1, 23)];

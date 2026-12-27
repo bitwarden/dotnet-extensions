@@ -2,10 +2,6 @@ using Bitwarden.Server.Sdk.Resources.Endpoints;
 
 namespace Bitwarden.Server.Sdk.Resources.Tests.Endpoints;
 
-/// <summary>
-/// A failure's key, as binding or validation names it, becomes a pointer into the wire document,
-/// where a resource's members sit under <c>attributes</c>.
-/// </summary>
 public sealed class RequestPointerTests
 {
     [Theory]

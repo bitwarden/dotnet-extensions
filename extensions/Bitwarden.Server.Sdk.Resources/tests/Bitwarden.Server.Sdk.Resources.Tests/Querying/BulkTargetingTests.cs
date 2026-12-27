@@ -3,10 +3,6 @@ using Bitwarden.Server.Sdk.Resources.Querying;
 
 namespace Bitwarden.Server.Sdk.Resources.Tests.Querying;
 
-/// <summary>
-/// What every targeted bulk request shares: all-or-nothing unless the operation says otherwise,
-/// and a caller cannot choose differently in the body.
-/// </summary>
 public sealed class BulkTargetingTests
 {
     [Fact]

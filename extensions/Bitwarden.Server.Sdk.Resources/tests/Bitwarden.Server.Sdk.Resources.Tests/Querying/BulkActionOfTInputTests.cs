@@ -3,10 +3,6 @@ using Bitwarden.Server.Sdk.Resources.Querying;
 
 namespace Bitwarden.Server.Sdk.Resources.Tests.Querying;
 
-/// <summary>
-/// A bulk action with input carries it in <c>data</c>: one object every targeted resource gets, or
-/// an array with one entry per resource, beside the usual targeting.
-/// </summary>
 public sealed class BulkActionOfTInputTests
 {
     [Fact]

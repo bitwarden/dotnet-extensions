@@ -2,10 +2,6 @@ using Bitwarden.Server.Sdk.Resources.Querying;
 
 namespace Bitwarden.Server.Sdk.Resources.Tests.Querying;
 
-/// <summary>
-/// A bulk create's <c>lid</c> for each item, null where it carried none or there is no such item,
-/// and the all-or-nothing mode it starts in.
-/// </summary>
 public sealed class BulkCreateTests
 {
     [Fact]

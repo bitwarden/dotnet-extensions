@@ -2,10 +2,6 @@ using Bitwarden.Server.Sdk.Resources.Querying;
 
 namespace Bitwarden.Server.Sdk.Resources.Tests.Querying;
 
-/// <summary>
-/// One field of a sort, written as the <c>sort</c> parameter writes it: a leading minus for
-/// descending.
-/// </summary>
 public sealed class SortByTests
 {
     [Fact]

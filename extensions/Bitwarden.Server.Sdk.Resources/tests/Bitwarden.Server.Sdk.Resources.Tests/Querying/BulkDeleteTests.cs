@@ -4,9 +4,6 @@ using Bitwarden.Server.Sdk.Resources.Querying;
 
 namespace Bitwarden.Server.Sdk.Resources.Tests.Querying;
 
-/// <summary>
-/// A bulk delete is its targeting and nothing else: the ids or the filter of what to delete.
-/// </summary>
 public sealed class BulkDeleteTests
 {
     [Fact]

@@ -2,10 +2,6 @@ using Bitwarden.Server.Sdk.Resources.Querying;
 
 namespace Bitwarden.Server.Sdk.Resources.Tests.Querying;
 
-/// <summary>
-/// A page the standards allow, and nothing else: numbered from one, no bigger than the maximum,
-/// and never so far in that where it starts cannot be counted.
-/// </summary>
 public sealed class PageTests
 {
     [Fact]

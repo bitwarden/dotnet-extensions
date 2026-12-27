@@ -3,10 +3,6 @@ using Bitwarden.Server.Sdk.Resources.Querying;
 
 namespace Bitwarden.Server.Sdk.Resources.Tests.Querying;
 
-/// <summary>
-/// The version check every update makes: a version sent must be the one stored, and no version
-/// sent means the caller did not ask for the check.
-/// </summary>
 public sealed class ConcurrencyTests
 {
     [Theory]

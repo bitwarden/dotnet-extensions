@@ -2,9 +2,6 @@ using Bitwarden.Server.Sdk.Resources.Querying;
 
 namespace Bitwarden.Server.Sdk.Resources.Tests.Querying;
 
-/// <summary>
-/// A page read by cursor has more after it exactly when it carries a cursor to continue from.
-/// </summary>
 public sealed class CursorPagedTests
 {
     [Fact]

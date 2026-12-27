@@ -3,9 +3,6 @@ using Bitwarden.Server.Sdk.Resources.Querying;
 
 namespace Bitwarden.Server.Sdk.Resources.Tests.Querying;
 
-/// <summary>
-/// A search's body is its filter, required, and read as an expression from the request.
-/// </summary>
 public sealed class SearchTests
 {
     [Fact]

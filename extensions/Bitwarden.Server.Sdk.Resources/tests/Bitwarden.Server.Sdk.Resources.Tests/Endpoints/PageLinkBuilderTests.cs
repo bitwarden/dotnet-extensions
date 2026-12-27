@@ -4,9 +4,6 @@ using Microsoft.AspNetCore.Http;
 
 namespace Bitwarden.Server.Sdk.Resources.Tests.Endpoints;
 
-/// <summary>
-/// A page's links lead back to the same address and query, with only the page replaced.
-/// </summary>
 public sealed class PageLinkBuilderTests
 {
     [Fact]

@@ -2,10 +2,6 @@ using Bitwarden.Server.Sdk.Resources.Querying;
 
 namespace Bitwarden.Server.Sdk.Resources.Tests;
 
-/// <summary>
-/// Answering an all-or-nothing bulk create: one created resource for each item asked for, the
-/// count in <c>meta.affectedCount</c>, and the request's <c>lid</c>s kept to echo.
-/// </summary>
 public sealed class BulkCreatedDocumentTests
 {
     [Fact]

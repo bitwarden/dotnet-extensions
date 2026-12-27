@@ -3,9 +3,6 @@ using Bitwarden.Server.Sdk.Resources.Querying;
 
 namespace Bitwarden.Server.Sdk.Resources.Tests.Querying;
 
-/// <summary>
-/// A bulk action without input is read as its targeting alone: the ids or the filter it names.
-/// </summary>
 public sealed class BulkActionTests
 {
     [Fact]

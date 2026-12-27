@@ -3,10 +3,6 @@ using Bitwarden.Server.Sdk.Resources.Querying;
 
 namespace Bitwarden.Server.Sdk.Resources.Tests.Querying;
 
-/// <summary>
-/// A fieldset naming an attribute the resource does not have: a 422 at the fieldset's parameter
-/// naming the attribute.
-/// </summary>
 public sealed class InvalidFieldsExceptionTests
 {
     [Fact]

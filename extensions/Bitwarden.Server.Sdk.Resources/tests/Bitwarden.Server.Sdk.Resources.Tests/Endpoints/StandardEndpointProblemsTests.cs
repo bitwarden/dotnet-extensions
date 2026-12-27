@@ -3,10 +3,6 @@ using Bitwarden.Server.Sdk.Resources.Endpoints;
 
 namespace Bitwarden.Server.Sdk.Resources.Tests.Endpoints;
 
-/// <summary>
-/// Problems found while endpoints are built are reported once each, in the order found, however
-/// many times the framework builds an endpoint and from however many threads.
-/// </summary>
 public sealed class StandardEndpointProblemsTests
 {
     private static readonly MethodInfo Handler = typeof(StandardEndpointProblemsTests).GetMethod(nameof(Of_SameProblemTwice_OnceInTheOrderFound))!;

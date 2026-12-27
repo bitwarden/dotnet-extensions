@@ -1,9 +1,5 @@
 namespace Bitwarden.Server.Sdk.Resources.Tests.Endpoints;
 
-/// <summary>
-/// A bulk operation's route is absolute, a suffix on its collection, and a bulk action's name
-/// cannot collide with another bulk operation's.
-/// </summary>
 public sealed class BulkRoutesTests
 {
     [Theory]

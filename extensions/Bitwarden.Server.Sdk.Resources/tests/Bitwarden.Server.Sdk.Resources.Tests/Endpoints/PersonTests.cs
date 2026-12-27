@@ -5,10 +5,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Bitwarden.Server.Sdk.Resources.Tests.Endpoints;
 
-/// <summary>
-/// A handler's <see cref="Person"/> is the user the request's context names, and a request
-/// naming nobody is refused rather than bound to an empty identifier.
-/// </summary>
 public sealed class PersonTests
 {
     private static readonly Guid User = new("b2000000-0000-4000-8000-00000000000b");

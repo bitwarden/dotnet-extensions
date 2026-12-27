@@ -1,9 +1,5 @@
 namespace Bitwarden.Server.Sdk.Resources.Tests.Endpoints;
 
-/// <summary>
-/// A search is a <c>POST</c> to <c>{collection}:search</c> that succeeds with <c>200 OK</c> and is
-/// a read in every other respect, so it takes the read scope.
-/// </summary>
 public sealed class StandardSearchAttributeTests
 {
     [Fact]
