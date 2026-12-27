@@ -1,8 +1,5 @@
 namespace Bitwarden.Server.Sdk.Database.Analyzers.Tests;
 
-/// <summary>
-/// Steps the previous release can run against, which neither diagnostic reports.
-/// </summary>
 public sealed class HarmlessSteps : TheoryData<string, string>
 {
     public HarmlessSteps()

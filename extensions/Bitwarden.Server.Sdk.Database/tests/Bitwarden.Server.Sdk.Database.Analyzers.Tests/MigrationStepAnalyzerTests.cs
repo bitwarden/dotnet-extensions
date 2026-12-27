@@ -13,25 +13,25 @@ public partial class MigrationStepAnalyzerTests
     [ClassData(typeof(BreakingSteps))]
     public async Task BreakingStep_IsReportedWithItsReason(string description, string step, string reason)
         => await RunAsync(
-            Up(step, description),
-            new DiagnosticResult("BW0026", DiagnosticSeverity.Warning).WithLocation(0).WithArguments(StepName(step), reason));
+            MigrationRunning(step, description),
+            new DiagnosticResult("BW0026", DiagnosticSeverity.Warning).WithLocation(0).WithArguments(MarkedStepName(step), reason));
 
     [Theory]
     [ClassData(typeof(ConstraintSteps))]
     public async Task ConstraintOnExistingTable_IsReportedWithWhatItAdds(string description, string step, string constraint)
         => await RunAsync(
-            Up(step, description),
-            new DiagnosticResult("BW0027", DiagnosticSeverity.Warning).WithLocation(0).WithArguments(StepName(step), constraint, "'Items'"));
+            MigrationRunning(step, description),
+            new DiagnosticResult("BW0027", DiagnosticSeverity.Warning).WithLocation(0).WithArguments(MarkedStepName(step), constraint, "'Items'"));
 
     [Theory]
     [ClassData(typeof(HarmlessSteps))]
     public async Task HarmlessStep_IsNotReported(string description, string step)
-        => await RunAsync(Up(step, description));
+        => await RunAsync(MigrationRunning(step, description));
 
     [Fact]
     public async Task BreakingStepMessage_SaysWhatBreaksAndWhatToDo()
         => await RunAsync(
-            Up("""migrationBuilder.{|#0:DropColumn|}(name: "Legacy", table: "Items");"""),
+            MigrationRunning("""migrationBuilder.{|#0:DropColumn|}(name: "Legacy", table: "Items");"""),
             new DiagnosticResult("BW0026", DiagnosticSeverity.Warning).WithLocation(0).WithMessage(
                 "DropColumn breaks the previous release: it drops a column the previous release may still read or write. "
                 + "The previous release still runs against this schema until this release finishes rolling out. "
@@ -41,7 +41,7 @@ public partial class MigrationStepAnalyzerTests
     [Fact]
     public async Task ConstraintMessage_SaysWhatFailsAndWhatToDo()
         => await RunAsync(
-            Up("""migrationBuilder.{|#0:CreateIndex|}(name: "IX_Items_Name", table: "Items", column: "Name", unique: true);"""),
+            MigrationRunning("""migrationBuilder.{|#0:CreateIndex|}(name: "IX_Items_Name", table: "Items", column: "Name", unique: true);"""),
             new DiagnosticResult("BW0027", DiagnosticSeverity.Warning).WithLocation(0).WithMessage(
                 "CreateIndex adds a unique index to 'Items'. The migration fails if rows already there don't satisfy it, "
                 + "and the previous release's writes fail if they don't satisfy it while this release rolls out. "
@@ -50,7 +50,7 @@ public partial class MigrationStepAnalyzerTests
     [Fact]
     public async Task ConstraintMessage_OnATableItCantName_SaysTheTable()
         => await RunAsync(
-            Up("""
+            MigrationRunning("""
                 string table = "Items";
                 migrationBuilder.{|#0:AddCheckConstraint|}(name: "CK_Count", table: table, sql: "[Count] >= 0");
                 """),
@@ -58,7 +58,7 @@ public partial class MigrationStepAnalyzerTests
 
     [Fact]
     public async Task StepsOnTableCreatedInSameMigration_AreNotReported()
-        => await RunAsync(Up("""
+        => await RunAsync(MigrationRunning("""
             migrationBuilder.CreateTable(
                 name: "Items",
                 schema: "vault",
@@ -74,7 +74,7 @@ public partial class MigrationStepAnalyzerTests
 
     [Fact]
     public async Task StepsBeforeTableIsCreated_AreReported()
-        => await RunAsync(Up("""
+        => await RunAsync(MigrationRunning("""
             migrationBuilder.{|BW0026:RenameTable|}(name: "Items", newName: "ItemsOld");
             migrationBuilder.{|BW0026:DropColumn|}(name: "Legacy", table: "Things");
             migrationBuilder.{|BW0026:DropTable|}(name: "Things");
@@ -85,7 +85,7 @@ public partial class MigrationStepAnalyzerTests
 
     [Fact]
     public async Task TableCreatedThenRenamed_StaysNew()
-        => await RunAsync(Up("""
+        => await RunAsync(MigrationRunning("""
             migrationBuilder.CreateTable(name: "ItemsNew", columns: table => new { Id = table.Column<int>(nullable: false) });
             migrationBuilder.RenameTable(name: "ItemsNew", newName: "Items");
             migrationBuilder.AddForeignKey(name: "FK_Items_Owners", table: "Items", column: "Id", principalTable: "Owners", principalColumn: "Id", onDelete: ReferentialAction.Cascade);
@@ -95,7 +95,7 @@ public partial class MigrationStepAnalyzerTests
 
     [Fact]
     public async Task TableCreatedThenMovedToAnotherSchema_StaysNew()
-        => await RunAsync(Up("""
+        => await RunAsync(MigrationRunning("""
             migrationBuilder.CreateTable(name: "ItemsNew", schema: "a", columns: table => new { Id = table.Column<int>(nullable: false) });
             migrationBuilder.RenameTable(name: "ItemsNew", schema: "a", newName: "Items", newSchema: "b");
             migrationBuilder.DropColumn(name: "Legacy", schema: "b", table: "Items");
@@ -104,7 +104,7 @@ public partial class MigrationStepAnalyzerTests
 
     [Fact]
     public async Task SameTableNameInAnotherSchema_IsStillReported()
-        => await RunAsync(Up("""
+        => await RunAsync(MigrationRunning("""
             migrationBuilder.CreateTable(
                 name: "Items",
                 schema: "vault",
@@ -171,10 +171,7 @@ public partial class MigrationStepAnalyzerTests
             }
             """);
 
-    /// <summary>
-    /// A migration whose <c>Up</c> runs the given steps, with the case's description as a comment.
-    /// </summary>
-    private static string Up(string steps, string description = "")
+    private static string MigrationRunning(string steps, string description = "")
         => $$"""
             using Microsoft.EntityFrameworkCore.Migrations;
 
@@ -188,10 +185,7 @@ public partial class MigrationStepAnalyzerTests
             }
             """;
 
-    /// <summary>
-    /// The name of the step marked <c>{|#0:...|}</c>, which the message names first.
-    /// </summary>
-    private static string StepName(string step) => MarkedStep().Match(step).Groups[1].Value;
+    private static string MarkedStepName(string step) => MarkedStep().Match(step).Groups[1].Value;
 
     [GeneratedRegex(@"\{\|#0:(\w+)\|\}")]
     private static partial Regex MarkedStep();

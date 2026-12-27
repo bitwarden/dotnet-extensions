@@ -7,11 +7,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace Bitwarden.Server.Sdk.Database.Analyzers.Tests;
 
-/// <summary>
-/// Why the rename guide's batched copy needs <c>suppressTransaction</c>: EF Core commits a
-/// migration's steps together, so batches inside it release their locks only at the end.
-/// </summary>
-public class MigrationTransactionTests
+public class EfCoreMigrationTransactionBoundaryTests
 {
     [Fact]
     public async Task BatchedCopyInAMigration_CommitsOnlyAfterTheLastBatch()

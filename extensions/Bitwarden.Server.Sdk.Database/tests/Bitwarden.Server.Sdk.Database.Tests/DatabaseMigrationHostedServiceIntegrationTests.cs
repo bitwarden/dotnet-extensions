@@ -7,17 +7,11 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace Bitwarden.Server.Sdk.Database.Tests;
 
-/// <summary>
-/// <see cref="DatabaseMigrationHostedService"/> started through a host, migrating a real SQL Server.
-/// </summary>
 public sealed class DatabaseMigrationHostedServiceIntegrationTests : IClassFixture<SqlServerFixture>
 {
     private const string ScriptPrefix = "Bitwarden.Server.Sdk.Database.Tests.Migrations.SqlServer";
 
-    /// <summary>
-    /// A value of the kind SQL Server puts in its error messages, e.g. a duplicate key.
-    /// </summary>
-    private const string RowValue = "alice@example.com";
+    private const string EmailInTheDatabasesError = "alice@example.com";
 
     private readonly SqlServerFixture _sqlServer;
 
@@ -44,11 +38,6 @@ public sealed class DatabaseMigrationHostedServiceIntegrationTests : IClassFixtu
         return Convert.ToInt64(await cmd.ExecuteScalarAsync(TestContext.Current.CancellationToken));
     }
 
-    /// <summary>
-    /// A database whose first migration script fails the same way on every run, as a script with a
-    /// bug would, with a real duplicate key error that carries <see cref="RowValue"/>. The upgrade's
-    /// transaction rolls back anything else the trigger could record, so a sequence counts the runs.
-    /// </summary>
     private async Task<string> StageAlwaysFailingScriptAsync(string databaseName)
     {
         var connectionString = await _sqlServer.ConnectionStringForAsync(databaseName);
@@ -56,10 +45,11 @@ public sealed class DatabaseMigrationHostedServiceIntegrationTests : IClassFixtu
         var master = new SqlConnectionStringBuilder(connectionString) { InitialCatalog = "master" }.ConnectionString;
         await ExecuteAsync(master, $"CREATE DATABASE [{databaseName}];");
 
+        // A sequence, because the upgrade's rollback would undo a row the trigger inserted to count runs.
         await ExecuteAsync(connectionString, "CREATE SEQUENCE [dbo].[ScriptRuns] START WITH 1;");
         await ExecuteAsync(connectionString, $"""
             CREATE TABLE [dbo].[Contacts] ([Email] NVARCHAR(200) NOT NULL PRIMARY KEY);
-            INSERT INTO [dbo].[Contacts] ([Email]) VALUES (N'{RowValue}');
+            INSERT INTO [dbo].[Contacts] ([Email]) VALUES (N'{EmailInTheDatabasesError}');
             """);
         await ExecuteAsync(connectionString, $"""
             CREATE TRIGGER trg_always_fail ON DATABASE FOR CREATE_TABLE AS
@@ -67,7 +57,7 @@ public sealed class DatabaseMigrationHostedServiceIntegrationTests : IClassFixtu
                 IF EVENTDATA().value('(/EVENT_INSTANCE/ObjectName)[1]', 'nvarchar(128)') = N'Orders'
                 BEGIN
                     DECLARE @run BIGINT = NEXT VALUE FOR [dbo].[ScriptRuns];
-                    INSERT INTO [dbo].[Contacts] ([Email]) VALUES (N'{RowValue}');
+                    INSERT INTO [dbo].[Contacts] ([Email]) VALUES (N'{EmailInTheDatabasesError}');
                 END
             END;
             """);
@@ -75,9 +65,6 @@ public sealed class DatabaseMigrationHostedServiceIntegrationTests : IClassFixtu
         return connectionString;
     }
 
-    /// <summary>
-    /// Starts a host that auto-migrates the schema, and returns how its start ended.
-    /// </summary>
     private static async Task<(Exception? Error, FakeLogCollector Logs)> StartHostAsync(string connectionString)
     {
         var time = new FakeTimeProvider();
@@ -144,12 +131,12 @@ public sealed class DatabaseMigrationHostedServiceIntegrationTests : IClassFixtu
         // What stops the host still identifies the failure, by the database's error number.
         var failure = Assert.IsType<InvalidOperationException>(error);
         Assert.Contains("SQL Server error 2627", failure.Message);
-        Assert.DoesNotContain(RowValue, failure.ToString());
+        Assert.DoesNotContain(EmailInTheDatabasesError, failure.ToString());
 
         // No log repeats the database's message: not this package's, DbUp's, or the host's own
         // record of the exception that stopped it.
         Assert.DoesNotContain(
             logs.GetSnapshot(),
-            record => record.Message.Contains(RowValue) || (record.Exception?.ToString().Contains(RowValue) ?? false));
+            record => record.Message.Contains(EmailInTheDatabasesError) || (record.Exception?.ToString().Contains(EmailInTheDatabasesError) ?? false));
     }
 }

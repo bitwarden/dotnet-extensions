@@ -6,14 +6,6 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace Bitwarden.Server.Sdk.Database.Tests;
 
-/// <summary>
-/// The retry around <see cref="IDatabaseMigrator.MigrateAsync"/>, against a real SQL Server.
-/// </summary>
-/// <remarks>
-/// The loop only reacts to a <see cref="System.Data.Common.DbException"/> whose message SQL Server
-/// itself produced, so the interesting cases need a server that fails on demand. Triggers give us
-/// that: they raise the message the filter matches, from the same statements the migrator runs.
-/// </remarks>
 public sealed class SqlServerMigratorRetryTests : IClassFixture<SqlServerFixture>
 {
     private const string ScriptPrefix = "Bitwarden.Server.Sdk.Database.Tests.Migrations.SqlServer";
@@ -59,12 +51,9 @@ public sealed class SqlServerMigratorRetryTests : IClassFixture<SqlServerFixture
             connectionString);
     }
 
-    /// <summary>
-    /// Advances the clock until the migration settles. The migrator does real database work between
-    /// attempts, so there is no advancing straight to the next delay — it may not exist yet.
-    /// </summary>
-    private static async Task SettleAsync(FakeTimeProvider time, Task migration)
+    private static async Task AdvanceClockUntilCompletedAsync(FakeTimeProvider time, Task migration)
     {
+        // The next wait starts only after real database work, so the clock can't jump straight to it.
         for (var i = 0; i < 400 && !migration.IsCompleted; i++)
         {
             time.Advance(TimeSpan.FromSeconds(20));
@@ -81,16 +70,12 @@ public sealed class SqlServerMigratorRetryTests : IClassFixture<SqlServerFixture
         await cmd.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
     }
 
-    /// <summary>
-    /// Fails the creation of one database with <paramref name="message"/>. The create still goes
-    /// through — a trigger that raises without rolling back does not undo the statement — so the
-    /// next attempt finds the database present and sails past.
-    /// </summary>
     private async Task<IAsyncDisposable> FailDatabaseCreationAsync(
         string connectionString, string databaseName, string message)
     {
         var master = new SqlConnectionStringBuilder(connectionString) { InitialCatalog = "master" }.ConnectionString;
 
+        // Raises without rolling back, so CREATE DATABASE succeeds and the next attempt finds the database.
         await ExecuteAsync(master, $"""
             CREATE TRIGGER trg_fail_create ON ALL SERVER FOR CREATE_DATABASE AS
             BEGIN
@@ -123,7 +108,7 @@ public sealed class SqlServerMigratorRetryTests : IClassFixture<SqlServerFixture
         await using var _ = await FailDatabaseCreationAsync(connectionString, DatabaseName, ScriptUpgradeMode);
 
         var migration = migrator.MigrateAsync(TestContext.Current.CancellationToken);
-        await SettleAsync(time, migration);
+        await AdvanceClockUntilCompletedAsync(time, migration);
         await migration;
 
         Assert.Contains(
@@ -161,7 +146,7 @@ public sealed class SqlServerMigratorRetryTests : IClassFixture<SqlServerFixture
             """);
 
         var migration = migrator.MigrateAsync(TestContext.Current.CancellationToken);
-        await SettleAsync(time, migration);
+        await AdvanceClockUntilCompletedAsync(time, migration);
         await migration;
 
         Assert.Contains(
@@ -184,7 +169,7 @@ public sealed class SqlServerMigratorRetryTests : IClassFixture<SqlServerFixture
             connectionString, DatabaseName, "Some other database failure.");
 
         var migration = migrator.MigrateAsync(TestContext.Current.CancellationToken);
-        await SettleAsync(time, migration);
+        await AdvanceClockUntilCompletedAsync(time, migration);
 
         await Assert.ThrowsAsync<SqlException>(() => migration);
         Assert.DoesNotContain(logs.GetSnapshot(), record => record.Message.Contains("retrying"));
@@ -198,7 +183,7 @@ public sealed class SqlServerMigratorRetryTests : IClassFixture<SqlServerFixture
         // A journal to fail against, from a migration that ran before the server started misbehaving.
         var (seed, seedTime, _, connectionString) = await BuildMigratorAsync(DatabaseName);
         var seeding = seed.MigrateAsync(TestContext.Current.CancellationToken);
-        await SettleAsync(seedTime, seeding);
+        await AdvanceClockUntilCompletedAsync(seedTime, seeding);
         await seeding;
 
         // Move the journal to an older name so every attempt has a rewrite to perform.
@@ -227,7 +212,7 @@ public sealed class SqlServerMigratorRetryTests : IClassFixture<SqlServerFixture
                 opts => opts.PreviousScriptPrefix = PreviousPrefix);
 
             var migration = migrator.MigrateAsync(TestContext.Current.CancellationToken);
-            await SettleAsync(time, migration);
+            await AdvanceClockUntilCompletedAsync(time, migration);
 
             await Assert.ThrowsAsync<SqlException>(() => migration);
 

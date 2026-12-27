@@ -13,7 +13,7 @@ namespace Bitwarden.Server.Sdk.Database.Tests;
 
 public class DatabaseServiceCollectionExtensionsTests
 {
-    private static DatabaseFixture BuildFixture(Action<IServiceCollection>? configure = null)
+    private static InMemorySqliteFixture BuildFixture(Action<IServiceCollection>? configure = null)
         => SqliteTestDatabase.Create<TestDbContext, EmptyMigrationsAssembly>(configure: configure);
 
     [Fact]
