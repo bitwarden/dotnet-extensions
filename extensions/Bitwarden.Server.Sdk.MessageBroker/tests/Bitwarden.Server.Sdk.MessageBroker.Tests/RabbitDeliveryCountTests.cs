@@ -4,10 +4,7 @@ namespace Bitwarden.Server.Sdk.MessageBroker.Tests;
 
 public class RabbitDeliveryCountTests
 {
-    /// <summary>
-    /// RabbitMQ sends <c>x-delivery-count</c> as a 64-bit integer and LavinMQ as a 32-bit one; either counts failed
-    /// deliveries from 0, so the delivery count is one more, whatever the redelivered flag says.
-    /// </summary>
+    // RabbitMQ sends x-delivery-count as a 64-bit integer, and LavinMQ as a 32-bit one.
     [Theory]
     [InlineData(0L, 1)]
     [InlineData(2L, 3)]
