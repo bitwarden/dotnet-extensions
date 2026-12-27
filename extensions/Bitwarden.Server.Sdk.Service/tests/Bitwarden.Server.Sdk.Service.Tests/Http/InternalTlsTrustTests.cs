@@ -11,11 +11,6 @@ using Microsoft.Extensions.Options;
 
 namespace Bitwarden.Server.Sdk.Service.Tests.Http;
 
-/// <summary>
-/// TLS between a deployment's services, as the host applies it: the bearer handler fetches Identity's keys over TLS
-/// from a server certified by an internal certificate authority named in <c>Tls:CertificateAuthorities</c>, no other
-/// client is given that authority here, and <c>Tls:RequireHttps</c> refuses a plain authority.
-/// </summary>
 public sealed class InternalTlsTrustTests : IAsyncLifetime
 {
     private readonly string _directory = Directory.CreateTempSubdirectory("internal-tls-").FullName;
@@ -168,9 +163,6 @@ public sealed class InternalTlsTrustTests : IAsyncLifetime
         Assert.Equal(valid, result.Succeeded);
     }
 
-    /// <summary>
-    /// The bearer handler as the platform registers it (authentication first, then the trust), pointed at the server.
-    /// </summary>
     private ServiceProvider Bearer(ServiceTls tls)
     {
         var services = new ServiceCollection();

@@ -8,15 +8,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Bitwarden.Server.Sdk.Service.Tests.Authorization;
 
-/// <summary>
-/// In a product service, a session issued for one organization speaks for that organization
-/// alone.
-/// </summary>
-/// <remarks>
-/// The organization a role counts in is the session's signed claim, never a header the caller
-/// asserts, and the header is refused. Otherwise an owner of organization A could send B's
-/// identifier and be treated as an owner of B (P05).
-/// </remarks>
+// P05: if the header named the organization, an owner of one could be treated as an owner of another.
 public sealed class CallerRoleTests : IAsyncLifetime
 {
     private static readonly Guid Person = new("a1000000-0000-4000-8000-00000000000a");

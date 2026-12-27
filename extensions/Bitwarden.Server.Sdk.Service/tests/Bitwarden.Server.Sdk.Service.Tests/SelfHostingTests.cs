@@ -7,11 +7,6 @@ using Microsoft.Extensions.Configuration.Json;
 
 namespace Bitwarden.Server.Sdk.Service.Tests;
 
-/// <summary>
-/// A service knows whether it is part of a self-hosted install from <c>globalSettings:selfHosted</c>:
-/// <see cref="IBitwardenEnvironment.SelfHosted"/>, <c>appsettings.SelfHosted.json</c>, and the
-/// self-hosted-only and cloud-only refusals.
-/// </summary>
 public sealed class SelfHostingTests
 {
     private static readonly Guid Person = new("a1000000-0000-4000-8000-00000000000e");
@@ -93,7 +88,4 @@ public sealed class SelfHostingTests
             .ToList();
 }
 
-/// <summary>
-/// A probe of what kind of install answers, for <see cref="SelfHostingTests"/>.
-/// </summary>
 public sealed record InstallProbe : Resource;

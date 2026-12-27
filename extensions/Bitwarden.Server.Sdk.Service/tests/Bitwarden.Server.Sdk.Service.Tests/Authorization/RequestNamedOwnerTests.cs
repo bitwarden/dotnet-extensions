@@ -9,11 +9,6 @@ using Bitwarden.Server.Sdk.Service.Tests.TestHost;
 
 namespace Bitwarden.Server.Sdk.Service.Tests.Authorization;
 
-/// <summary>
-/// [NamesOrganization] and [NamesProvider]: an operation about an organization or provider the
-/// person can't hold a session for yet names it in its path or body. It never enters
-/// the service's own context, grants nothing by role, and is carried on every downstream call.
-/// </summary>
 public sealed class RequestNamedOwnerTests : IAsyncLifetime
 {
     private static readonly Guid Person = new("a1000000-0000-4000-8000-00000000000a");

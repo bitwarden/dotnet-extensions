@@ -11,14 +11,6 @@ using Microsoft.Extensions.Logging;
 
 namespace Bitwarden.Server.Sdk.Service.Tests.Sagas;
 
-/// <summary>
-/// An endpoint whose writes span services: counted, logged as a warning naming the operation and where its writes
-/// went and, with <c>SpansServices:RefuseUndeclared</c>, refused before the write that makes it span, unless the
-/// handler method declares its shape; never for one write, or for saves alone.
-/// </summary>
-/// <remarks>
-/// Compiled twice, as every test here is: with the request delegate generator, and without it.
-/// </remarks>
 public sealed class OperationWritesTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -111,9 +103,6 @@ public sealed class OperationWritesTests
         + "instead and nothing needs declaring. "
         + "Read the Bitwarden.Server.Sdk.Sagas PACKAGE.md to choose the shape. SpansServices:RefuseUndeclared is on.";
 
-    /// <summary>
-    /// The writes each endpoint made, standing in for a service client and a database.
-    /// </summary>
     private static class Writes
     {
         private static readonly ConcurrentDictionary<string, int> Counts = new();

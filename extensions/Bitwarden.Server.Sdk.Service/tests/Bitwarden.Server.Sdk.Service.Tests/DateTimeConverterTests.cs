@@ -3,10 +3,6 @@ using System.Text.Json.Serialization;
 
 namespace Bitwarden.Server.Sdk.Service.Tests;
 
-/// <summary>
-/// <see cref="UtcDates.DateTimeConverter"/> on its own, named on a member: written as UTC with a <c>Z</c>, and read
-/// back as a UTC date whatever zone it was sent in.
-/// </summary>
 public sealed class DateTimeConverterTests
 {
     [Fact]

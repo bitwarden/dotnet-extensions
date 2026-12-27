@@ -19,14 +19,7 @@ using LdContext = LaunchDarkly.Sdk.Context;
 
 namespace Bitwarden.Server.Sdk.Service.Tests.Features;
 
-/// <summary>
-/// Every product service serves <c>GET /api/v1/config</c>; no domain service does.
-/// </summary>
-/// <remarks>
-/// No test here sets <c>Features:LaunchDarkly:SdkKey</c>, so every flag is served from
-/// <c>Features:FlagValues</c> through LaunchDarkly's offline test data, and nothing leaves the
-/// process.
-/// </remarks>
+// Flags come from Features:FlagValues, served offline, so nothing leaves the process.
 public sealed class ConfigEndpointsTests
 {
     private const string Path = "/api/v1/config";
@@ -401,10 +394,6 @@ public sealed class ConfigEndpointsTests
     private static async Task<JsonDocument> Json(HttpResponseMessage response) =>
         JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
 
-    /// <summary>
-    /// The platform's own builder, recording what it builds, so a test observes the real
-    /// mapping rather than a stand-in for it.
-    /// </summary>
     private sealed class SpyContextBuilder : IContextBuilder
     {
         public ServiceContextBuilder? Inner { get; set; }

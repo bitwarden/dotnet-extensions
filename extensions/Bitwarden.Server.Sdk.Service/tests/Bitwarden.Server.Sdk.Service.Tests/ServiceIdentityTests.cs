@@ -3,9 +3,6 @@ using Bitwarden.Server.Sdk.Context;
 
 namespace Bitwarden.Server.Sdk.Service.Tests;
 
-/// <summary>
-/// Which service this process is: a domain service unless marked otherwise, addressed by its name.
-/// </summary>
 public sealed class ServiceIdentityTests
 {
     [Fact]

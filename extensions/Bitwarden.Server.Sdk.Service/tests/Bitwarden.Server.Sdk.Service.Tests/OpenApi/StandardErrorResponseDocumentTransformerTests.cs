@@ -9,10 +9,6 @@ using Microsoft.OpenApi;
 
 namespace Bitwarden.Server.Sdk.Service.Tests.OpenApi;
 
-/// <summary>
-/// Every operation gets one <c>default</c> response referring to the shared error document, whose
-/// nested error and source objects are published as named schemas rather than left inline.
-/// </summary>
 public sealed class StandardErrorResponseDocumentTransformerTests
 {
     [Fact]
@@ -88,20 +84,11 @@ public sealed class StandardErrorResponseDocumentTransformerTests
             endpoints.MapGroup("api/v1/gauges").WithStandards().MapGet("{id}", GaugesEndpoints.GetGauge);
     }
 
-    /// <summary>
-    /// The resource the operation reads.
-    /// </summary>
     public sealed record Gauge : Resource;
 
-    /// <summary>
-    /// One operation beside the platform's own.
-    /// </summary>
     [ApiTag(Description = "Gauges, described for the tests.")]
     public static class GaugesEndpoints
     {
-        /// <summary>
-        /// Read a gauge
-        /// </summary>
         [StandardReadOne]
         public static ResourceDocument<Gauge> GetGauge(string id) => StandardResponses.ReadOneResponse(new Gauge { Id = id });
     }

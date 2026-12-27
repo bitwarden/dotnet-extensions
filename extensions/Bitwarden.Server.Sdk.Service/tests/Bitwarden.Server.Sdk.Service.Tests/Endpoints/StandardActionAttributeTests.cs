@@ -6,10 +6,6 @@ using Bitwarden.Server.Sdk.Service.Tests.TestHost;
 
 namespace Bitwarden.Server.Sdk.Service.Tests.Endpoints;
 
-/// <summary>
-/// An action is published at <c>{resource}/actions/{action}</c>, where the resource is a member
-/// of the collection unless the action names a singleton.
-/// </summary>
 public sealed class StandardActionAttributeTests
 {
     private static readonly Guid Person = new("a1000000-0000-4000-8000-00000000000a");

@@ -15,12 +15,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Bitwarden.Server.Sdk.Service.Tests.Idempotency;
 
-/// <summary>
-/// A write another service sends with an <c>Idempotency-Key</c> is done at most once: a repeat is answered with the
-/// first answer, a repeat with another request is refused 422, one while the first runs 409. A browser's write, and a
-/// write to an operation that doesn't accept keys, run every time. Run with and without the request delegate
-/// generator (the MinimalApi test project).
-/// </summary>
 public sealed class IdempotentWritesTests : IAsyncLifetime
 {
     private static readonly string ServiceToken = SessionHost.Token(user: null, SessionHost.Scope, SessionHost.WriteScope);
@@ -318,9 +312,6 @@ public sealed class IdempotentWritesTests : IAsyncLifetime
         }
     }
 
-    /// <summary>
-    /// Another service, calling this one through the platform's client.
-    /// </summary>
     private static ServiceProvider Caller(HttpMessageHandler toService)
     {
         var services = new ServiceCollection();
@@ -343,18 +334,12 @@ public sealed class IdempotentWritesTests : IAsyncLifetime
         return services.BuildServiceProvider();
     }
 
-    /// <summary>
-    /// A client with one write, as a generated one would make it.
-    /// </summary>
     public sealed class ProbeWriter(HttpClient http)
     {
         public Task<HttpResponseMessage> WriteAsync(string note, CancellationToken cancellationToken) =>
             http.PostAsJsonAsync("api/v1/idempotency-probes", new IdempotencyProbeNote(note), cancellationToken);
     }
 
-    /// <summary>
-    /// Passes the first write on, and loses its answer, as a connection reset after the service answered.
-    /// </summary>
     private sealed class LosesFirstAnswer(HttpMessageHandler inner) : DelegatingHandler(inner)
     {
         public int Attempts { get; private set; }
@@ -373,9 +358,6 @@ public sealed class IdempotentWritesTests : IAsyncLifetime
         }
     }
 
-    /// <summary>
-    /// Identity: the service's token, and for the exchange a context token signed as Identity signs one.
-    /// </summary>
     private sealed class FakeIdentity : HttpMessageHandler
     {
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)

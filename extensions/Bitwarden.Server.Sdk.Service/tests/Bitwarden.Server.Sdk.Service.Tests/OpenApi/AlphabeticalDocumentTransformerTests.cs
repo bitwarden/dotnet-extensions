@@ -5,10 +5,6 @@ using Microsoft.OpenApi;
 
 namespace Bitwarden.Server.Sdk.Service.Tests.OpenApi;
 
-/// <summary>
-/// The document's sections and paths come out in ordinal order whatever order the service mapped
-/// them in, so the committed document is stable.
-/// </summary>
 public sealed class AlphabeticalDocumentTransformerTests
 {
     [Fact]

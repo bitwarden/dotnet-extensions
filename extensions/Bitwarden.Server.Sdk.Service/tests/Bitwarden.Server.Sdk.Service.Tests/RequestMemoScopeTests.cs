@@ -10,10 +10,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Bitwarden.Server.Sdk.Service.Tests;
 
-/// <summary>
-/// Each inbound request has a memo of its own: a repeated read of another service is sent once, a write in between sends
-/// it again, an operation marked <see cref="WithoutRequestMemoAttribute"/> has none, and the switch turns it off.
-/// </summary>
 public sealed class RequestMemoScopeTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -188,10 +184,6 @@ public sealed class RequestMemoScopeTests
         return Results.Ok();
     }
 
-    /// <summary>
-    /// Marks a request carrying <see cref="Header"/> as one that can upgrade its connection, as the server marks a
-    /// WebSocket's, before the platform's pipeline runs.
-    /// </summary>
     private sealed class UpgradableRequests : IStartupFilter
     {
         public const string Header = "X-Test-Upgrade";

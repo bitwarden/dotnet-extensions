@@ -8,10 +8,6 @@ using LdContext = LaunchDarkly.Sdk.Context;
 
 namespace Bitwarden.Server.Sdk.Service.Tests.Features;
 
-/// <summary>
-/// The LaunchDarkly context a service builds for a request: fixed kinds, keys and attribute names,
-/// so one LaunchDarkly project targets every Bitwarden server alike.
-/// </summary>
 public sealed class ServiceContextBuilderTests
 {
     private static readonly Guid Person = new("d4000000-0000-4000-8000-00000000000d");

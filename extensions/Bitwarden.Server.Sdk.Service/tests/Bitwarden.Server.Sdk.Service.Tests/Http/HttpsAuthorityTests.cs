@@ -2,10 +2,6 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 
 namespace Bitwarden.Server.Sdk.Service.Tests.Http;
 
-/// <summary>
-/// With <c>Tls:RequireHttps</c>, the bearer handler's authority, where Identity's keys come from, must be https;
-/// no authority, or another scheme's options, pass.
-/// </summary>
 public sealed class HttpsAuthorityTests
 {
     [Theory]

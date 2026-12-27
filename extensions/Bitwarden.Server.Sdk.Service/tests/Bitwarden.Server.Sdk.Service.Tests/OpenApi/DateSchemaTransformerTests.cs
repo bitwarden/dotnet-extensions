@@ -6,10 +6,6 @@ using Microsoft.OpenApi;
 
 namespace Bitwarden.Server.Sdk.Service.Tests.OpenApi;
 
-/// <summary>
-/// A date written through the platform's own converters is published as a <c>date-time</c>
-/// string, nullable where the member is, and nothing else is touched.
-/// </summary>
 public sealed class DateSchemaTransformerTests
 {
     [Theory]

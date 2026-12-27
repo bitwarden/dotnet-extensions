@@ -6,10 +6,6 @@ using Microsoft.OpenApi;
 
 namespace Bitwarden.Server.Sdk.Service.Tests.OpenApi;
 
-/// <summary>
-/// A number .NET types as a number or a string is published as a number: the string spelling
-/// and the pattern policing it are dropped, and the format and nullability kept.
-/// </summary>
 public sealed class NumberSchemaTransformerTests
 {
     [Theory]

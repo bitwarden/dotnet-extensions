@@ -7,22 +7,8 @@ using Microsoft.Extensions.Logging;
 
 namespace Bitwarden.Server.Sdk.Service.Tests;
 
-/// <summary>
-/// What every service does by default, whatever kind of service it is: its bare address leads to its
-/// API documentation, and its log leaves out a request's query string.
-/// </summary>
-/// <remarks>
-/// <para>
-/// Without the redirect, <c>GET /</c> meets the fallback policy and answers <c>401</c>, which tells a
-/// person opening the address in a browser nothing. The redirect is relative so that behind a proxy
-/// the browser stays on the address it used.
-/// </para>
-/// <para>
-/// ASP.NET's request lines carry the query string, and a query string can carry a credential, such
-/// as a sign-in or download token. The platform defaults the one category that writes the URL to
-/// <c>Warning</c> for every service, and a service that wants the lines opens it.
-/// </para>
-/// </remarks>
+// The redirect is relative so that a browser behind a proxy stays on the address it used. ASP.NET's request lines are
+// off by default because they carry the query string, which can hold a credential.
 public sealed class ServiceTests
 {
     private const string DocumentationIndex = "/docs/index.html";

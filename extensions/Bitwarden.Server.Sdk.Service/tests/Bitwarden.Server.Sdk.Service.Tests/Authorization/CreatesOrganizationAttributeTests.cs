@@ -4,10 +4,6 @@ using Bitwarden.Server.Sdk.Service.Tests.TestHost;
 
 namespace Bitwarden.Server.Sdk.Service.Tests.Authorization;
 
-/// <summary>
-/// [CreatesOrganization]: an operation creating an organization may name it on its own downstream
-/// calls, once, and nothing else in a product service may.
-/// </summary>
 public sealed class CreatesOrganizationAttributeTests : IAsyncLifetime
 {
     private static readonly Guid Person = new("a1000000-0000-4000-8000-00000000000a");
@@ -23,9 +19,6 @@ public sealed class CreatesOrganizationAttributeTests : IAsyncLifetime
             ProductServiceAttributeTests.Get($"/api/v1/probes/{probe}", SessionHost.Token(Person, SessionHost.Scope)),
             TestContext.Current.CancellationToken);
 
-    /// <summary>
-    /// Whether the request was refused: an error answered, or the failure thrown through the test host.
-    /// </summary>
     private async Task<bool> Refused(string probe)
     {
         try

@@ -4,14 +4,6 @@ using Bitwarden.Server.Sdk.Service.Tests.TestHost;
 
 namespace Bitwarden.Server.Sdk.Service.Tests.Querying;
 
-/// <summary>
-/// An operation's own maximum page size, <c>[MaximumPageSize]</c>: bound with the request, the ceiling of the page the
-/// handler builds, the bound on the farthest page, and what the OpenAPI document publishes.
-/// </summary>
-/// <remarks>
-/// Compiled twice, as every test here is: with the request delegate generator, and without it
-/// (Bitwarden.Server.Sdk.Service.MinimalApi.Tests).
-/// </remarks>
 public sealed class MaximumPageSizeTests
 {
     private const string Path = "/api/v1/probes/large-pages";

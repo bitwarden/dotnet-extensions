@@ -2,12 +2,6 @@ using Bitwarden.Server.Sdk.Authorization;
 
 namespace Bitwarden.Server.Sdk.Service.Tests.Authorization;
 
-/// <summary>
-/// [AcceptsOrganizationCredential]: the scope an organization credential must hold, which can't be left out.
-/// </summary>
-/// <remarks>
-/// What the attribute lets a request do is pinned through the pipeline in <see cref="OrganizationCredentialTests"/>.
-/// </remarks>
 public sealed class AcceptsOrganizationCredentialAttributeTests
 {
     [Fact]

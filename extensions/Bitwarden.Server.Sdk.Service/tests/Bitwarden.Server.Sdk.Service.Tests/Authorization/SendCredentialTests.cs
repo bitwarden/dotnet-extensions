@@ -5,10 +5,6 @@ using Bitwarden.Server.Sdk.Service.Tests.TestHost;
 
 namespace Bitwarden.Server.Sdk.Service.Tests.Authorization;
 
-/// <summary>
-/// [AcceptsSendCredential]: a token minted for one Send's link, naming no person, is accepted by the
-/// operations that declare it and refused by every other.
-/// </summary>
 public sealed class SendCredentialTests : IAsyncLifetime
 {
     private const string Send = "5e4d0000-0000-4000-8000-000000000001";

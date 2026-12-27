@@ -9,10 +9,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Bitwarden.Server.Sdk.Service.Tests.Idempotency;
 
-/// <summary>
-/// Which store a service gets, and what a write does when its store can't answer: it runs, as it would without a key.
-/// The in-process store itself is tested in Bitwarden.Server.Sdk.Idempotency's own tests.
-/// </summary>
 public sealed class IdempotencyStoreTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;

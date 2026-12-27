@@ -2,16 +2,10 @@ using System.Text.Json;
 
 namespace Bitwarden.Server.Sdk.Service.Tests;
 
-/// <summary>
-/// The host's time zone, changed for one test at a time: nothing else in the assembly runs meanwhile.
-/// </summary>
+// These tests change the host's time zone, so nothing else in the assembly may run meanwhile.
 [CollectionDefinition(nameof(HostTimeZone), DisableParallelization = true)]
 public sealed class HostTimeZone;
 
-/// <summary>
-/// A <see cref="DateTimeOffset"/> sent without a zone designator is read as UTC on any host, never as the
-/// host's local time: a service keeps only UTC, and a client that leaves the zone out means UTC.
-/// </summary>
 [Collection(nameof(HostTimeZone))]
 public sealed class ZonelessOffsetReadTests
 {
@@ -54,9 +48,6 @@ public sealed class ZonelessOffsetReadTests
         Assert.Equal(new DateTimeOffset(2026, 10, 11, 16, 7, 53, TimeSpan.Zero), read.NotAfter);
     }
 
-    /// <summary>
-    /// The host's zone, as <c>TZ</c> names it, until disposed.
-    /// </summary>
     private static Restore InZone(string zone)
     {
         var before = System.Environment.GetEnvironmentVariable("TZ");

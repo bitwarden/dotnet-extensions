@@ -4,15 +4,8 @@ using Microsoft.AspNetCore.Http;
 
 namespace Bitwarden.Server.Sdk.Service.Tests.TestHost;
 
-/// <summary>
-/// For a test reading a domain service's context with no pipeline: the context a request's plain
-/// headers carry, kept as the verified context token would have left it.
-/// </summary>
 internal static class SignedHeaders
 {
-    /// <summary>
-    /// Keeps what the headers say as the request's verified context, when the context object parses.
-    /// </summary>
     public static void Keep(HttpContext http)
     {
         var headers = http.Request.Headers;

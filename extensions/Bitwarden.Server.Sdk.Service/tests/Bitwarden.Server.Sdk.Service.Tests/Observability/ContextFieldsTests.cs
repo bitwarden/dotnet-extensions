@@ -3,10 +3,6 @@ using Bitwarden.Server.Sdk.Service.Observability;
 
 namespace Bitwarden.Server.Sdk.Service.Tests.Observability;
 
-/// <summary>
-/// A log scope's fields: read afresh each time, so a field noted after the scope opened is in it, and printed as
-/// <c>key:value</c> pairs, not as a type name, by a formatter that calls <see cref="object.ToString"/>.
-/// </summary>
 public sealed class ContextFieldsTests
 {
     [Fact]

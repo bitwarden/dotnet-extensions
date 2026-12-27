@@ -7,27 +7,12 @@ using Microsoft.OpenApi;
 
 namespace Bitwarden.Server.Sdk.Service.Tests.OpenApi;
 
-/// <summary>
-/// An enumeration is published as the string it is on the wire, with the values in the naming
-/// policy's spelling rather than the CLR member names, nullable where the member is.
-/// </summary>
 public sealed class EnumSchemaTransformerTests
 {
-    /// <summary>
-    /// Members whose CLR names differ from their wire names.
-    /// </summary>
     public enum Shade
     {
-        /// <summary>
-        /// Not a real colour.
-        /// </summary>
         DeepRed,
 
-        /// <summary>
-
-        /// Not a real colour either.
-
-        /// </summary>
         Amber,
     }
 

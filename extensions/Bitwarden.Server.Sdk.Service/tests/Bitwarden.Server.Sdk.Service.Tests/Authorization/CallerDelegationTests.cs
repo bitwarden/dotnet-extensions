@@ -11,10 +11,6 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace Bitwarden.Server.Sdk.Service.Tests.Authorization;
 
-/// <summary>
-/// A domain service believes another service's call only as the context token Identity signed for
-/// it says (<see cref="BitwardenHeaders.Delegation"/>), and its own calls carry one on.
-/// </summary>
 public sealed class CallerDelegationTests : IAsyncLifetime
 {
     private static readonly Guid Named = new("c4000000-0000-4000-8000-00000000000c");
@@ -359,9 +355,6 @@ public sealed class CallerDelegationTests : IAsyncLifetime
         Assert.Equal(detail, error.GetProperty("detail").GetString());
     }
 
-    /// <summary>
-    /// Identity's published keys, all of them from the first read.
-    /// </summary>
     private sealed class PublishedKeys(params SecurityKey[] published) : IConfigurationManager<OpenIdConnectConfiguration>
     {
         public int Refreshes { get; private set; }
@@ -380,9 +373,6 @@ public sealed class CallerDelegationTests : IAsyncLifetime
         public void RequestRefresh() => Refreshes++;
     }
 
-    /// <summary>
-    /// Identity's published keys, which hold the rotated key only once a refresh is asked for.
-    /// </summary>
     private sealed class RotatingKeys(SecurityKey rotated) : IConfigurationManager<OpenIdConnectConfiguration>
     {
         public int Refreshes { get; private set; }

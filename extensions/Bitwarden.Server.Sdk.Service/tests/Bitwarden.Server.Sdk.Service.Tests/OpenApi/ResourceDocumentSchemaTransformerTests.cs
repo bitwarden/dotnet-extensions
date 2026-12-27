@@ -11,25 +11,12 @@ using Microsoft.OpenApi;
 
 namespace Bitwarden.Server.Sdk.Service.Tests.OpenApi;
 
-/// <summary>
-/// Each resource document, which its converter leaves opaque, is published in its wire shape:
-/// the resource or a list of them under <c>data</c>, and a <c>meta</c> naming what the platform
-/// puts there for that kind of document, with links on an offset-paged one only.
-/// </summary>
 public sealed class ResourceDocumentSchemaTransformerTests
 {
     private const string Collection = "api/v1/gadgets";
 
-    /// <summary>
-
-    /// The resource the documents carry.
-
-    /// </summary>
     public sealed record Gadget : Resource
     {
-        /// <summary>
-        /// An attribute.
-        /// </summary>
         public string? Label { get; init; }
     }
 
@@ -206,47 +193,26 @@ public sealed class ResourceDocumentSchemaTransformerTests
         }
     }
 
-    /// <summary>
-    /// One operation per kind of document.
-    /// </summary>
     [ApiTag(Description = "Gadgets, described for the tests.")]
     public static class GadgetsEndpoints
     {
-        /// <summary>
-        /// Read a gadget
-        /// </summary>
         [StandardReadOne]
         public static ResourceDocument<Gadget> GetGadget(string id) => StandardResponses.ReadOneResponse(new Gadget { Id = id });
 
-        /// <summary>
-        /// List gadgets
-        /// </summary>
         [StandardReadMany]
         public static PagedResourceListDocument<Gadget> ListGadgets(PageNumber pageNumber = default, PageSize pageSize = default) =>
             throw new NotSupportedException();
 
-        /// <summary>
-        /// List every gadget
-        /// </summary>
         [StandardReadMany]
         public static ResourceListDocument<Gadget> ListGadgetNames() => throw new NotSupportedException();
 
-        /// <summary>
-        /// List gadget events
-        /// </summary>
         [StandardReadMany]
         public static CursorPagedResourceListDocument<Gadget> ListGadgetEvents(PageSize pageSize = default, PageAfter pageAfter = default) =>
             throw new NotSupportedException();
 
-        /// <summary>
-        /// Create gadgets
-        /// </summary>
         [StandardBulkCreate(Collection)]
         public static BulkCreatedDocument<Gadget> CreateGadgets(BulkCreate<Gadget> request) => throw new NotSupportedException();
 
-        /// <summary>
-        /// Replace gadgets
-        /// </summary>
         [StandardBulkReplace(Collection)]
         public static BulkResult ReplaceGadgets(BulkReplace<Gadget> request) => throw new NotSupportedException();
     }

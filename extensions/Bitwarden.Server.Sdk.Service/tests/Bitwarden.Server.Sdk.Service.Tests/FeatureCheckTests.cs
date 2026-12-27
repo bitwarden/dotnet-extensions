@@ -5,13 +5,7 @@ using Bitwarden.Server.Sdk.Service.Tests.TestHost;
 
 namespace Bitwarden.Server.Sdk.Service.Tests;
 
-/// <summary>
-/// <c>[RequireFeature]</c> holds an operation behind a flag on every service: <c>404</c> while the
-/// flag is off, and only once the caller is authorized.
-/// </summary>
-/// <remarks>
-/// Flags come from <c>Features:FlagValues</c>, served offline, so nothing leaves the process.
-/// </remarks>
+// Flags come from Features:FlagValues, served offline, so nothing leaves the process.
 public sealed class FeatureCheckTests
 {
     private const string Path = "/api/v1/probes/flagged";
@@ -98,10 +92,6 @@ public sealed class FeatureCheckTests
         [$"Features:FlagValues:{Probes.FlaggedProbeFlag}"] = value,
     };
 
-    /// <summary>
-    /// A request the operation authorizes: a person's session on a product service, a service's
-    /// call about a person on a domain service.
-    /// </summary>
     private static HttpRequestMessage Authorized(bool productService)
     {
         if (productService)

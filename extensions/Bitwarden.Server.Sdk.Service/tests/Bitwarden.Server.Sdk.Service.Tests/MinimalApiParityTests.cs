@@ -7,35 +7,12 @@ using Bitwarden.Server.Sdk.Service.Tests.TestHost;
 
 namespace Bitwarden.Server.Sdk.Service.Tests;
 
-/// <summary>
-/// Handlers under <c>WithStandards()</c> answer every request in the matrix exactly as recorded:
-/// status, headers and body, byte for byte, and publish the recorded OpenAPI document.
-/// </summary>
-/// <remarks>
-/// <para>
-/// <c>MinimalApiParity.golden.txt</c> holds the answers an MVC controller gives the same operations,
-/// but for one deliberate difference: a request sent with an unsupported media type, which a
-/// controller answers with an RFC 9457 problem document, is answered with the standard error document
-/// every other failure uses. An optional body sent as nothing at all, with no media type, is answered
-/// as a controller's binder answers an optional body (<c>EmptyBodyBehavior.Allow</c>): none.
-/// <c>MinimalApiParity.openapi.golden.json</c> holds the OpenAPI document the handlers publish,
-/// including <c>parity-raw/unread</c> (<see cref="Endpoints.UnreadableRequestBodyTests"/>).
-/// Rerun with <c>RECORD_PARITY=1</c> to record a deliberate change.
-/// </para>
-/// <para>
-/// The request matrix leans on what is hardest to get right: bodies that cannot be read or do not
-/// validate, query, route and header values that do not parse, the platform's query types, and a
-/// bulk operation's checks. A handler refusing a request in other words would be a change a caller
-/// can see.
-/// </para>
-/// </remarks>
+// MinimalApiParity.golden.txt holds an MVC controller's answers to the same requests, except that an unsupported
+// media type gets the standard error document. Set RECORD_PARITY=1 to record a deliberate change.
 public sealed class MinimalApiParityTests(MinimalApiParityTests.Host host) : IClassFixture<MinimalApiParityTests.Host>
 {
     private const string Items = "/api/v1/parity-items";
 
-    /// <summary>
-    /// The probe service.
-    /// </summary>
     public sealed class Host : IAsyncLifetime
     {
         public SessionHost Service { get; private set; } = null!;
@@ -48,9 +25,6 @@ public sealed class MinimalApiParityTests(MinimalApiParityTests.Host host) : ICl
 
     private static readonly string LongText = new('x', 300);
 
-    /// <summary>
-    /// Each case: a name, then the method, path, content type and body.
-    /// </summary>
     private static readonly (string Name, string Method, string Path, string? ContentType, string? Body)[] Matrix =
     [
         ("create valid", "POST", Items, "application/json", Document("""{"name":"ok","quantity":2}""")),
@@ -182,9 +156,6 @@ public sealed class MinimalApiParityTests(MinimalApiParityTests.Host host) : ICl
         }
     }
 
-    /// <summary>
-    /// The OpenAPI document describes each operation as recorded.
-    /// </summary>
     [Fact]
     public async Task OpenApi_DescribedAsRecorded()
     {
@@ -200,9 +171,6 @@ public sealed class MinimalApiParityTests(MinimalApiParityTests.Host host) : ICl
         Assert.Equal(await File.ReadAllTextAsync(golden, TestContext.Current.CancellationToken), actual);
     }
 
-    /// <summary>
-    /// The recorded file's cases: a name line, then the answer line.
-    /// </summary>
     private static List<(string Name, string Answer)> Cases(string recorded)
     {
         var lines = recorded.TrimEnd('\n').Split('\n');

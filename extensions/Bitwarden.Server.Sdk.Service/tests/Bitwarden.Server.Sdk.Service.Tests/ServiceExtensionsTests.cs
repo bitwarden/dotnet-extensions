@@ -45,22 +45,14 @@ public sealed class ServiceExtensionsTests
         Assert.Contains(services, descriptor => descriptor.ServiceType == typeof(Marker));
     }
 
-    /// <summary>
-    /// Registers itself, so a test can see it ran.
-    /// </summary>
     public sealed class Applied : IServiceExtension
     {
-        /// <inheritdoc />
         public void Configure(IServiceCollection services, IConfiguration configuration) =>
             services.AddSingleton<Applied>();
     }
 
-    /// <summary>
-    /// Registers itself, so a test can see it ran.
-    /// </summary>
     public sealed class Marker : IServiceExtension
     {
-        /// <inheritdoc />
         public void Configure(IServiceCollection services, IConfiguration configuration) =>
             services.AddSingleton<Marker>();
     }

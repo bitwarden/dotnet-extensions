@@ -10,11 +10,6 @@ using Microsoft.OpenApi;
 
 namespace Bitwarden.Server.Sdk.Service.Tests.OpenApi;
 
-/// <summary>
-/// The document is OpenAPI 3.0, titled for the service, bound to no server, and offers exactly the
-/// credentials the service accepts: its own credential only where Identity is known, the session
-/// on a product service, and the context headers on any other.
-/// </summary>
 public sealed class ApiDocumentationTests
 {
     private const string Identity = "https://identity.example.test";

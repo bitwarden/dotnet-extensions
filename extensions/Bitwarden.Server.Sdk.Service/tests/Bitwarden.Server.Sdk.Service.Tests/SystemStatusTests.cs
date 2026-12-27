@@ -2,9 +2,6 @@ using System.Text.Json;
 
 namespace Bitwarden.Server.Sdk.Service.Tests;
 
-/// <summary>
-/// A probe's outcome on the wire: <c>HEALTHY</c> with no detail, or <c>UNHEALTHY</c> saying why.
-/// </summary>
 public sealed class SystemStatusTests
 {
     [Fact]

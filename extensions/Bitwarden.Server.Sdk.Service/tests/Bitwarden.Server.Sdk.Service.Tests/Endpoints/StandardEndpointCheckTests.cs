@@ -6,10 +6,6 @@ using Microsoft.AspNetCore.TestHost;
 
 namespace Bitwarden.Server.Sdk.Service.Tests.Endpoints;
 
-/// <summary>
-/// A service does not start with an endpoint that answers requests but is missing from its
-/// OpenAPI document, or whose <c>Map</c> line disagrees with its attribute.
-/// </summary>
 public sealed class StandardEndpointCheckTests
 {
     [Fact]
@@ -180,7 +176,4 @@ public sealed class StandardEndpointCheckTests
     }
 }
 
-/// <summary>
-/// What <see cref="StandardEndpointCheckTests"/> publishes.
-/// </summary>
 public sealed record Widget : Resource;

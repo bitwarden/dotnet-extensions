@@ -4,10 +4,6 @@ using Bitwarden.Server.Sdk.Service.Tests.TestHost;
 
 namespace Bitwarden.Server.Sdk.Service.Tests;
 
-/// <summary>
-/// Every date a service writes is ISO 8601 UTC with a literal <c>Z</c>, and the published document
-/// still types it as a <c>date-time</c> string, nullable where it is.
-/// </summary>
 public sealed class UtcDatesTests
 {
     private static readonly Guid Person = new("a1000000-0000-4000-8000-00000000000d");
@@ -119,26 +115,14 @@ public sealed class UtcDatesTests
     private sealed record Dated(DateTimeOffset At, DateTimeOffset? Maybe);
 }
 
-/// <summary>
-/// A resource with dates, for <see cref="UtcDatesTests"/>.
-/// </summary>
 public sealed record DatedProbe : Resource
 {
-    /// <summary>
-    /// An instant with a fraction, given at +02:00.
-    /// </summary>
     [ReadOnly]
     public DateTimeOffset At { get; init; }
 
-    /// <summary>
-    /// A whole second.
-    /// </summary>
     [ReadOnly]
     public DateTimeOffset Whole { get; init; }
 
-    /// <summary>
-    /// A date that may be absent.
-    /// </summary>
     [ReadOnly]
     public DateTimeOffset? Maybe { get; init; }
 }

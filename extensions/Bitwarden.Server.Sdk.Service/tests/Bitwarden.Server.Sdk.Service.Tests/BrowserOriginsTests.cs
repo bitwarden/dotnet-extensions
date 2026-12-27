@@ -6,16 +6,7 @@ using Bitwarden.Server.Sdk.Service.Tests.TestHost;
 
 namespace Bitwarden.Server.Sdk.Service.Tests;
 
-/// <summary>
-/// A service admits cross-origin requests from the browser origins it is configured with, and
-/// from nowhere else.
-/// </summary>
-/// <remarks>
-/// CORS is an access-control boundary: it decides which pages a browser lets read a service's
-/// answers. So it is off unless configured, never admits any origin, and never admits
-/// credentials. A preflight carries no token, so it must be answered before anything that
-/// demands one.
-/// </remarks>
+// A preflight carries no token, so it must be answered before anything that demands one.
 public sealed class BrowserOriginsTests
 {
     private const string WebVault = "http://web.localhost:8888";

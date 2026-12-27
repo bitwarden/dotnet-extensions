@@ -9,10 +9,6 @@ using Microsoft.OpenApi;
 
 namespace Bitwarden.Server.Sdk.Service.Tests.OpenApi;
 
-/// <summary>
-/// The contract marks each operation that accepts idempotency keys, and only those, for the client packages built
-/// from it.
-/// </summary>
 public sealed class IdempotencyKeyOperationTransformerTests
 {
     [Fact]

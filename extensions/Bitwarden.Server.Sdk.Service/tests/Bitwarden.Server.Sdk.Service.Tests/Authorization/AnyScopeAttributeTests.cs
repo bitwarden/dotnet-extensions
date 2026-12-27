@@ -7,9 +7,6 @@ using Bitwarden.Server.Sdk.Service.Tests.TestHost;
 
 namespace Bitwarden.Server.Sdk.Service.Tests.Authorization;
 
-/// <summary>
-/// [AnyScope]: an operation any one of several scopes admits, which then decides what each may ask.
-/// </summary>
 public sealed class AnyScopeAttributeTests
 {
     private static async Task<(HttpStatusCode Status, string? Note, string? Detail)> Get(SessionHost service, string? token)

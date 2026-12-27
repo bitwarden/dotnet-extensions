@@ -5,12 +5,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Bitwarden.Server.Sdk.Service.Tests.Features;
 
-/// <summary>
-/// Every service's cache switches are feature flags, at three levels, for caching and for the write guard.
-/// </summary>
-/// <remarks>
-/// Flags come from <c>Features:FlagValues</c>, served offline, so nothing leaves the process.
-/// </remarks>
+// Flags come from Features:FlagValues, served offline, so nothing leaves the process.
 public sealed class FeatureFlagServiceCacheSwitchesTests
 {
     private const string Shelf = "shelf-service";
@@ -102,9 +97,6 @@ public sealed class FeatureFlagServiceCacheSwitchesTests
     private static Dictionary<string, string?> Flags(Dictionary<string, string> flags) =>
         flags.ToDictionary(flag => $"Features:FlagValues:{flag.Key}", flag => (string?)flag.Value);
 
-    /// <summary>
-    /// The answers the host's switches gave, kept once the host is gone.
-    /// </summary>
     private sealed class Evaluated(IServiceCacheSwitches switches) : IServiceCacheSwitches
     {
         private readonly Dictionary<(string, string), (bool Caches, bool Guards)> _answers = Answers(switches);

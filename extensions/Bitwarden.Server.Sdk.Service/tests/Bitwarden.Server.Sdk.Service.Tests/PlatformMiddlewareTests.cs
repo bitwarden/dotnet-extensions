@@ -12,14 +12,6 @@ using Microsoft.Extensions.Logging;
 
 namespace Bitwarden.Server.Sdk.Service.Tests;
 
-/// <summary>
-/// The middleware every service runs, seen through a whole service: what a request carries by the time its handler
-/// runs, and what is refused before it gets there.
-/// </summary>
-/// <remarks>
-/// Each piece has tests of its own. These pin that the service puts it in the pipeline, so a request through the host
-/// meets it.
-/// </remarks>
 public sealed class PlatformMiddlewareTests
 {
     private const string ReadPath = "/pipeline-read";
@@ -126,10 +118,6 @@ public sealed class PlatformMiddlewareTests
         Assert.Equal(0, seen.Handled);
     }
 
-    /// <summary>
-    /// A product service with the pipeline probes mapped, and the connection made to look as a test says before the
-    /// platform's middleware sees it.
-    /// </summary>
     private static Task<SessionHost> StartAsync(
         Seen seen,
         Action<HttpContext>? connection = null,
@@ -175,9 +163,6 @@ public sealed class PlatformMiddlewareTests
         }).AllowAnonymous().ExcludeFromDescription();
     }
 
-    /// <summary>
-    /// What the probes' handlers saw.
-    /// </summary>
     private sealed class Seen
     {
         public CancellationToken Aborted { get; set; } = new(canceled: true);
@@ -187,9 +172,6 @@ public sealed class PlatformMiddlewareTests
         public int Handled { get; set; }
     }
 
-    /// <summary>
-    /// Changes the connection ahead of every middleware the service has, as the server would have made it.
-    /// </summary>
     private sealed class Connection(Action<HttpContext> change) : IStartupFilter
     {
         public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
@@ -203,9 +185,6 @@ public sealed class PlatformMiddlewareTests
         };
     }
 
-    /// <summary>
-    /// A connection whose client has already gone.
-    /// </summary>
     private sealed class Left : IHttpRequestLifetimeFeature
     {
         public CancellationToken RequestAborted { get; set; } = new(canceled: true);
@@ -215,9 +194,6 @@ public sealed class PlatformMiddlewareTests
         }
     }
 
-    /// <summary>
-    /// Every line logged, with the fields of every scope it was written in.
-    /// </summary>
     private sealed class ScopedLines : ILoggerProvider, ISupportExternalScope, ILogger
     {
         private IExternalScopeProvider _scopes = new LoggerExternalScopeProvider();

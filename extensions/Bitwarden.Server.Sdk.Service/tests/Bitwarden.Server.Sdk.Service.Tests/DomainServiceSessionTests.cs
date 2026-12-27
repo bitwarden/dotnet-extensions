@@ -4,9 +4,6 @@ using Bitwarden.Server.Sdk.Service.Tests.TestHost;
 
 namespace Bitwarden.Server.Sdk.Service.Tests;
 
-/// <summary>
-/// A service that does not opt in behaves exactly as a domain service always has.
-/// </summary>
 public sealed class DomainServiceSessionTests : IAsyncLifetime
 {
     private static readonly Guid Named = new("c3000000-0000-4000-8000-00000000000c");

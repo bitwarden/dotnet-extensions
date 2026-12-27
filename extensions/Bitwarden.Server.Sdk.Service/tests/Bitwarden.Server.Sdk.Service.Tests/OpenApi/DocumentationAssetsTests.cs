@@ -7,10 +7,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Bitwarden.Server.Sdk.Service.Tests.OpenApi;
 
-/// <summary>
-/// The documentation's branding is served by the service itself, to a caller with no
-/// credential, with the content type a browser needs, and is kept out of the API's contract.
-/// </summary>
 public sealed class DocumentationAssetsTests
 {
     [Theory]

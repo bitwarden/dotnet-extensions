@@ -94,9 +94,6 @@ public sealed class FinishedWritesTests
         return http;
     }
 
-    /// <summary>
-    /// A connection whose client can leave, recording whether it was aborted.
-    /// </summary>
     private sealed class Connection : IHttpRequestLifetimeFeature
     {
         private readonly CancellationTokenSource _left = new();

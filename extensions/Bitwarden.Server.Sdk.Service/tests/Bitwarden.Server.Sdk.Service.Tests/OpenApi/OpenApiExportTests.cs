@@ -14,11 +14,6 @@ using Microsoft.OpenApi;
 
 namespace Bitwarden.Server.Sdk.Service.Tests.OpenApi;
 
-/// <summary>
-/// A service asked for its contract on the command line writes it to the path given, as an
-/// OpenAPI 3.0 file, without doing its own work to get there; every section of the contract says
-/// what its resources are, and a contract with one that doesn't is not written.
-/// </summary>
 public sealed class OpenApiExportTests
 {
     [Theory]
@@ -359,37 +354,19 @@ public sealed class OpenApiExportTests
             endpoints.MapGroup("api/v1/spanners").WithStandards().MapGet("{id}", SpannersEndpoints.GetSpanner);
     }
 
-    /// <summary>
-    /// A resource in a described section.
-    /// </summary>
     public sealed record Spanner : Resource;
 
-    /// <summary>
-    /// A resource in a section nobody described.
-    /// </summary>
     public sealed record Wrench : Resource;
 
-    /// <summary>
-    /// A described section.
-    /// </summary>
     [ApiTag(Description = "Spanners, described for the tests.")]
     public static class SpannersEndpoints
     {
-        /// <summary>
-        /// Read a spanner
-        /// </summary>
         [StandardReadOne]
         public static ResourceDocument<Spanner> GetSpanner(string id) => StandardResponses.ReadOneResponse(new Spanner { Id = id });
     }
 
-    /// <summary>
-    /// A section with no description.
-    /// </summary>
     public static class WrenchesEndpoints
     {
-        /// <summary>
-        /// Read a wrench
-        /// </summary>
         [StandardReadOne]
         public static ResourceDocument<Wrench> GetWrench(string id) => StandardResponses.ReadOneResponse(new Wrench { Id = id });
     }

@@ -4,9 +4,6 @@ using Bitwarden.Server.Sdk.Context;
 
 namespace Bitwarden.Server.Sdk.Service.Tests.TestHost;
 
-/// <summary>
-/// Answers every outbound connection the service makes, and records it.
-/// </summary>
 internal sealed class RecordingHandler(Recorder recorder) : HttpMessageHandler
 {
     protected override async Task<HttpResponseMessage> SendAsync(

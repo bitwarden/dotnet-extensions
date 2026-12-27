@@ -5,10 +5,6 @@ using Bitwarden.Server.Sdk.Service.Tests.TestHost;
 
 namespace Bitwarden.Server.Sdk.Service.Tests.Querying;
 
-/// <summary>
-/// A sparse fieldset, <c>fields[type]</c>: only the attributes asked for come back, and an operation
-/// can skip working out the ones that weren't.
-/// </summary>
 public sealed class FieldsTests
 {
     private static readonly Guid Person = new("a1000000-0000-4000-8000-00000000000b");

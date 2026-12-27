@@ -6,41 +6,16 @@ using Microsoft.OpenApi;
 
 namespace Bitwarden.Server.Sdk.Service.Tests.OpenApi;
 
-/// <summary>
-/// Nullability is the contract: a non-nullable member is published required and a nullable one
-/// optional, with no attribute saying so.
-/// </summary>
 public sealed class RequiredByNullabilitySchemaTransformerTests
 {
-    /// <summary>
-    /// A member of each kind.
-    /// </summary>
     public sealed class Contact
     {
-        /// <summary>
-        /// Non-nullable reference.
-        /// </summary>
         public string Email { get; init; } = null!;
 
-        /// <summary>
-
-        /// Nullable reference.
-
-        /// </summary>
         public string? Nickname { get; init; }
 
-        /// <summary>
-
-        /// Non-nullable value.
-
-        /// </summary>
         public int Visits { get; init; }
 
-        /// <summary>
-
-        /// Nullable value.
-
-        /// </summary>
         public int? Rating { get; init; }
     }
 

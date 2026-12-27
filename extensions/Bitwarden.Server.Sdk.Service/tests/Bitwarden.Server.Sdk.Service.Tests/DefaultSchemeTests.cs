@@ -6,9 +6,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Bitwarden.Server.Sdk.Service.Tests;
 
-/// <summary>
-/// A scheme is a service's default only when the service configures it as one, without a process-wide switch.
-/// </summary>
 public sealed class DefaultSchemeTests
 {
     private const string SuppressAutoDefaultScheme = "Microsoft.AspNetCore.Authentication.SuppressAutoDefaultScheme";

@@ -4,9 +4,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Bitwarden.Server.Sdk.Service.Tests.Http;
 
-/// <summary>
-/// The health port answers the probes, each at its exact path, and nothing else; any other port answers everything.
-/// </summary>
 public sealed class ProbesOnlyOnHealthPortTests
 {
     private const int HealthPort = 8081;
@@ -30,9 +27,6 @@ public sealed class ProbesOnlyOnHealthPortTests
     public async Task AnotherPort_AnythingIsAnswered() =>
         Assert.Equal(StatusCodes.Status200OK, await Send(HealthPort + 1, "/api/v1/health/anything"));
 
-    /// <summary>
-    /// The status a request on <paramref name="port"/> is answered with, where whatever passes the filter answers 200.
-    /// </summary>
     private static async Task<int> Send(int port, string path)
     {
         var app = new ApplicationBuilder(new ServiceCollection().BuildServiceProvider());

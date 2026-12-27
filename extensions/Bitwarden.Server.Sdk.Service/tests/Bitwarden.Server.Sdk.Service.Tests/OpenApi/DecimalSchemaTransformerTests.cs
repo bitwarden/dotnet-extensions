@@ -6,10 +6,6 @@ using Microsoft.OpenApi;
 
 namespace Bitwarden.Server.Sdk.Service.Tests.OpenApi;
 
-/// <summary>
-/// A <see cref="decimal"/> is published in the <c>decimal</c> format a generator reads as exact,
-/// rather than the <c>double</c> .NET writes, and a real double keeps its format.
-/// </summary>
 public sealed class DecimalSchemaTransformerTests
 {
     [Theory]

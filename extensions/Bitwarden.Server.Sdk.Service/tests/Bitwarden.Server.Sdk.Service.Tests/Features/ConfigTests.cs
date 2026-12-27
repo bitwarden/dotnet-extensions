@@ -3,9 +3,6 @@ using Bitwarden.Server.Sdk.Service.Features;
 
 namespace Bitwarden.Server.Sdk.Service.Tests.Features;
 
-/// <summary>
-/// The config resource: type <c>config</c>, no identifier, and its feature flags written as a map of their values.
-/// </summary>
 public sealed class ConfigTests
 {
     [Fact]

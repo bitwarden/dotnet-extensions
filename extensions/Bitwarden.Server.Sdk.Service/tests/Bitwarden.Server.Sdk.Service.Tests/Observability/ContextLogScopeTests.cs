@@ -6,14 +6,6 @@ using Microsoft.Extensions.Logging;
 
 namespace Bitwarden.Server.Sdk.Service.Tests.Observability;
 
-/// <summary>
-/// What a request is about, on every message it logs.
-/// </summary>
-/// <remarks>
-/// The compensating mechanism for taking scope from headers rather than from the path:
-/// <c>GET /api/v1/memberships</c> reads identically for every organization, so without this a
-/// log line says what happened and not who it happened to.
-/// </remarks>
 public sealed class ContextLogScopeTests
 {
     [Fact]
@@ -111,9 +103,6 @@ public sealed class ContextLogScopeTests
         Assert.Equal(provider.ToString(), activity?.GetTagItem("bitwarden.provider_id")?.ToString());
     }
 
-    /// <summary>
-    /// Runs the middleware and returns the fields the scope carried.
-    /// </summary>
     private static async Task<IReadOnlyDictionary<string, object>> Logging(IContext context)
     {
         var logger = new ScopeRecordingLogger();
@@ -124,10 +113,7 @@ public sealed class ContextLogScopeTests
         return logger.Fields;
     }
 
-    /// <remarks>
-    /// Records what a scope was opened with. The platform's own loggers write scopes to an
-    /// output this cannot read, so what is asserted is what the middleware asked for.
-    /// </remarks>
+    // The platform's own loggers write scopes to an output a test can't read.
     private sealed class ScopeRecordingLogger : ILogger<ContextLogScope>
     {
         public Dictionary<string, object> Fields { get; } = [];

@@ -8,27 +8,13 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Bitwarden.Server.Sdk.Service.Tests.Authorization;
 
-/// <summary>
-/// A token is accepted only where it is addressed: every service accepts its own name and
-/// no other, and none can forget to check.
-/// </summary>
-/// <remarks>
-/// The reason is P06: a person's token leaked or logged at one product service must not work at
-/// another, a service's token obtained for one callee must not work at another, and a person's
-/// session, which names Identity, must not work anywhere but Identity's exchange.
-/// </remarks>
+// P06: a token leaked or logged at one service must not work at another.
 public sealed class ServiceAudienceTests
 {
     private static readonly Guid Person = new("a1000000-0000-4000-8000-0000000000a1");
 
-    /// <summary>
-    /// Another product service's name, as Identity's exchange would address its token.
-    /// </summary>
     private const string AnotherProduct = "another-product-service";
 
-    /// <summary>
-    /// What a person's session names: Identity, whose exchange is its only use.
-    /// </summary>
     private const string Session = "identity-service";
 
     [Fact]

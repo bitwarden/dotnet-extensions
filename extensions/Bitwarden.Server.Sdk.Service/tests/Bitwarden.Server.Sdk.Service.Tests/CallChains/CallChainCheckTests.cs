@@ -13,15 +13,6 @@ using Microsoft.Extensions.Logging;
 
 namespace Bitwarden.Server.Sdk.Service.Tests.CallChains;
 
-/// <summary>
-/// The call chain: carried on from another service with this one added, never believed from anybody else, and a call
-/// back into this service while its own request waits counted, logged, put on the span and, when asked, refused,
-/// unless the operation declares it; never at the token endpoint or the probes.
-/// </summary>
-/// <remarks>
-/// Compiled twice, as every test here is: with the request delegate generator, and without it
-/// (Bitwarden.Server.Sdk.Service.MinimalApi.Tests).
-/// </remarks>
 public sealed class CallChainCheckTests
 {
     private const string Self = SessionHost.ServiceName;
@@ -202,9 +193,6 @@ public sealed class CallChainCheckTests
         Assert.False(new CallChainOptions().RefuseReentry);
     }
 
-    /// <summary>
-    /// A service's token, as <c>internal.some-service</c>.
-    /// </summary>
     private static string ServiceToken() => SessionHost.Token(user: null, SessionHost.Scope);
 
     private static async Task<string?> Detail(HttpResponseMessage response)
@@ -225,9 +213,6 @@ public sealed class CallChainCheckTests
         return await host.Client().SendAsync(request, Token);
     }
 
-    /// <summary>
-    /// Every re-entry one host counts.
-    /// </summary>
     private sealed class Reentries : IDisposable
     {
         private readonly MeterListener _listener = new();
@@ -262,9 +247,6 @@ public sealed class CallChainCheckTests
         public void Dispose() => _listener.Dispose();
     }
 
-    /// <summary>
-    /// Every request span that stops while it listens.
-    /// </summary>
     private sealed class Spans : IDisposable
     {
         private readonly ActivityListener _listener;
@@ -282,9 +264,7 @@ public sealed class CallChainCheckTests
 
         public ConcurrentQueue<Activity> Stopped { get; } = new();
 
-        /// <summary>
-        /// The span matching, once it has stopped: the server may stop it just after the answer is sent.
-        /// </summary>
+        // The server may stop the span just after the answer is sent.
         public async Task<Activity> WaitForAsync(Func<Activity, bool> matching)
         {
             for (var attempt = 0; attempt < 100; attempt++)
@@ -303,9 +283,6 @@ public sealed class CallChainCheckTests
         public void Dispose() => _listener.Dispose();
     }
 
-    /// <summary>
-    /// Every log record one host writes.
-    /// </summary>
     private sealed class Logs : ILoggerProvider
     {
         public ConcurrentQueue<(LogLevel Level, string Message)> Recorded { get; } = new();

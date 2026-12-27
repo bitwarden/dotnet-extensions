@@ -7,15 +7,7 @@ using Bitwarden.Server.Sdk.Service.Tests.TestHost;
 
 namespace Bitwarden.Server.Sdk.Service.Tests;
 
-/// <summary>
-/// A product service takes the acting user from the person's session, and calls domain
-/// services as itself on that person's behalf.
-/// </summary>
-/// <remarks>
-/// The hole this closes: a domain service trusts an asserted <c>Bitwarden-User</c>,
-/// which is safe only while no person can reach it. A service a person can reach must not trust
-/// it, or anybody holding a session could name somebody else.
-/// </remarks>
+// A service a person can reach must not trust an asserted Bitwarden-User, or any session could name somebody else.
 public sealed class ProductServiceAttributeTests : IAsyncLifetime
 {
     private static readonly Guid PersonA = new("a1000000-0000-4000-8000-00000000000a");
@@ -266,9 +258,6 @@ public sealed class ProductServiceAttributeTests : IAsyncLifetime
         return request;
     }
 
-    /// <summary>
-    /// Something shaped like an AES-CBC-HMAC EncString, of the length asked for.
-    /// </summary>
     private static string EncString(int length)
     {
         const string prefix = "2.";
@@ -307,9 +296,6 @@ public sealed class ProductServiceAttributeTests : IAsyncLifetime
         JsonDocument.Parse(await service.Client().GetStringAsync(
             "/api/openapi.json", TestContext.Current.CancellationToken));
 
-    /// <summary>
-    /// The probe's attributes as the published document describes them.
-    /// </summary>
     private async Task<JsonElement> ProbeAttributes()
     {
         using var document = await OpenApi(_service);

@@ -3,9 +3,6 @@ using Bitwarden.Server.Sdk.Service.Features;
 
 namespace Bitwarden.Server.Sdk.Service.Tests.Features;
 
-/// <summary>
-/// How a deployment is set up: every switch off until configured, and written under the names clients read.
-/// </summary>
 public sealed class ConfigSettingsTests
 {
     [Fact]

@@ -1,9 +1,5 @@
 namespace Bitwarden.Server.Sdk.Service.Tests;
 
-/// <summary>
-/// A product domain service is a domain service whose documentation is set apart; it can't also be
-/// a product service.
-/// </summary>
 public sealed class ProductDomainServiceAttributeTests
 {
     [Fact]

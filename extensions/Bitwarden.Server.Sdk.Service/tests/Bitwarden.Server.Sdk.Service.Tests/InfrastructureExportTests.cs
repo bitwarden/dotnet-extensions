@@ -7,10 +7,6 @@ using Microsoft.Extensions.Hosting;
 
 namespace Bitwarden.Server.Sdk.Service.Tests;
 
-/// <summary>
-/// A service asked for its infrastructure on the command line writes what it declares to the path given, in the
-/// manifest shape a test's InfrastructureCollector returns, without starting.
-/// </summary>
 public sealed class InfrastructureExportTests
 {
     [Theory]

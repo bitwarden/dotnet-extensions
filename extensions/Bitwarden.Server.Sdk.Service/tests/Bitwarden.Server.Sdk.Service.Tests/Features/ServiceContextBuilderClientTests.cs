@@ -8,11 +8,6 @@ using LdContext = LaunchDarkly.Sdk.Context;
 
 namespace Bitwarden.Server.Sdk.Service.Tests.Features;
 
-/// <summary>
-/// The party a request's flags are evaluated for, one test per kind of client a token's <c>type</c> claim names:
-/// read by a product service from the token, and the same again by a service below it from what the product
-/// service carried.
-/// </summary>
 public sealed class ServiceContextBuilderClientTests
 {
     private static readonly Guid Person = new("11111111-1111-4111-8111-111111111111");

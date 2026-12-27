@@ -2,10 +2,6 @@ using Bitwarden.Server.Sdk.Authorization;
 
 namespace Bitwarden.Server.Sdk.Service.Tests.Authorization;
 
-/// <summary>
-/// [AcceptsAssertedContext]: which calling services an operation lets assert a person on their own authority, by their
-/// internal client name and nothing looser.
-/// </summary>
 public sealed class AcceptsAssertedContextAttributeTests
 {
     private static readonly AcceptsAssertedContextAttribute Declared =

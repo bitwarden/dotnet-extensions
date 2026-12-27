@@ -9,68 +9,33 @@ using Microsoft.OpenApi;
 
 namespace Bitwarden.Server.Sdk.Service.Tests.OpenApi;
 
-/// <summary>
-/// A section is published under its handler class's name split into words, or the name its
-/// <see cref="ApiTagAttribute"/> gives, with the description written once for it; sections no
-/// handler class owns are kept, the platform's own among them.
-/// </summary>
 public sealed class TagDocumentTransformerTests
 {
-    /// <summary>
-    /// A handler class named for its resource.
-    /// </summary>
     public static class ProviderUsersEndpoints
     {
-        /// <summary>
-        /// A handler.
-        /// </summary>
         public static void ListProviderUsers()
         {
         }
     }
 
-    /// <summary>
-
-    /// A handler class whose name begins with a run of capitals.
-
-    /// </summary>
     public static class SsoConfigsEndpoints
     {
-        /// <summary>
-        /// A handler.
-        /// </summary>
         public static void ListSsoConfigs()
         {
         }
     }
 
-    /// <summary>
-
-    /// A handler class owning a section and describing it.
-
-    /// </summary>
     [ApiTag("Passkeys", Description = "The passkeys a person signs in with.")]
     public static class PasskeysEndpoints
     {
-        /// <summary>
-        /// A handler.
-        /// </summary>
         public static void ListPasskeys()
         {
         }
     }
 
-    /// <summary>
-
-    /// A handler class publishing into another's section without describing it.
-
-    /// </summary>
     [ApiTag("Passkeys")]
     public static class PasskeyOptionsEndpoints
     {
-        /// <summary>
-        /// A handler.
-        /// </summary>
         public static void GetPasskeyOptions()
         {
         }

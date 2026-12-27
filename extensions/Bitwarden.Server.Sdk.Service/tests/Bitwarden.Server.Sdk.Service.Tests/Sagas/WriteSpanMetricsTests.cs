@@ -5,9 +5,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Bitwarden.Server.Sdk.Service.Tests.Sagas;
 
-/// <summary>
-/// The count of operations whose writes spanned services, under the names a dashboard queries it by.
-/// </summary>
 public sealed class WriteSpanMetricsTests
 {
     // Written out rather than read from the type's constants, so renaming one is seen here as the break it is.

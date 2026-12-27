@@ -7,10 +7,6 @@ using Microsoft.OpenApi;
 
 namespace Bitwarden.Server.Sdk.Service.Tests.Features;
 
-/// <summary>
-/// The config resource's <c>featureFlags</c> is published as a map (<c>additionalProperties: {}</c>); no other
-/// member, and no schema already saying what its members are, is touched.
-/// </summary>
 public sealed class FeatureFlagsSchemaTransformerTests
 {
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
@@ -68,8 +64,5 @@ public sealed class FeatureFlagsSchemaTransformerTests
             },
             TestContext.Current.CancellationToken);
 
-    /// <summary>
-    /// Another type with a member of the same name.
-    /// </summary>
     public sealed record Elsewhere(IReadOnlyDictionary<string, object> FeatureFlags);
 }

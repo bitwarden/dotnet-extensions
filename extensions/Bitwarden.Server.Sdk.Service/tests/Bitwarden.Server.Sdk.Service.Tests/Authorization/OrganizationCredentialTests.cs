@@ -8,15 +8,6 @@ using Bitwarden.Server.Sdk.Service.Tests.TestHost;
 
 namespace Bitwarden.Server.Sdk.Service.Tests.Authorization;
 
-/// <summary>
-/// The organization credential: a product service operation that declares
-/// <see cref="AcceptsOrganizationCredentialAttribute"/> also accepts a token issued to an
-/// organization's API key (an <c>organization</c> claim, no <c>sub</c>), and nothing else does.
-/// </summary>
-/// <remarks>
-/// The Public API acts as the organization's owner with no user, and a service serving it declares
-/// this on its operations.
-/// </remarks>
 public sealed class OrganizationCredentialTests : IAsyncLifetime
 {
     private static readonly Guid Organization = new("0c000000-0000-4000-8000-00000000000c");

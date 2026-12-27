@@ -3,10 +3,6 @@ using System.Text.Json.Serialization;
 
 namespace Bitwarden.Server.Sdk.Service.Tests;
 
-/// <summary>
-/// <see cref="UtcDates.OffsetConverter"/> on its own: on a member it names, and for a date used as a map's key,
-/// written as UTC with a <c>Z</c> and read back as the same instant.
-/// </summary>
 public sealed class OffsetConverterTests
 {
     [Fact]

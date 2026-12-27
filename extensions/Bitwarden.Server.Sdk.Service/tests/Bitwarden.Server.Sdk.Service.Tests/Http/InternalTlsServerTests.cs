@@ -10,10 +10,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Bitwarden.Server.Sdk.Service.Tests.Http;
 
-/// <summary>
-/// What a service serves under <c>Tls:*</c>: its server certificate from settings, no plain-HTTP listener with
-/// <c>Tls:RequireHttps</c> but the health port, and only the probes on that port.
-/// </summary>
 public sealed class InternalTlsServerTests : IDisposable
 {
     private readonly string _directory = Directory.CreateTempSubdirectory("internal-tls-server-").FullName;
@@ -195,9 +191,6 @@ public sealed class InternalTlsServerTests : IDisposable
         return app;
     }
 
-    /// <summary>
-    /// A server certificate for 127.0.0.1 from the test's authority, in <paramref name="tls"/>'s settings.
-    /// </summary>
     private ServiceTls Server(ServiceTls tls)
     {
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
@@ -212,10 +205,6 @@ public sealed class InternalTlsServerTests : IDisposable
         return tls;
     }
 
-    /// <summary>
-    /// A client trusting the test's authority alone, as a service's clients of the deployment's own services do with it
-    /// in <c>Tls:CertificateAuthorities</c>.
-    /// </summary>
     private HttpClient Caller() =>
         new(new SocketsHttpHandler
         {

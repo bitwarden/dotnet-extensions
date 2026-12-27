@@ -2,10 +2,6 @@ using Bitwarden.Server.Sdk.Service.Features;
 
 namespace Bitwarden.Server.Sdk.Service.Tests.Features;
 
-/// <summary>
-/// Each device type Bitwarden's clients send maps to the client type feature flags are targeted on; these are wire
-/// values, and an unknown device is every client.
-/// </summary>
 public sealed class ClientTypesTests
 {
     [Theory]

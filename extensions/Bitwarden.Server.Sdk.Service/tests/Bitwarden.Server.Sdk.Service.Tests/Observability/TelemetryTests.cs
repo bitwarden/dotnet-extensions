@@ -22,22 +22,12 @@ using OpenTelemetry.Trace;
 
 namespace Bitwarden.Server.Sdk.Service.Tests.Observability;
 
-/// <summary>
-/// A service sends the signals its switches say, and no query string in any, and a trace
-/// survives the hop from a caller, through the service, to the service it calls.
-/// </summary>
 public sealed class TelemetryTests
 {
-    /// <summary>
-    /// A query value that must reach no collector.
-    /// </summary>
     private const string Credential = "a-credential-carried-in-the-query";
 
     private static readonly Guid Person = new("a1000000-0000-4000-8000-0000000000f1");
 
-    /// <summary>
-    /// Exporters off: what is asserted is the trace, not that a collector answered.
-    /// </summary>
     private static readonly Dictionary<string, string?> NoExport = new() { [Telemetry.EnabledKey] = "false" };
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -132,18 +122,8 @@ public sealed class TelemetryTests
         Assert.DoesNotContain(spans, span => Contains(span, "/api/v1/health"));
     }
 
-    /// <summary>
-    /// Starts the service against a collector on a loopback port, over OTLP's default gRPC as the
-    /// stack sends it, makes two requests, waits for their spans to end, sends their trace, logs a
-    /// warning, stops it (which flushes every exporter) and returns each signal's payloads.
-    /// </summary>
-    /// <remarks>
-    /// The test server answers a request before its span ends: it completes the response, which
-    /// is all the client waits for, and only then stops the request's activity, on a thread of its
-    /// own; and stopping the server doesn't wait for that. Without the wait, the tracer provider
-    /// could flush and shut down before the span reached it, and the trace would never be sent.
-    /// Kestrel drains requests as it stops, so a running service has no such gap.
-    /// </remarks>
+    // The test server answers before the request's span ends, and stopping it doesn't wait for the span.
+    // Without the wait here, the trace might never be sent.
     private static async Task<(IReadOnlyDictionary<string, List<byte[]>> Received, ActivityTraceId Trace)> Collect(
         IReadOnlyDictionary<string, string?> settings)
     {
@@ -179,17 +159,10 @@ public sealed class TelemetryTests
         return (collector.Received.ToDictionary(pair => pair.Key, pair => pair.Value.ToList()), trace);
     }
 
-    /// <summary>
-    /// The encoded spans of one trace among the collected trace exports.
-    /// </summary>
     private static List<byte[]> SpansIn(ActivityTraceId trace, IReadOnlyDictionary<string, List<byte[]>> received) =>
         [.. Assert.Contains("traces", received).SelectMany(Spans).Where(span => span.Trace == trace).Select(span => span.Bytes)];
 
-    /// <summary>
-    /// Each span in an OTLP/gRPC trace export, with its trace: the body's length-prefixed messages,
-    /// each an ExportTraceServiceRequest whose resource_spans (1) hold scope_spans (2), which hold
-    /// spans (2), each with its trace_id (1).
-    /// </summary>
+    // Each message is an ExportTraceServiceRequest: resource_spans (1), scope_spans (2), spans (2), trace_id (1).
     private static List<(ActivityTraceId Trace, byte[] Bytes)> Spans(byte[] payload)
     {
         var spans = new List<(ActivityTraceId, byte[])>();
@@ -214,9 +187,6 @@ public sealed class TelemetryTests
         return spans;
     }
 
-    /// <summary>
-    /// The length-delimited fields with one number in a protobuf message.
-    /// </summary>
     private static List<ReadOnlyMemory<byte>> Fields(ReadOnlyMemory<byte> message, int number)
     {
         var fields = new List<ReadOnlyMemory<byte>>();
@@ -273,15 +243,8 @@ public sealed class TelemetryTests
         return request;
     }
 
-    /// <summary>
-    /// Completes once a number of the service's request spans in one trace have ended, and the
-    /// tracer provider has each.
-    /// </summary>
-    /// <remarks>
-    /// An activity source tells its listeners in the order they were added, on the thread that
-    /// stops the activity. This one is added after the service started, so after the tracer
-    /// provider's: by the time it hears that a span ended, the provider's processors have it.
-    /// </remarks>
+    // A source tells its listeners in the order they were added. This one is added after the tracer provider's, so the
+    // provider already has a span when this one sees it end.
     private sealed class RequestSpans : IDisposable
     {
         private readonly TaskCompletionSource _ended = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -311,9 +274,6 @@ public sealed class TelemetryTests
 
         public Task Task => _ended.Task;
 
-        /// <summary>
-        /// The span that ended last, once <see cref="Task"/> has completed.
-        /// </summary>
         public Activity? Last { get; private set; }
 
         public void Dispose() => _listener.Dispose();
@@ -441,18 +401,11 @@ public sealed class TelemetryTests
         Assert.Equal(probe, Telemetry.IsProbe(http.Request));
     }
 
-    /// <summary>
-    /// A metrics exporter that keeps nothing, standing in for the collector a deployment sends to.
-    /// </summary>
     private sealed class Discarding : BaseExporter<Metric>
     {
         public override ExportResult Export(in Batch<Metric> batch) => ExportResult.Success;
     }
 
-    /// <summary>
-    /// An OTLP/gRPC collector on a loopback port, keeping every payload by signal as it arrived:
-    /// <c>traces</c>, <c>metrics</c> or <c>logs</c>.
-    /// </summary>
     private sealed class Collector : IAsyncDisposable
     {
         private readonly WebApplication _app;
@@ -505,10 +458,6 @@ public sealed class TelemetryTests
         }
     }
 
-    /// <summary>
-    /// A downstream service and its Identity on a loopback port, recording the traceparent of each
-    /// call that isn't for a token.
-    /// </summary>
     private sealed class Downstream : IAsyncDisposable
     {
         private readonly WebApplication _app;

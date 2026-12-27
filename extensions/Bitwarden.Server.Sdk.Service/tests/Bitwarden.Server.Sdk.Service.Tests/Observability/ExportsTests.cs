@@ -2,9 +2,6 @@ using Bitwarden.Server.Sdk.Service.Observability;
 
 namespace Bitwarden.Server.Sdk.Service.Tests.Observability;
 
-/// <summary>
-/// Which signals are sent is a value: nothing by default, and two choices are the same when every switch is.
-/// </summary>
 public sealed class ExportsTests
 {
     [Fact]
