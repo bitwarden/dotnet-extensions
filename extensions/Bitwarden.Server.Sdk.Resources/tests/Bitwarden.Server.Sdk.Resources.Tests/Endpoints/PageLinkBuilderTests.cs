@@ -44,6 +44,46 @@ public sealed class PageLinkBuilderTests
         Assert.Equal($"/api/v1/items?page[number]={expected}&page[size]=10", links.Prev);
     }
 
+    [Fact]
+    public void Links_FirstPage_NoPrev()
+    {
+        var request = Request(pathBase: string.Empty, "?page[number]=1");
+
+        var links = PageLinkBuilder.Links(request, new Page { Number = 1, Size = 10 }, 3);
+
+        Assert.Null(links.Prev);
+    }
+
+    [Fact]
+    public void Links_LastPage_NoNext()
+    {
+        var request = Request(pathBase: string.Empty, "?page[number]=3");
+
+        var links = PageLinkBuilder.Links(request, new Page { Number = 3, Size = 10 }, 3);
+
+        Assert.Null(links.Next);
+    }
+
+    [Fact]
+    public void Link_ReservedCharactersInTheQuery_Escaped()
+    {
+        var request = Request(pathBase: string.Empty, "?filter[name]=a%26b");
+
+        var link = PageLinkBuilder.Link(request, new Page { Number = 1, Size = 10 }, 1);
+
+        Assert.Equal("/api/v1/items?filter%5Bname%5D=a%26b&page[number]=1&page[size]=10", link);
+    }
+
+    [Fact]
+    public void Link_ParameterWithSeveralValues_RepeatedOncePerValue()
+    {
+        var request = Request(pathBase: string.Empty, "?tag=one&tag=two");
+
+        var link = PageLinkBuilder.Link(request, new Page { Number = 1, Size = 10 }, 1);
+
+        Assert.Equal("/api/v1/items?tag=one&tag=two&page[number]=1&page[size]=10", link);
+    }
+
     private static HttpRequest Request(string pathBase, string query)
     {
         var http = new DefaultHttpContext();
