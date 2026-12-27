@@ -66,13 +66,8 @@ public class BudgetRatchetTests
             BudgetRatchet.FindGrowth([], [after]).ToArray());
     }
 
-    /// <summary>
-    /// A tracked-only rule allows new uses by design and the analyzer never reports one, so the
-    /// row it writes is expected to rise. Comparing it would fail the check for exactly the code
-    /// the rule permits.
-    /// </summary>
     [Fact]
-    public void FindGrowth_TrackedRowRising_ReturnsEmpty()
+    public void FindGrowth_TrackedOnlyRowRising_IsAllowed()
     {
         var before = Budget(new BudgetEntry(DependencyUsageType.Member, "M:A", "Api", "T:X", 2, Tracked: true));
         var after = Budget(new BudgetEntry(DependencyUsageType.Member, "M:A", "Api", "T:X", 5, Tracked: true));

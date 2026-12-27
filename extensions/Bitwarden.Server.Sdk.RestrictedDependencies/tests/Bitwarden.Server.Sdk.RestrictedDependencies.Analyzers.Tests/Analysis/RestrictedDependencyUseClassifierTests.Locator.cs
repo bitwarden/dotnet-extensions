@@ -12,7 +12,7 @@ public partial class RestrictedDependencyUseClassifierTests
     [InlineData("context.RequestServices.GetRequiredService<IUserService>()")]
     public async Task ServiceLocatorForms_NotBaselined_ReportsLocator([StringSyntax("C#-test")] string resolution)
     {
-        await AnalyzerHarness.WithBaseline()
+        await AnalyzerHarness.WithServiceAndBaseline()
             .WithConsumer($$"""
                 using System;
                 using Microsoft.Extensions.DependencyInjection;
@@ -36,14 +36,10 @@ public partial class RestrictedDependencyUseClassifierTests
             .RunAsync();
     }
 
-    /// <summary>
-    /// A baselined locator site reports no BW0007, but handing the resolved dependency back to the
-    /// caller is a separate escape and is still reported. The two are budgeted independently.
-    /// </summary>
     [Fact]
     public async Task BaselinedServiceLocator_ReportsNoLocator_ButTheReturnTypeStillEscapes()
     {
-        await AnalyzerHarness.WithBaseline(
+        await AnalyzerHarness.WithServiceAndBaseline(
                 SampleProjectFixture.Site(DependencyUsageType.Locator, SampleProjectFixture.ConsumerSite))
             .WithConsumer("""
                 using System;
@@ -66,16 +62,10 @@ public partial class RestrictedDependencyUseClassifierTests
             .RunAsync();
     }
 
-    /// <summary>
-    /// The negative control for the locator forms above: a method that merely shares a name with
-    /// one of them, on a receiver that is not a service provider, resolves nothing from a
-    /// container. BW0007 is a non-configurable error, so a false positive here can only be got
-    /// past by recording debt that does not exist.
-    /// </summary>
     [Fact]
     public async Task LocatorNamedMethod_OnAnUnrelatedReceiver_ReportsNothing()
     {
-        await AnalyzerHarness.WithBaseline()
+        await AnalyzerHarness.WithServiceAndBaseline()
             .WithConsumer("""
                 using Test;
 
@@ -97,7 +87,7 @@ public partial class RestrictedDependencyUseClassifierTests
     [Fact]
     public async Task ServiceLocator_ForUnrestrictedType_ReportsNothing()
     {
-        await AnalyzerHarness.WithBaseline()
+        await AnalyzerHarness.WithServiceAndBaseline()
             .WithConsumer("""
                 using System;
                 using Microsoft.Extensions.DependencyInjection;
