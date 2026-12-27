@@ -22,6 +22,11 @@ internal sealed class ReceivedEnvelope<TPayload, TCeiling> : Envelope<TPayload, 
     public override string? TraceId => _message.TraceParent;
     public override int DeliveryCount => _message.DeliveryCount;
 
+    /// <summary>
+    /// Whether the sender decides when a requeued message comes again (<see cref="ReceivedMessage.RedeliveredBySender"/>).
+    /// </summary>
+    public bool RedeliveredBySender => _message.RedeliveredBySender;
+
     protected override Task CompleteAsyncCore(CancellationToken cancellationToken) =>
         _message.CompleteAsync(cancellationToken);
 

@@ -321,8 +321,9 @@ Every instance counts the same table, so aggregate the gauges with `max`, not `s
 
 - A message larger than `MaxMessageSize` is refused by `SendAsync`, failing the caller's change.
   Send identifiers, not contents.
-- A failure is retried until it clears. Only a message Azure Service Bus reports as too large, or a
-  local message its handler dead-lettered or can't read, is set aside.
+- A failure is retried until it clears. Only a message Azure Service Bus reports as too large, a
+  local message its handler dead-lettered or can't read, or a message a receiving service in the same
+  process dead-lettered, is set aside.
 - During a rolling deploy an instance leaves alone any row of a type it doesn't send, for an
   instance that does. Before removing a message type, let its waiting messages drain: once no build
   sends it, the rest wait until deleted.

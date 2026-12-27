@@ -66,7 +66,13 @@ internal static class ConsumerInvocation
                     }
                     else
                     {
-                        await RetryDelay.WaitAsync(retry, envelope.DeliveryCount, stoppingToken);
+                        // A sender waiting on the message sends it again after its own backoff; waiting here as well
+                        // would hold the sender for the delay.
+                        if (envelope is not ReceivedEnvelope<TPayload, TCeiling> { RedeliveredBySender: true })
+                        {
+                            await RetryDelay.WaitAsync(retry, envelope.DeliveryCount, stoppingToken);
+                        }
+
                         await envelope.RequeueAsync(reason, CancellationToken.None);
                     }
                 }
