@@ -13,7 +13,9 @@ internal static class RequestPointer
     /// want a pointer into the wire document, which carries the attributes envelope:
     /// <c>/data/attributes/email</c>. An empty key refers to the document as a whole.
     /// </remarks>
-    internal static string For(string key)
+    /// <param name="key">The key, as binding or validation names it.</param>
+    /// <param name="plainData">True when <c>data</c> is a bulk action's plain input rather than a resource.</param>
+    internal static string For(string key, bool plainData = false)
     {
         if (string.IsNullOrEmpty(key))
         {
@@ -30,6 +32,14 @@ internal static class RequestPointer
         if (segments.Length == 0)
         {
             return "/data";
+        }
+
+        if (plainData)
+        {
+            // A key starting with "$" names the wire's own members, so an "every" in it is the caller's.
+            return segments is ["data", "every" or "each", .. var rest] && !key.StartsWith('$')
+                ? string.Join('/', ["/data", .. rest])
+                : '/' + string.Join('/', segments);
         }
 
         if (segments is ["data", var index, ..] && int.TryParse(index, out _))

@@ -30,4 +30,17 @@ public sealed class RequestPointerTests
     {
         Assert.Equal(expected, RequestPointer.For(key));
     }
+
+    [Theory]
+    [InlineData("Data.Every.Folder", "/data/folder")]
+    [InlineData("Data.Each[1].Folder", "/data/1/folder")]
+    [InlineData("Data.Each[1]", "/data/1")]
+    [InlineData("Data", "/data")]
+    [InlineData("$.data.folder", "/data/folder")]
+    [InlineData("$.data.every", "/data/every")]
+    [InlineData("Ids[1]", "/ids/1")]
+    public void For_BulkActionKey_IntoThePlainData(string key, string expected)
+    {
+        Assert.Equal(expected, RequestPointer.For(key, plainData: true));
+    }
 }
