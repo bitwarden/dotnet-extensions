@@ -11,11 +11,6 @@ using Microsoft.Extensions.Logging;
 
 namespace Bitwarden.Server.Sdk.Authorization.Tests.CallChains;
 
-/// <summary>
-/// The call chain: removed from every request, believed only from another service, current for the request alone, and
-/// a call back into this service while its own request waits counted, logged, put on the span and, when asked, refused,
-/// unless the operation declares it; never at the token endpoint or the probes.
-/// </summary>
 public sealed class CallChainCheckTests
 {
     private const string Self = "widget-service";
@@ -25,13 +20,13 @@ public sealed class CallChainCheckTests
     [Fact]
     public void Read_NoHeader_IsNone()
     {
-        Assert.Null(CallChainCheck.Read(Request(Service("gadget-service"), chain: null).Http));
+        Assert.Null(CallChainCheck.Read(ArrangeRequest(Service("gadget-service"), chain: null).Http));
     }
 
     [Fact]
     public void Read_FromAnotherService_IsTheChain()
     {
-        var http = Request(Service("gadget-service"), "gadget-service").Http;
+        var http = ArrangeRequest(Service("gadget-service"), "gadget-service").Http;
 
         Assert.Equal(["gadget-service"], CallChainCheck.Read(http));
         Assert.False(http.Request.Headers.ContainsKey(BitwardenHeaders.CallChain));
@@ -49,7 +44,7 @@ public sealed class CallChainCheckTests
     [MemberData(nameof(NotAService))]
     public void Read_FromAnybodyElse_IsNoneAndTheHeaderIsRemoved(string caller, ClaimsPrincipal user)
     {
-        var http = Request(user, $"gadget-service,{Self}").Http;
+        var http = ArrangeRequest(user, $"gadget-service,{Self}").Http;
 
         Assert.Null(CallChainCheck.Read(http));
         Assert.False(http.Request.Headers.ContainsKey(BitwardenHeaders.CallChain), caller);
@@ -59,7 +54,7 @@ public sealed class CallChainCheckTests
     [Fact]
     public void Read_MoreThanOneValue_IsNoneAndTheHeaderIsRemoved()
     {
-        var http = Request(Service("gadget-service"), chain: null).Http;
+        var http = ArrangeRequest(Service("gadget-service"), chain: null).Http;
         http.Request.Headers[BitwardenHeaders.CallChain] = new(["gadget-service", "sprocket-service"]);
 
         Assert.Null(CallChainCheck.Read(http));
@@ -74,7 +69,7 @@ public sealed class CallChainCheckTests
     [InlineData("")]
     public void Read_AMalformedChainFromAService_IsNoneAndTheHeaderIsRemoved(string chain)
     {
-        var http = Request(Service("gadget-service"), chain).Http;
+        var http = ArrangeRequest(Service("gadget-service"), chain).Http;
 
         Assert.Null(CallChainCheck.Read(http));
         Assert.False(http.Request.Headers.ContainsKey(BitwardenHeaders.CallChain));
@@ -83,7 +78,7 @@ public sealed class CallChainCheckTests
     [Fact]
     public async Task Invoke_TheChainIsCurrentForTheRequestOnly()
     {
-        using var request = Request(Service("gadget-service"), "gadget-service");
+        using var request = ArrangeRequest(Service("gadget-service"), "gadget-service");
         IReadOnlyList<string>? seen = null;
 
         await new CallChainCheck(_ =>
@@ -99,7 +94,7 @@ public sealed class CallChainCheckTests
     [Fact]
     public async Task Invoke_APersonsChainNamingThisService_PassesWithNoChain()
     {
-        using var request = Request(Principal("web", authenticated: true), $"gadget-service,{Self}", refuse: true);
+        using var request = ArrangeRequest(Principal("web", authenticated: true), $"gadget-service,{Self}", refuse: true);
         var passed = false;
         IReadOnlyList<string>? seen = ["unset"];
 
@@ -118,7 +113,7 @@ public sealed class CallChainCheckTests
     [Fact]
     public async Task Invoke_AChain_IsTaggedOnTheSpan()
     {
-        using var request = Request(Service("gadget-service"), "sprocket-service,gadget-service");
+        using var request = ArrangeRequest(Service("gadget-service"), "sprocket-service,gadget-service");
         using var span = new Activity("request").Start();
 
         await new CallChainCheck(_ => Task.CompletedTask).InvokeAsync(request.Http);
@@ -130,7 +125,7 @@ public sealed class CallChainCheckTests
     [Fact]
     public async Task Invoke_AChainNotNamingThisService_ServedWithRefusalOn()
     {
-        using var request = Request(Service("gadget-service"), "gadget-service,sprocket-service,gadget-service", refuse: true);
+        using var request = ArrangeRequest(Service("gadget-service"), "gadget-service,sprocket-service,gadget-service", refuse: true);
         var passed = false;
 
         await new CallChainCheck(_ =>
@@ -147,7 +142,7 @@ public sealed class CallChainCheckTests
     [Fact]
     public async Task Invoke_CalledBackWhileItsOwnRequestWaits_CountedLoggedTaggedAndServed()
     {
-        using var request = Request(Service("gadget-service"), $"{Self},gadget-service");
+        using var request = ArrangeRequest(Service("gadget-service"), $"{Self},gadget-service");
         request.Http.SetEndpoint(Endpoint());
         using var span = new Activity("request").Start();
         var passed = false;
@@ -174,7 +169,7 @@ public sealed class CallChainCheckTests
     [Fact]
     public async Task Invoke_ReentryWithNoEndpoint_CountedAsUnmatched()
     {
-        using var request = Request(Service("gadget-service"), $"{Self},gadget-service");
+        using var request = ArrangeRequest(Service("gadget-service"), $"{Self},gadget-service");
         request.Http.Request.Path = "/api/v1/widgets/b0000000-0000-4000-8000-000000000001";
 
         await new CallChainCheck(_ => Task.CompletedTask).InvokeAsync(request.Http);
@@ -185,7 +180,7 @@ public sealed class CallChainCheckTests
     [Fact]
     public async Task Invoke_CalledBackWithRefusalOn_RefusedBeforeTheOperation()
     {
-        using var request = Request(Service("gadget-service"), $"gadget-service,{Self},sprocket-service", refuse: true);
+        using var request = ArrangeRequest(Service("gadget-service"), $"gadget-service,{Self},sprocket-service", refuse: true);
         request.Http.SetEndpoint(Endpoint());
         var passed = false;
 
@@ -209,7 +204,7 @@ public sealed class CallChainCheckTests
     public async Task Invoke_AcceptedReentryWithRefusalOn_CountedAsAcceptedAndServed()
     {
         const string Reason = "The widget's price is read back before the order commits.";
-        using var request = Request(Service("gadget-service"), $"{Self},gadget-service", refuse: true);
+        using var request = ArrangeRequest(Service("gadget-service"), $"{Self},gadget-service", refuse: true);
         request.Http.SetEndpoint(Endpoint(new AcceptsReentryAttribute(Reason)));
         IReadOnlyList<string>? seen = null;
 
@@ -240,7 +235,7 @@ public sealed class CallChainCheckTests
     [InlineData("/api/v1/widgets", true)]
     public async Task Invoke_AtThePlatformsPlumbing_NeverAReentry(string path, bool refused)
     {
-        using var request = Request(Service("gadget-service"), $"{Self},gadget-service", refuse: true);
+        using var request = ArrangeRequest(Service("gadget-service"), $"{Self},gadget-service", refuse: true);
         request.Http.Request.Path = path;
         var passed = false;
         var check = new CallChainCheck(_ =>
@@ -275,12 +270,9 @@ public sealed class CallChainCheckTests
     private static RouteEndpoint Endpoint(params object[] metadata) =>
         new(_ => Task.CompletedTask, RoutePatternFactory.Parse(Route), 0, new EndpointMetadataCollection(metadata), "GetWidget");
 
-    /// <summary>
-    /// A request to this service as the check sees it, after authentication, with what it counts and logs.
-    /// </summary>
-    private static Arranged Request(ClaimsPrincipal user, string? chain, bool refuse = false)
+    private static Arranged ArrangeRequest(ClaimsPrincipal user, string? chain, bool refuse = false)
     {
-        var logs = new Logs();
+        var logs = new RecordingLoggerProvider();
         var services = new ServiceCollection()
             .AddLogging(logging => logging.AddProvider(logs))
             .AddMetrics()
@@ -295,10 +287,10 @@ public sealed class CallChainCheckTests
             http.Request.Headers[BitwardenHeaders.CallChain] = chain;
         }
 
-        return new Arranged(http, logs, new Reentries(services.GetRequiredService<IMeterFactory>()));
+        return new Arranged(http, logs, new ReentryRecorder(services.GetRequiredService<IMeterFactory>()));
     }
 
-    private sealed record Arranged(DefaultHttpContext Http, Logs Logs, Reentries Reentries) : IDisposable
+    private sealed record Arranged(DefaultHttpContext Http, RecordingLoggerProvider Logs, ReentryRecorder Reentries) : IDisposable
     {
         public void Dispose()
         {
@@ -312,14 +304,11 @@ public sealed class CallChainCheckTests
         public string Title => Name;
     }
 
-    /// <summary>
-    /// Every re-entry one service provider counts.
-    /// </summary>
-    private sealed class Reentries : IDisposable
+    private sealed class ReentryRecorder : IDisposable
     {
         private readonly MeterListener _listener = new();
 
-        public Reentries(IMeterFactory factory)
+        public ReentryRecorder(IMeterFactory factory)
         {
             _listener.InstrumentPublished = (instrument, listener) =>
             {
@@ -346,10 +335,7 @@ public sealed class CallChainCheckTests
         public void Dispose() => _listener.Dispose();
     }
 
-    /// <summary>
-    /// Every record the check logs.
-    /// </summary>
-    private sealed class Logs : ILoggerProvider
+    private sealed class RecordingLoggerProvider : ILoggerProvider
     {
         public List<(LogLevel Level, string Message)> Recorded { get; } = [];
 
@@ -359,7 +345,7 @@ public sealed class CallChainCheckTests
         {
         }
 
-        private sealed class Logger(Logs logs) : ILogger
+        private sealed class Logger(RecordingLoggerProvider logs) : ILogger
         {
             public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
 

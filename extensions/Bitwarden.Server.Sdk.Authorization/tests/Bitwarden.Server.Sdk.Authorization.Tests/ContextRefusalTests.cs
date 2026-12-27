@@ -6,10 +6,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Bitwarden.Server.Sdk.Authorization.Tests;
 
-/// <summary>
-/// A product service refuses a request carrying any context header with <c>400</c>, pointing at the header,
-/// before the request goes any further.
-/// </summary>
 public sealed class ContextRefusalTests
 {
     private static DefaultHttpContext Request() => new()

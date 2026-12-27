@@ -4,11 +4,6 @@ using Microsoft.AspNetCore.Http;
 
 namespace Bitwarden.Server.Sdk.Authorization.Tests;
 
-/// <summary>
-/// The caller's role and permissions, from their standing now (resolved for the request), and counted only in the
-/// organization or provider the session was issued for: otherwise an owner of one organization could act as an owner
-/// of another by naming it. The session's role and permission claims count for nothing.
-/// </summary>
 public sealed class CallerRoleTests
 {
     private static readonly Guid OrganizationA = new("a0000000-0000-4000-8000-0000000000aa");

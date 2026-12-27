@@ -2,9 +2,6 @@ using Microsoft.AspNetCore.Http;
 
 namespace Bitwarden.Server.Sdk.Authorization.Tests;
 
-/// <summary>
-/// Notes the organization or provider a request's body names, each apart, for the rest of the request.
-/// </summary>
 public sealed class RequestNamedOwnersTests
 {
     private static readonly Guid First = new("a0000000-0000-4000-8000-0000000000aa");

@@ -8,23 +8,19 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace Bitwarden.Server.Sdk.Authorization.Tests;
 
-/// <summary>
-/// Another issuer's access token, verified as a bearer handler pointed at that issuer verifies it, against a stand-in
-/// for its discovery document and keys.
-/// </summary>
 public sealed class DiscoveredIssuerTokensTests : IDisposable
 {
     private const string Issuer = "http://localhost";
 
     private readonly RSA _first = RSA.Create(2048);
     private readonly RSA _rolled = RSA.Create(2048);
-    private readonly Discovery _discovery;
+    private readonly FakeDiscoveryEndpoint _discovery;
     private readonly HttpClient _http;
     private readonly DiscoveredIssuerTokens _tokens;
 
     public DiscoveredIssuerTokensTests()
     {
-        _discovery = new Discovery(Issuer) { Key = new RsaSecurityKey(_first) { KeyId = "first" } };
+        _discovery = new FakeDiscoveryEndpoint(Issuer) { Key = new RsaSecurityKey(_first) { KeyId = "first" } };
         _http = new HttpClient(_discovery);
         _tokens = new DiscoveredIssuerTokens(new Uri("http://issuer.invalid:33656/"), _http, requireHttps: false);
     }
@@ -157,10 +153,7 @@ public sealed class DiscoveredIssuerTokensTests : IDisposable
             SigningCredentials = new SigningCredentials(new RsaSecurityKey(key) { KeyId = keyId }, SecurityAlgorithms.RsaSha256),
         });
 
-    /// <summary>
-    /// The issuer's discovery document and its current key.
-    /// </summary>
-    private sealed class Discovery(string issuer) : HttpMessageHandler
+    private sealed class FakeDiscoveryEndpoint(string issuer) : HttpMessageHandler
     {
         public required RsaSecurityKey Key { get; set; }
 
