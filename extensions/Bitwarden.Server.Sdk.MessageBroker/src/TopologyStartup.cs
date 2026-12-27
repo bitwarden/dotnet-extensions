@@ -97,6 +97,10 @@ internal sealed class TopologyGate
 /// service's own subscriptions and command queues; its topics and the queues it only sends to can't be
 /// checked without the Manage right.
 /// </para>
+/// <para>
+/// <c>Bitwarden.Server.Sdk.MessageBroker.Topology</c> and <c>infra/messaging/message-broker.bicep</c> mirror
+/// its shapes, names and settings: change them together.
+/// </para>
 /// </remarks>
 internal sealed class TopologyStartupService(
     IOptions<MessagingOptions> options,
@@ -413,7 +417,7 @@ internal sealed class TopologyStartupService(
                 return false;
             }
 
-            var deadLetter = $"dead-letter.{queue}";
+            var deadLetter = RabbitQueueReceiver.DeadLetterPrefix + queue;
             if (passive == 404)
             {
                 if (!await EnsureExchangeAsync("dead-letter exchange", deadLetter, ExchangeType.Fanout))
