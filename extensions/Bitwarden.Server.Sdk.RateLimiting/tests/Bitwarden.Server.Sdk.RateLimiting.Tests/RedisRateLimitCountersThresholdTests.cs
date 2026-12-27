@@ -5,9 +5,6 @@ using static Bitwarden.Server.Sdk.RateLimiting.Tests.RedisRateLimitCountersTests
 
 namespace Bitwarden.Server.Sdk.RateLimiting.Tests;
 
-/// <summary>
-/// The Redis failure threshold with its default settings, against a Redis double, so it runs without a container.
-/// </summary>
 public sealed class RedisRateLimitCountersThresholdTests
 {
     // By default 10 failures within 120 seconds set Redis aside, and the window runs from the first failure, not the

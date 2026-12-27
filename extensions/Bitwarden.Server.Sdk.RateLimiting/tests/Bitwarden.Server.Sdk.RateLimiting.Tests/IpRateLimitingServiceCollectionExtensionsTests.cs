@@ -9,10 +9,6 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace Bitwarden.Server.Sdk.RateLimiting.Tests;
 
-/// <summary>
-/// <c>AddIpRateLimiting</c> binds both sections, counts in Redis only when shared counting is enabled and has a
-/// connection string, and leaves a service's own refusal and counts in place.
-/// </summary>
 public sealed class IpRateLimitingServiceCollectionExtensionsTests
 {
     private static readonly string Secret =
