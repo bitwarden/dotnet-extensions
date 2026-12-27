@@ -4,10 +4,6 @@ using Microsoft.Extensions.Options;
 
 namespace Bitwarden.Server.Sdk.Client.Tests;
 
-/// <summary>
-/// A call's timing comes from <c>Services:{Name}:Timeout</c>, <c>:Retries</c> and <c>:RetryDelay</c> where a deployment
-/// sets them, over whatever the client package set in code; unset, the package's values stand.
-/// </summary>
 public sealed class ConventionsTests
 {
     private const string Callee = "widget-service";

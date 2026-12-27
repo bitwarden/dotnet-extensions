@@ -4,9 +4,6 @@ using static Bitwarden.Server.Sdk.Client.Tests.ContextHandlerHarness;
 
 namespace Bitwarden.Server.Sdk.Client.Tests;
 
-/// <summary>
-/// The call chain a call carries: the services its request passed through, this one last.
-/// </summary>
 public sealed class OutgoingCallChainTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -45,7 +42,7 @@ public sealed class OutgoingCallChainTests
             .AddSingleton<IServiceIdentity>(new Identity(isProductService: false))
             .BuildServiceProvider();
         using var invoker = new HttpMessageInvoker(
-            new ContextHandler(services.GetRequiredService<IServiceScopeFactory>(), new Signer()) { InnerHandler = recorder });
+            new ContextHandler(services.GetRequiredService<IServiceScopeFactory>(), new NumberedTokenProvider()) { InnerHandler = recorder });
         using var request = new HttpRequestMessage(HttpMethod.Get, "http://widget-service.invalid/api/v1/widgets");
         request.Headers.Add(BitwardenHeaders.CallChain, "made-up-service");
 

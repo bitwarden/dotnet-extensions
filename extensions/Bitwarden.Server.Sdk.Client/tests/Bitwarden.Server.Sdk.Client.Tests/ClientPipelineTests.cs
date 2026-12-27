@@ -9,10 +9,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Bitwarden.Server.Sdk.Client.Tests;
 
-/// <summary>
-/// The pipeline <c>AddBitwardenClient</c> builds, whole: the client's deadline covers obtaining the call's tokens from
-/// Identity as well as the call itself, and Identity failing is reported as Identity, not as the callee.
-/// </summary>
 public sealed class ClientPipelineTests
 {
     private const string Callee = "callee-service";
@@ -115,7 +111,7 @@ public sealed class ClientPipelineTests
     public async Task Call_TheCalleeNeverAnswers_IsUnavailableNamingTheCallee()
     {
         var timeout = TimeSpan.FromMilliseconds(500);
-        await using var services = Services(new Issuing(), new Hanging(), timeout);
+        await using var services = Services(new IssuingIdentity(), new Hanging(), timeout);
         var probe = services.GetRequiredService<Probe>();
 
         var unavailable = await Assert.ThrowsAsync<ServiceUnavailableException>(() => probe.GetAsync(Token));
@@ -127,7 +123,7 @@ public sealed class ClientPipelineTests
     [Fact]
     public async Task Call_TheCalleeAnswersUnavailable_IsUnavailableNamingTheCallee()
     {
-        await using var services = Services(new Issuing(), new Answering(HttpStatusCode.ServiceUnavailable));
+        await using var services = Services(new IssuingIdentity(), new Answering(HttpStatusCode.ServiceUnavailable));
         var probe = services.GetRequiredService<Probe>();
 
         var unavailable = await Assert.ThrowsAsync<ServiceUnavailableException>(() => probe.GetAsync(Token));
@@ -151,7 +147,7 @@ public sealed class ClientPipelineTests
     public async Task Call_EverythingAnswers_PresentsTheToken()
     {
         var callee = new Answering(HttpStatusCode.OK);
-        await using var services = Services(new Issuing(), callee);
+        await using var services = Services(new IssuingIdentity(), callee);
 
         using var response = await services.GetRequiredService<Probe>().GetAsync(Token);
 
@@ -163,7 +159,7 @@ public sealed class ClientPipelineTests
     [Fact]
     public async Task TokenClient_HasABoundedTimeout()
     {
-        await using var services = Services(new Issuing(), new Answering(HttpStatusCode.OK));
+        await using var services = Services(new IssuingIdentity(), new Answering(HttpStatusCode.OK));
 
         var client = services.GetRequiredService<IHttpClientFactory>().CreateClient(ServiceTokenProvider.TokenClientName);
 
@@ -210,18 +206,12 @@ public sealed class ClientPipelineTests
         return services.BuildServiceProvider();
     }
 
-    /// <summary>
-    /// A client with one call, as a generated one would make it.
-    /// </summary>
     public sealed class Probe(HttpClient http)
     {
         public Task<HttpResponseMessage> GetAsync(CancellationToken cancellationToken) =>
             http.GetAsync("things", cancellationToken);
     }
 
-    /// <summary>
-    /// Accepts the request and never answers.
-    /// </summary>
     private sealed class Hanging : HttpMessageHandler
     {
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -231,18 +221,12 @@ public sealed class ClientPipelineTests
         }
     }
 
-    /// <summary>
-    /// Refuses the connection, as a host with nothing listening does.
-    /// </summary>
     private sealed class Refusing : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
             throw new HttpRequestException(HttpRequestError.ConnectionError, "Connection refused (identity.invalid:80)");
     }
 
-    /// <summary>
-    /// Answers every request with one status.
-    /// </summary>
     private sealed class Answering(HttpStatusCode status) : HttpMessageHandler
     {
         public string? Authorization { get; private set; }
@@ -254,9 +238,6 @@ public sealed class ClientPipelineTests
         }
     }
 
-    /// <summary>
-    /// Identity issuing the service's token and never answering the exchange.
-    /// </summary>
     private sealed class IssuingThenHanging : HttpMessageHandler
     {
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -278,10 +259,7 @@ public sealed class ClientPipelineTests
         }
     }
 
-    /// <summary>
-    /// Identity's token endpoint, issuing.
-    /// </summary>
-    private sealed class Issuing : HttpMessageHandler
+    private sealed class IssuingIdentity : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
             Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)

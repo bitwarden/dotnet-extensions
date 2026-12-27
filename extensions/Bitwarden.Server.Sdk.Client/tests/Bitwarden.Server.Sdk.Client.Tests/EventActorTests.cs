@@ -5,9 +5,6 @@ using static Bitwarden.Server.Sdk.Client.Tests.ContextHandlerHarness;
 
 namespace Bitwarden.Server.Sdk.Client.Tests;
 
-/// <summary>
-/// A call made while handling an event, held to the rule that the event's actor is for the record only.
-/// </summary>
 public sealed class EventActorTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;

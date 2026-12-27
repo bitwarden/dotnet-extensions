@@ -2,10 +2,6 @@ using Bitwarden.Server.Sdk.Resources.Caching;
 
 namespace Bitwarden.Server.Sdk.Client.Tests;
 
-/// <summary>
-/// A reader connected as Redis's default user could write the entries it reads: outside Development the host refuses a
-/// service cache connection that names no user of the service's own, never echoing the string.
-/// </summary>
 public sealed class ServiceCacheUserCheckTests
 {
     private const string Setting = OwnedCacheEntry.ConnectionKey;

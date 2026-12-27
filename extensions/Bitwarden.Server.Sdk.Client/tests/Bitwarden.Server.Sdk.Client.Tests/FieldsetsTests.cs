@@ -2,9 +2,6 @@ using System.Text.Json.Serialization;
 
 namespace Bitwarden.Server.Sdk.Client.Tests;
 
-/// <summary>
-/// A fieldset naming every attribute a generated contract publishes, under the names it publishes them.
-/// </summary>
 public sealed class FieldsetsTests
 {
     [Fact]
@@ -53,9 +50,6 @@ public sealed class FieldsetsTests
         Assert.Equal("'nope' is not an attribute of RequiringAttributes. (Parameter 'wanted')", refusal.Message);
     }
 
-    /// <summary>
-    /// Shaped as NSwag generates with Newtonsoft: an attribute recognized by its name.
-    /// </summary>
     private sealed class NewtonsoftAttributes
     {
         [JsonProperty("email")]
@@ -69,9 +63,6 @@ public sealed class FieldsetsTests
         public IDictionary<string, object>? AdditionalProperties { get; set; }
     }
 
-    /// <summary>
-    /// A contract marking one attribute required, as NSwag does with <c>Required.Always</c>.
-    /// </summary>
     private sealed class RequiringAttributes
     {
         [JsonProperty("email")]

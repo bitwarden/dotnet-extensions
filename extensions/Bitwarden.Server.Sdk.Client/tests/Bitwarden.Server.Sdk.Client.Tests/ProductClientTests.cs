@@ -7,10 +7,6 @@ using Microsoft.Extensions.Options;
 
 namespace Bitwarden.Server.Sdk.Client.Tests;
 
-/// <summary>
-/// A product service's client: each call made with the token it is given, never the caller's own credential, and its
-/// answer kept as it came, a refusal included.
-/// </summary>
 public sealed class ProductClientTests
 {
     private const string Name = "a-product";
@@ -270,17 +266,11 @@ public sealed class ProductClientTests
         return services.BuildServiceProvider();
     }
 
-    /// <summary>
-    /// A document, as a generated client reads one.
-    /// </summary>
     public sealed class Thing
     {
         public string? Name { get; set; }
     }
 
-    /// <summary>
-    /// A product client whose "generated" calls throw on a refusal, as NSwag's do.
-    /// </summary>
     public sealed class TestClient(HttpClient http) : ProductClient(http)
     {
         public Task<ProductAnswer<Thing>> ReadAsync(string bearer, CancellationToken cancellationToken) =>
@@ -317,9 +307,6 @@ public sealed class ProductClientTests
         }
     }
 
-    /// <summary>
-    /// A second client for the same product service.
-    /// </summary>
     public sealed class OtherClient(HttpClient http) : ProductClient(http)
     {
         public Task<ProductAnswer> DeleteAsync(string bearer, CancellationToken cancellationToken) =>
@@ -330,9 +317,6 @@ public sealed class ProductClientTests
             });
     }
 
-    /// <summary>
-    /// Sends each request twice, as a retry would, and returns the second answer.
-    /// </summary>
     private sealed class SendingTwice : DelegatingHandler
     {
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)

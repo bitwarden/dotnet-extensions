@@ -7,10 +7,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Bitwarden.Server.Sdk.Client.Tests;
 
-/// <summary>
-/// A service's token for its calls: fetched once, replaced before it expires, and never held past its renewal time by
-/// the wall clock, whatever its timer does.
-/// </summary>
 public sealed class ServiceTokenProviderTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -281,9 +277,6 @@ public sealed class ServiceTokenProviderTests
             NullLogger<ServiceTokenProvider>.Instance,
             clock);
 
-    /// <summary>
-    /// The wall clock a test moves on; its timers are the system's, which these tests never wait for.
-    /// </summary>
     private sealed class SettableClock : TimeProvider
     {
         private DateTimeOffset _now = new(2026, 10, 23, 19, 0, 0, TimeSpan.Zero);
@@ -293,28 +286,16 @@ public sealed class ServiceTokenProviderTests
         public override DateTimeOffset GetUtcNow() => _now;
     }
 
-    /// <summary>
-    /// Identity's token endpoint: a new token each time, numbered, with the lifetime given.
-    /// </summary>
     private sealed class FakeIdentity(int lifetimeSeconds) : HttpMessageHandler
     {
         private int _issued;
 
         public int Issued => _issued;
 
-        /// <summary>
-        /// Whether every request is refused.
-        /// </summary>
         public bool Refuse { get; init; }
 
-        /// <summary>
-        /// The body of every successful answer, in place of a token.
-        /// </summary>
         public string? Answer { get; init; }
 
-        /// <summary>
-        /// The last request's form, by field.
-        /// </summary>
         public Dictionary<string, string>? Form { get; private set; }
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)

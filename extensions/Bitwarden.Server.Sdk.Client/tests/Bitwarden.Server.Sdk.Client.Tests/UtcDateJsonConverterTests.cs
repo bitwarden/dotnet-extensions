@@ -2,9 +2,6 @@ using Newtonsoft.Json;
 
 namespace Bitwarden.Server.Sdk.Client.Tests;
 
-/// <summary>
-/// A generated client sends every date as ISO 8601 UTC with a literal <c>Z</c>.
-/// </summary>
 public sealed class UtcDateJsonConverterTests
 {
     // As NSwag generates a client's settings when its options name the converter.

@@ -3,9 +3,6 @@ using Bitwarden.Server.Sdk.Errors;
 
 namespace Bitwarden.Server.Sdk.Client.Tests;
 
-/// <summary>
-/// What a caller is told when the service it called failed, by how it failed.
-/// </summary>
 public sealed class ServiceFaultHandlerTests
 {
     private const string Service = "widget-service";
@@ -226,9 +223,6 @@ public sealed class ServiceFaultHandlerTests
         Assert.Equal("The widget-service service did not answer within 0.05 seconds.", actual.Detail);
     }
 
-    /// <summary>
-    /// A body that never arrives: every read waits until it is cancelled.
-    /// </summary>
     private sealed class Stalling : Stream
     {
         public override bool CanRead => true;

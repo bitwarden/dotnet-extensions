@@ -1,9 +1,5 @@
 namespace Bitwarden.Server.Sdk.Client.Tests;
 
-/// <summary>
-/// A cached resource read into its generated type leniently: it holds only the attributes asked for, so one the
-/// contract requires may be absent.
-/// </summary>
 public sealed class CachedResourcesTests
 {
     [Fact]
@@ -35,9 +31,6 @@ public sealed class CachedResourcesTests
         Assert.Null(CachedAnswer.NothingRecorded.As<Widget>());
     }
 
-    /// <summary>
-    /// Shaped as NSwag generates a resource with Newtonsoft: one attribute the contract requires.
-    /// </summary>
     private sealed class Widget
     {
         [Newtonsoft.Json.JsonProperty("name", Required = Newtonsoft.Json.Required.Always)]

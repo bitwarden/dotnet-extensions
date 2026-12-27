@@ -1,15 +1,11 @@
 namespace Bitwarden.Server.Sdk.Client.Tests;
 
-/// <summary>
-/// Stands in for Newtonsoft's attribute, which the helper recognizes by name.
-/// </summary>
+// Stands in for Newtonsoft's attribute, which is recognized by name.
 [AttributeUsage(AttributeTargets.Property)]
 internal sealed class JsonPropertyAttribute(string propertyName) : Attribute
 {
     public string PropertyName { get; } = propertyName;
 
-    /// <summary>
-    /// Newtonsoft's <c>Required</c>, as its number: 2 is <c>Always</c>.
-    /// </summary>
+    // Newtonsoft's Required enum as its number: 2 is Always.
     public int Required { get; set; }
 }

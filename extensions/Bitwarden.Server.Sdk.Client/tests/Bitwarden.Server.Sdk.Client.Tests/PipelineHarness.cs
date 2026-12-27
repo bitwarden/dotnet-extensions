@@ -12,9 +12,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Bitwarden.Server.Sdk.Client.Tests;
 
-/// <summary>
-/// The pipeline <c>AddBitwardenClient</c> builds, over a scripted callee, with the stand-ins the resilience tests share.
-/// </summary>
 internal static class PipelineHarness
 {
     internal const string Callee = "callee-service";
@@ -54,7 +51,7 @@ internal static class PipelineHarness
             })
             .ConfigurePrimaryHttpMessageHandler(() => callee);
         services.AddHttpClient(ServiceTokenProvider.TokenClientName)
-            .ConfigurePrimaryHttpMessageHandler(() => identity ?? new Switchable());
+            .ConfigurePrimaryHttpMessageHandler(() => identity ?? new SwitchableIdentity());
 
         return services.BuildServiceProvider();
     }
@@ -85,9 +82,6 @@ internal static class PipelineHarness
         return response;
     }
 
-    /// <summary>
-    /// The callee refusing a write as a conflict: its error document, with no <c>Retry-After</c>.
-    /// </summary>
     internal static HttpResponseMessage Conflict(HttpRequestMessage request) =>
         new(HttpStatusCode.Conflict)
         {
@@ -97,15 +91,9 @@ internal static class PipelineHarness
                 "application/json"),
         };
 
-    /// <summary>
-    /// A status from something in front of the callee: an HTML page, not the service's error document.
-    /// </summary>
-    internal static Func<HttpRequestMessage, HttpResponseMessage> BareStatus(HttpStatusCode status) => _ =>
+    internal static Func<HttpRequestMessage, HttpResponseMessage> ProxyErrorPage(HttpStatusCode status) => _ =>
         new HttpResponseMessage(status) { Content = new StringContent("<html>bad gateway</html>", Encoding.UTF8, "text/html") };
 
-    /// <summary>
-    /// The callee's own answer: its standard error document.
-    /// </summary>
     internal static Func<HttpRequestMessage, HttpResponseMessage> ErrorDocument(HttpStatusCode status) => _ =>
         new HttpResponseMessage(status)
         {
@@ -115,9 +103,6 @@ internal static class PipelineHarness
                 "application/json"),
         };
 
-    /// <summary>
-    /// A client with one call of each kind, as a generated one would make them.
-    /// </summary>
     public sealed class Probe(HttpClient http)
     {
         public async Task<HttpResponseMessage> SendAsync(
@@ -142,23 +127,13 @@ internal static class PipelineHarness
         }
     }
 
-    /// <summary>
-    /// One attempt as the callee saw it.
-    /// </summary>
     public sealed record Attempt(string? Key, string? Body, string? Organization, string? User = null, string? Provider = null);
 
-    /// <summary>
-    /// The callee: answers each attempt with the next step of its script, the last one repeating. <see cref="Hang"/>
-    /// waits until the attempt is cancelled.
-    /// </summary>
     internal sealed class Scripted(params Func<HttpRequestMessage, HttpResponseMessage>[] script) : HttpMessageHandler
     {
         public ConcurrentQueue<Attempt> Attempts { get; } = new();
 
-        /// <summary>
-        /// Runs as each attempt arrives, before its step. Lets a test act while an attempt is in flight without racing a
-        /// timer.
-        /// </summary>
+        // Runs before the attempt's step, so a test can act while an attempt is in flight without racing a timer.
         public Action? Arrived { get; set; }
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -182,10 +157,7 @@ internal static class PipelineHarness
         }
     }
 
-    /// <summary>
-    /// Identity: issuing, or, while down, refusing connections.
-    /// </summary>
-    internal sealed class Switchable : HttpMessageHandler
+    internal sealed class SwitchableIdentity : HttpMessageHandler
     {
         public bool Down { get; set; }
 

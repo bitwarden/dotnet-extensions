@@ -3,9 +3,6 @@ using DotNet.Testcontainers.Containers;
 
 namespace Bitwarden.Server.Sdk.Client.Tests;
 
-/// <summary>
-/// A Redis of its own for the tests of reading a service-owned cache.
-/// </summary>
 public sealed class RedisFixture : IAsyncLifetime
 {
     private const int InnerRedisPort = 6379;

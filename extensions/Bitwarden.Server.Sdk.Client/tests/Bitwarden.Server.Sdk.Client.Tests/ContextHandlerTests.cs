@@ -5,9 +5,6 @@ using static Bitwarden.Server.Sdk.Client.Tests.ContextHandlerHarness;
 
 namespace Bitwarden.Server.Sdk.Client.Tests;
 
-/// <summary>
-/// What a call carries onward of the context it was made in.
-/// </summary>
 public sealed class ContextHandlerTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -79,7 +76,7 @@ public sealed class ContextHandlerTests
         var recorder = new Recorder();
         var services = new ServiceCollection().AddSingleton<IContext>(new StatedContext { UserId = acting }).BuildServiceProvider();
         using var invoker = new HttpMessageInvoker(
-            new ContextHandler(services.GetRequiredService<IServiceScopeFactory>(), new Signer()) { InnerHandler = recorder });
+            new ContextHandler(services.GetRequiredService<IServiceScopeFactory>(), new NumberedTokenProvider()) { InnerHandler = recorder });
         using var request = new HttpRequestMessage(HttpMethod.Get, "http://widget-service.invalid/api/v1/widgets");
         request.Headers.Add(BitwardenHeaders.User, Guid.NewGuid().ToString());
         request.Headers.Add(BitwardenHeaders.Organization, Guid.NewGuid().ToString());
@@ -284,7 +281,7 @@ public sealed class ContextHandlerTests
             .AddSingleton<IRequestNamedOwner>(new Named(named, null))
             .BuildServiceProvider();
         using var invoker = new HttpMessageInvoker(
-            new ContextHandler(services.GetRequiredService<IServiceScopeFactory>(), new Signer()) { InnerHandler = recorder });
+            new ContextHandler(services.GetRequiredService<IServiceScopeFactory>(), new NumberedTokenProvider()) { InnerHandler = recorder });
         using var request = new HttpRequestMessage(HttpMethod.Get, "http://widget-service.invalid/api/v1/widgets");
 
         using var response = await invoker.SendAsync(request, Token);
@@ -303,7 +300,7 @@ public sealed class ContextHandlerTests
             .AddSingleton<IRequestNamedOwner>(new Named(Guid.NewGuid(), Guid.NewGuid()))
             .BuildServiceProvider();
         using var invoker = new HttpMessageInvoker(
-            new ContextHandler(services.GetRequiredService<IServiceScopeFactory>(), new Signer()) { InnerHandler = recorder });
+            new ContextHandler(services.GetRequiredService<IServiceScopeFactory>(), new NumberedTokenProvider()) { InnerHandler = recorder });
         using var request = new HttpRequestMessage(HttpMethod.Get, "http://widget-service.invalid/api/v1/widgets");
 
         using var response = await invoker.SendAsync(request, Token);
@@ -316,7 +313,7 @@ public sealed class ContextHandlerTests
     {
         var person = Guid.NewGuid();
         var organization = Guid.NewGuid();
-        var signer = new Signer();
+        var signer = new NumberedTokenProvider();
 
         var sent = await Signed(new StatedContext { UserId = person, OrganizationId = organization }, signer, proof: "person-token");
 
@@ -331,7 +328,7 @@ public sealed class ContextHandlerTests
     [Fact]
     public async Task Send_WithTheRequestsOwnContext_IsExchangedFromItsProof()
     {
-        var signer = new Signer();
+        var signer = new NumberedTokenProvider();
 
         await Signed(new StatedContext { UserId = Guid.NewGuid() }, signer, proof: "person-token");
 
@@ -341,7 +338,7 @@ public sealed class ContextHandlerTests
     [Fact]
     public async Task Send_AboutSomebodyElse_IsTheServicesOwnWord()
     {
-        var signer = new Signer();
+        var signer = new NumberedTokenProvider();
 
         using (OutgoingCall.AboutUser(Guid.NewGuid()))
         {
@@ -361,7 +358,7 @@ public sealed class ContextHandlerTests
     {
         var person = Guid.NewGuid();
         var organization = Guid.NewGuid();
-        var signer = new Signer();
+        var signer = new NumberedTokenProvider();
 
         using (OutgoingCall.AboutUser(person))
         {
@@ -385,7 +382,7 @@ public sealed class ContextHandlerTests
     [Fact]
     public async Task Send_AboutAnotherOrganizationThanTheRequests_IsTheServicesOwnWord()
     {
-        var signer = new Signer();
+        var signer = new NumberedTokenProvider();
 
         using (OutgoingCall.AboutOrganization(Guid.NewGuid()))
         {
@@ -398,7 +395,7 @@ public sealed class ContextHandlerTests
     [Fact]
     public async Task Send_WithNoRequest_IsTheServicesOwnWord()
     {
-        var signer = new Signer();
+        var signer = new NumberedTokenProvider();
 
         await Signed(new StatedContext { UserId = Guid.NewGuid(), OrganizationId = Guid.NewGuid() }, signer, proof: null);
 
@@ -413,7 +410,7 @@ public sealed class ContextHandlerTests
         var recorder = new Recorder();
         var services = new ServiceCollection().AddSingleton<IContext>(new StatedContext()).BuildServiceProvider();
         using var invoker = new HttpMessageInvoker(
-            new ContextHandler(services.GetRequiredService<IServiceScopeFactory>(), new Signer(issues: false)) { InnerHandler = recorder });
+            new ContextHandler(services.GetRequiredService<IServiceScopeFactory>(), new NumberedTokenProvider(issues: false)) { InnerHandler = recorder });
         using var request = new HttpRequestMessage(HttpMethod.Get, "http://widget-service.invalid/api/v1/widgets");
         request.Headers.Add(BitwardenHeaders.Delegation, "forged");
 

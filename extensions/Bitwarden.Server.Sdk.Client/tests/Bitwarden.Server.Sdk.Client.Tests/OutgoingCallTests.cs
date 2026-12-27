@@ -3,9 +3,6 @@ using static Bitwarden.Server.Sdk.Client.Tests.ContextHandlerHarness;
 
 namespace Bitwarden.Server.Sdk.Client.Tests;
 
-/// <summary>
-/// What an <see cref="OutgoingCall"/> statement changes about the call it covers, and where it is refused.
-/// </summary>
 public sealed class OutgoingCallTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;

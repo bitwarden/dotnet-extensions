@@ -6,10 +6,6 @@ using Microsoft.Extensions.Options;
 
 namespace Bitwarden.Server.Sdk.Client.Tests;
 
-/// <summary>
-/// More than one client registered for the same service: they share its options, its token and its circuit, so each
-/// adds to what the others set rather than replacing it.
-/// </summary>
 public sealed class BitwardenClientServiceCollectionExtensionsTests
 {
     private const string Callee = "callee-service";

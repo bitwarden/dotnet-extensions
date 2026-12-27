@@ -1,9 +1,5 @@
 namespace Bitwarden.Server.Sdk.Client.Tests;
 
-/// <summary>
-/// A client that isn't configured stops the service at startup, naming every key that would have supplied what is
-/// missing.
-/// </summary>
 public sealed class BitwardenClientOptionsValidatorTests
 {
     private const string TimingOutOfBounds =

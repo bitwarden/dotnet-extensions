@@ -4,9 +4,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Bitwarden.Server.Sdk.Client.Tests;
 
-/// <summary>
-/// Sends a request through <see cref="ContextHandler"/>, with the stand-ins the context tests share.
-/// </summary>
 internal static class ContextHandlerHarness
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -50,7 +47,7 @@ internal static class ContextHandlerHarness
 
         var services = collection.BuildServiceProvider();
         using var invoker = new HttpMessageInvoker(
-            new ContextHandler(services.GetRequiredService<IServiceScopeFactory>(), new Signer()) { InnerHandler = recorder });
+            new ContextHandler(services.GetRequiredService<IServiceScopeFactory>(), new NumberedTokenProvider()) { InnerHandler = recorder });
 
         using var request = new HttpRequestMessage(HttpMethod.Get, "http://widget-service.invalid/api/v1/widgets");
         using var response = await invoker.SendAsync(request, Token);
@@ -65,7 +62,7 @@ internal static class ContextHandlerHarness
             .Configure<OutgoingCallOptions>(options => options.RefuseEventActor = refuse)
             .BuildServiceProvider();
         using var invoker = new HttpMessageInvoker(
-            new ContextHandler(services.GetRequiredService<IServiceScopeFactory>(), new Signer()) { InnerHandler = recorder });
+            new ContextHandler(services.GetRequiredService<IServiceScopeFactory>(), new NumberedTokenProvider()) { InnerHandler = recorder });
 
         using var request = new HttpRequestMessage(HttpMethod.Get, "http://widget-service.invalid/api/v1/widgets");
         using var response = await invoker.SendAsync(request, Token);
@@ -78,7 +75,7 @@ internal static class ContextHandlerHarness
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
-    internal static async Task<HttpRequestMessage> Signed(IContext context, Signer signer, string? proof)
+    internal static async Task<HttpRequestMessage> Signed(IContext context, NumberedTokenProvider signer, string? proof)
     {
         var recorder = new Recorder();
         var services = new ServiceCollection()
@@ -98,10 +95,7 @@ internal static class ContextHandlerHarness
         public string? SubjectToken => token;
     }
 
-    /// <summary>
-    /// Stands in for Identity's exchange: records what it was asked, answers a numbered token.
-    /// </summary>
-    internal sealed class Signer(bool issues = true) : IServiceTokenProvider
+    internal sealed class NumberedTokenProvider(bool issues = true) : IServiceTokenProvider
     {
         public List<(ContextAssertion Assertion, string? Subject)> Asked { get; } = [];
 

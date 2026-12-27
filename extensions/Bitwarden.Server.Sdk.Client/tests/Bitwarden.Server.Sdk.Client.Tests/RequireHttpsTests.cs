@@ -2,9 +2,6 @@ using Microsoft.Extensions.Configuration;
 
 namespace Bitwarden.Server.Sdk.Client.Tests;
 
-/// <summary>
-/// Tls:RequireHttps: a client with a plain service or identity address stops the service at startup.
-/// </summary>
 public sealed class RequireHttpsTests
 {
     [Theory]

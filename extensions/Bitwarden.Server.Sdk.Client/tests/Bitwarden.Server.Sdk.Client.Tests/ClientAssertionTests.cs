@@ -10,10 +10,6 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace Bitwarden.Server.Sdk.Client.Tests;
 
-/// <summary>
-/// A service with a key proves itself with an assertion it signs (RFC 7523's <c>private_key_jwt</c>), never its secret;
-/// one without a key sends its secret, as before.
-/// </summary>
 public sealed class ClientAssertionTests
 {
     private const string Issuer = "https://identity.bitwarden.test";
@@ -403,9 +399,6 @@ public sealed class ClientAssertionTests
         return Convert.FromBase64String(padded.PadRight(padded.Length + ((4 - (padded.Length % 4)) % 4), '='));
     }
 
-    /// <summary>
-    /// Identity: its discovery document, and a token for every form posted.
-    /// </summary>
     private sealed class FakeIdentity : HttpMessageHandler
     {
         public string? PublishedIssuer { get; init; } = Issuer;

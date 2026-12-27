@@ -6,9 +6,6 @@ using static Bitwarden.Server.Sdk.Client.Tests.PipelineHarness;
 
 namespace Bitwarden.Server.Sdk.Client.Tests;
 
-/// <summary>
-/// One circuit breaker per callee: calls refused at once while it is down, and a probe to find it back.
-/// </summary>
 public sealed class CircuitBreakerHandlerTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -93,7 +90,7 @@ public sealed class CircuitBreakerHandlerTests
     [Fact]
     public async Task IdentityFailing_DoesNotOpenTheCalleesCircuit()
     {
-        var identity = new Switchable();
+        var identity = new SwitchableIdentity();
         var callee = new Scripted(Ok);
         await using var services = Services(callee, configure: options => options.BreakAfter = 2, identity: identity);
         var probe = services.GetRequiredService<Probe>();

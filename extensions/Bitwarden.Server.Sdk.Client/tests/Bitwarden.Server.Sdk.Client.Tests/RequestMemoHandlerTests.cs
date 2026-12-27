@@ -9,10 +9,6 @@ using static Bitwarden.Server.Sdk.Client.Tests.PipelineHarness;
 
 namespace Bitwarden.Server.Sdk.Client.Tests;
 
-/// <summary>
-/// A service client answers a repeated read from the request memo while one is current: once per question asked, as
-/// exactly what was sent asked it; never a write, a failure or a call that isn't a Bitwarden service's.
-/// </summary>
 public sealed class RequestMemoHandlerTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -636,9 +632,6 @@ public sealed class RequestMemoHandlerTests
         return request;
     }
 
-    /// <summary>
-    /// Stands for the context handler's decision, which the memo's key needs.
-    /// </summary>
     private sealed class AssertedAs(bool? asserted) : DelegatingHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -670,9 +663,6 @@ public sealed class RequestMemoHandlerTests
         }
     }
 
-    /// <summary>
-    /// A body whose length isn't known until it is read, as a chunked answer's.
-    /// </summary>
     private sealed class UnknownLength(byte[] bytes) : MemoryStream(bytes)
     {
         public override bool CanSeek => false;

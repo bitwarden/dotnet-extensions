@@ -12,10 +12,6 @@ using StackExchange.Redis;
 
 namespace Bitwarden.Server.Sdk.Client.Tests;
 
-/// <summary>
-/// A client answers a read from its service's owned cache only where the service would have given
-/// the same answer to the same caller.
-/// </summary>
 public sealed class CachedReadsTests(RedisFixture redis) : IClassFixture<RedisFixture>, IAsyncLifetime
 {
     private const string Service = "shelf-service";
@@ -564,9 +560,6 @@ public sealed class CachedReadsTests(RedisFixture redis) : IClassFixture<RedisFi
         Assert.Equal(CachedAnswerKind.Miss, (await Reads(caller: "lending-desk").ReadAllAsync(operation, [], Token)).Kind);
     }
 
-    /// <summary>
-    /// A person's read-many of three loans, as the owner fills it; the context is the person's, with no organization.
-    /// </summary>
     private async Task<Guid> AReadMany(Guid? owner = null)
     {
         var person = Guid.NewGuid();

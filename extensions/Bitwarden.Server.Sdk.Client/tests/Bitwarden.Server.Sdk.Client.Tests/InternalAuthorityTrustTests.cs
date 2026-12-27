@@ -8,11 +8,6 @@ using Microsoft.Extensions.Options;
 
 namespace Bitwarden.Server.Sdk.Client.Tests;
 
-/// <summary>
-/// TrustInternalAuthorities: a client calling the deployment's own services trusts the internal authorities named in
-/// Tls:CertificateAuthorities and nothing else; with none named it is left as it was. Only the clients that call our own
-/// services get it.
-/// </summary>
 public sealed class InternalAuthorityTrustTests : IDisposable
 {
     private const string Host = "widget-service";
@@ -30,7 +25,7 @@ public sealed class InternalAuthorityTrustTests : IDisposable
     {
         using var authority = Authority("Internal");
         using var served = Issue(authority);
-        using var server = new TlsServer(TlsServer.Serving(served));
+        using var server = new TlsServer(TlsServer.CertificateContext(served));
 
         var status = await CallAsync(server, Authorities(authority));
 
@@ -44,7 +39,7 @@ public sealed class InternalAuthorityTrustTests : IDisposable
         using var named = Authority("Internal");
         using var other = Authority("Other");
         using var served = Issue(other);
-        using var server = new TlsServer(TlsServer.Serving(served));
+        using var server = new TlsServer(TlsServer.CertificateContext(served));
 
         var exception = await Assert.ThrowsAsync<HttpRequestException>(() => CallAsync(server, Authorities(named)));
 
@@ -204,15 +199,9 @@ public sealed class InternalAuthorityTrustTests : IDisposable
         return services.BuildServiceProvider();
     }
 
-    /// <summary>
-    /// The chain policy of the handler that sends a named client's requests, or null when it has none.
-    /// </summary>
     private static X509ChainPolicy? PolicyOf(IServiceProvider provider, string name) =>
         (SenderOf(provider, name) as SocketsHttpHandler)?.SslOptions.CertificateChainPolicy;
 
-    /// <summary>
-    /// The handler that sends a named client's requests.
-    /// </summary>
     private static HttpMessageHandler SenderOf(IServiceProvider provider, string name)
     {
         var handler = provider.GetRequiredService<IHttpMessageHandlerFactory>().CreateHandler(name);
@@ -238,12 +227,9 @@ public sealed class InternalAuthorityTrustTests : IDisposable
         request.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
         request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.KeyCertSign, true));
         using var created = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
-        return Reloaded(created);
+        return ReloadedFromPkcs12(created);
     }
 
-    /// <summary>
-    /// A server certificate for <see cref="Host"/>, with its key.
-    /// </summary>
     private static X509Certificate2 Issue(X509Certificate2 authority)
     {
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
@@ -254,13 +240,11 @@ public sealed class InternalAuthorityTrustTests : IDisposable
         request.CertificateExtensions.Add(names.Build());
         using var certificate = request.Create(authority, DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow.AddHours(12), [1, 2, 3, 4]);
         using var withKey = certificate.CopyWithPrivateKey(key);
-        return Reloaded(withKey);
+        return ReloadedFromPkcs12(withKey);
     }
 
-    /// <summary>
-    /// Exported and read back, so SslStream can use the key on every operating system.
-    /// </summary>
-    private static X509Certificate2 Reloaded(X509Certificate2 certificate) =>
+    // On some operating systems SslStream can use the key only after an export and reload.
+    private static X509Certificate2 ReloadedFromPkcs12(X509Certificate2 certificate) =>
         X509CertificateLoader.LoadPkcs12(certificate.Export(X509ContentType.Pkcs12), null);
 
     public sealed class CalleeClient(HttpClient http)

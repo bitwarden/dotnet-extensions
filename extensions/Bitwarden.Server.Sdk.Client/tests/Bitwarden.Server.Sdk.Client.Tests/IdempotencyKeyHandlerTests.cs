@@ -7,10 +7,6 @@ using static Bitwarden.Server.Sdk.Client.Tests.PipelineHarness;
 
 namespace Bitwarden.Server.Sdk.Client.Tests;
 
-/// <summary>
-/// A write to an operation the callee's contract marks as accepting keys carries one, the same on every attempt; any
-/// other write carries none.
-/// </summary>
 public sealed class IdempotencyKeyHandlerTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -220,7 +216,7 @@ public sealed class IdempotencyKeyHandlerTests
     [Fact]
     public async Task AnOperation_AWriteRetriedAfterA503_SendsTheSameKeyAndHeaders()
     {
-        var callee = new Scripted(BareStatus(HttpStatusCode.ServiceUnavailable), Ok);
+        var callee = new Scripted(ProxyErrorPage(HttpStatusCode.ServiceUnavailable), Ok);
         var user = Guid.NewGuid();
         await using var services = Services(
             callee,
@@ -247,7 +243,7 @@ public sealed class IdempotencyKeyHandlerTests
     [InlineData("as-system-for-provider")]
     public async Task AnOperation_KeysAWriteByEveryHeaderItCarries(string concern)
     {
-        var callee = new Scripted(BareStatus(HttpStatusCode.ServiceUnavailable), Ok);
+        var callee = new Scripted(ProxyErrorPage(HttpStatusCode.ServiceUnavailable), Ok);
         var user = Guid.NewGuid();
         var organization = Guid.NewGuid();
         var provider = Guid.NewGuid();

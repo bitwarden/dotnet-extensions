@@ -6,9 +6,6 @@ using static Bitwarden.Server.Sdk.Client.Tests.PipelineHarness;
 
 namespace Bitwarden.Server.Sdk.Client.Tests;
 
-/// <summary>
-/// Each write a client sends is reported, once, to the operation running now.
-/// </summary>
 public sealed class ServiceWriteHandlerTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;

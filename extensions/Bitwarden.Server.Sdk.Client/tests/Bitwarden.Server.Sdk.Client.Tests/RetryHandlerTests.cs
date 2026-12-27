@@ -7,9 +7,6 @@ using static Bitwarden.Server.Sdk.Client.Tests.PipelineHarness;
 
 namespace Bitwarden.Server.Sdk.Client.Tests;
 
-/// <summary>
-/// A call tried again when the callee wasn't there, within the call's deadline, and only when it is safe to send twice.
-/// </summary>
 public sealed class RetryHandlerTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -18,7 +15,7 @@ public sealed class RetryHandlerTests
     [Fact]
     public async Task AWrite_RetriedAfterAFailedConnection_KeepsItsKeyAndBody()
     {
-        var callee = new Scripted(Refused, BareStatus(HttpStatusCode.BadGateway), Ok);
+        var callee = new Scripted(Refused, ProxyErrorPage(HttpStatusCode.BadGateway), Ok);
         await using var services = Services(callee);
 
         using var response = await services.GetRequiredService<Probe>().SendAsync(HttpMethod.Post, Token, body: new { note = "n" });
@@ -63,7 +60,7 @@ public sealed class RetryHandlerTests
     [Fact]
     public async Task AnUnkeyedWrite_AnsweredUnavailableFromInFrontOfTheCallee_IsNotRetried()
     {
-        var callee = new Scripted(BareStatus(HttpStatusCode.BadGateway), Ok);
+        var callee = new Scripted(ProxyErrorPage(HttpStatusCode.BadGateway), Ok);
         await using var services = Services(callee);
 
         await Assert.ThrowsAnyAsync<Exception>(
@@ -100,7 +97,7 @@ public sealed class RetryHandlerTests
     [InlineData(HttpStatusCode.GatewayTimeout)]
     public async Task ARead_AnsweredUnavailableFromInFrontOfTheCallee_IsRetried(HttpStatusCode status)
     {
-        var callee = new Scripted(BareStatus(status), Ok);
+        var callee = new Scripted(ProxyErrorPage(status), Ok);
         await using var services = Services(callee);
 
         using var response = await services.GetRequiredService<Probe>().SendAsync(HttpMethod.Get, Token);
@@ -112,7 +109,7 @@ public sealed class RetryHandlerTests
     [Fact]
     public async Task ACalleeNeverThere_IsTriedThreeTimesThenUnavailable()
     {
-        var callee = new Scripted(BareStatus(HttpStatusCode.BadGateway));
+        var callee = new Scripted(ProxyErrorPage(HttpStatusCode.BadGateway));
         await using var services = Services(callee);
 
         var unavailable = await Assert.ThrowsAsync<ServiceUnavailableException>(

@@ -2,9 +2,6 @@ using System.Text;
 
 namespace Bitwarden.Server.Sdk.Client.Tests;
 
-/// <summary>
-/// The operations a contract marks as accepting idempotency keys, and the requests that go to them.
-/// </summary>
 public sealed class KeyedOperationsTests
 {
     private const string Contract = """

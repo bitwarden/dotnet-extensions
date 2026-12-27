@@ -5,10 +5,6 @@ using Microsoft.Extensions.Logging;
 
 namespace Bitwarden.Server.Sdk.Client.Tests;
 
-/// <summary>
-/// An operation's writes in other services are taken back newest first, best effort and on a deadline of their own,
-/// and the operation's own failure stays the answer.
-/// </summary>
 public sealed class UndoTests
 {
     private readonly ListLogger _logger = new();
