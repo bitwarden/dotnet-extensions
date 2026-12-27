@@ -9,7 +9,7 @@ public sealed class StandardSearchAttributeTests
 
         Assert.Equal(["POST"], actual.HttpMethods);
         Assert.Equal("~/api/v1/events:search", actual.Template);
-        Assert.Equal(200, actual.SuccessStatusCode);
+        Assert.Equal(200, actual.SuccessStatus(returnsValue: true));
         Assert.True(((IStandardOperation)actual).IsRead);
     }
 

@@ -11,4 +11,12 @@ public sealed class StandardActionAttributeTests
 
         Assert.Equal("action", actual.ParamName);
     }
+
+    [Theory]
+    [InlineData(true, 200)]
+    [InlineData(false, 204)]
+    public void SuccessStatus_WithAndWithoutAValue_OkOrNoContent(bool returnsValue, int expected)
+    {
+        Assert.Equal(expected, new StandardActionAttribute("mark").SuccessStatus(returnsValue));
+    }
 }

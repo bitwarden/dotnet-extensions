@@ -6,9 +6,10 @@ namespace Bitwarden.Server.Sdk.Resources;
 public interface IStandardOperation
 {
     /// <summary>
-    /// The status code this kind of operation returns when it succeeds.
+    /// The status code the operation succeeds with.
     /// </summary>
-    int SuccessStatusCode { get; }
+    /// <param name="returnsValue">True when the handler returns a value.</param>
+    int SuccessStatus(bool returnsValue);
 
     /// <summary>
     /// True when the operation only reads.

@@ -23,11 +23,8 @@ public sealed class StandardActionAttribute([CallerMemberName] string action = "
     public string Action { get; } = ResourceTypes.KebabCase(action);
 
     /// <inheritdoc />
-    /// <remarks>
-    /// The floor rather than the answer. An action that returns nothing is a <c>204</c>, which
-    /// the convention settles once it can see the method's return type.
-    /// </remarks>
-    public int SuccessStatusCode => StatusCodes.Status200OK;
+    public int SuccessStatus(bool returnsValue) =>
+        returnsValue ? StatusCodes.Status200OK : StatusCodes.Status204NoContent;
 
     /// <remarks>
     /// Built here rather than in a convention because .NET's XML comment generator keys operations by route
