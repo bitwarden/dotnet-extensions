@@ -6,10 +6,6 @@ using Microsoft.Extensions.Hosting;
 
 namespace Bitwarden.Server.Sdk.MessageBroker.Sender.Tests;
 
-/// <summary>
-/// Services in one process, sending to each other through <see cref="InProcessMessaging"/> without a broker: a sending
-/// service's outbox keeps each message until every receiving service has handled it.
-/// </summary>
 public sealed class InProcessDeliveryTests : IAsyncLifetime
 {
     private const string Topic = "shop.events";
@@ -305,10 +301,6 @@ public sealed class InProcessDeliveryTests : IAsyncLifetime
         }
     }
 
-    /// <summary>
-    /// What one receiving service handled, failing its first <c>failures</c> deliveries, and with <c>hold</c>, keeping
-    /// each event unsettled until <see cref="Hold"/> is released.
-    /// </summary>
     public sealed class ReceiverScript(int failures, bool hold)
     {
         private int _failures = failures;
