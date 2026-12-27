@@ -79,7 +79,7 @@ address is internal or none resolves, and picks the first IPv4 address (else the
 addresses the request to the checked address, with the host in the `Host` header (unless the caller set one), so
 neither the sender nor a proxy can resolve the name differently; the host is put back on the request and the
 response's request once the response arrives. `SocketsHttpHandler` takes the name TLS asks for and checks the
-certificate against from the `Host` header; `SocketsHttpHandlerTests` pins that down, so a runtime that changes it
+certificate against from the `Host` header; `SocketsHttpHandlerBoundaryTests` pins that down, so a runtime that changes it
 fails there. After sending, a response whose request was readdressed below the guard is refused; the request has gone out
 by then. When it follows redirects it checks the first hop before buffering the body, keeps the body's bytes and
 content headers, and builds each hop's request fresh from them, which is why no original header reaches the next hop.

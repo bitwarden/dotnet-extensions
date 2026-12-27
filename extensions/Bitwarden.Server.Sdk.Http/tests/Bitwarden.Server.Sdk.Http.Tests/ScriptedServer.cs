@@ -5,31 +5,23 @@ using System.Text;
 
 namespace Bitwarden.Server.Sdk.Http.Tests;
 
-/// <summary>
-/// A server on the loopback address answering each request with the next of its answers, or 200 once they run out,
-/// one request per connection, and keeping each request's head as it arrived.
-/// </summary>
 internal sealed class ScriptedServer : IDisposable
 {
     private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
     private readonly CancellationTokenSource _stopping = new();
     private readonly ConcurrentQueue<string> _answers;
-    private readonly ConcurrentQueue<string> _requests = new();
+    private readonly ConcurrentQueue<string> _requestHeads = new();
 
-    /// <param name="answers">Each answer's status line and headers, without the blank line ending them.</param>
-    public ScriptedServer(params string[] answers)
+    public ScriptedServer(params string[] statusLinesAndHeaders)
     {
-        _answers = new ConcurrentQueue<string>(answers);
+        _answers = new ConcurrentQueue<string>(statusLinesAndHeaders);
         _listener.Start();
         _ = ServeAsync();
     }
 
     public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
 
-    /// <summary>
-    /// Each request's request line and headers, one per line.
-    /// </summary>
-    public IReadOnlyList<string> Requests => [.. _requests];
+    public IReadOnlyList<string> RequestHeads => [.. _requestHeads];
 
     private async Task ServeAsync()
     {
@@ -47,7 +39,7 @@ internal sealed class ScriptedServer : IDisposable
                     head.Append(line).Append('\n');
                 }
 
-                _requests.Enqueue(head.ToString());
+                _requestHeads.Enqueue(head.ToString());
                 var answer = _answers.TryDequeue(out var next) ? next : "HTTP/1.1 200 OK";
                 await stream.WriteAsync(
                     Encoding.ASCII.GetBytes($"{answer}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"), _stopping.Token);

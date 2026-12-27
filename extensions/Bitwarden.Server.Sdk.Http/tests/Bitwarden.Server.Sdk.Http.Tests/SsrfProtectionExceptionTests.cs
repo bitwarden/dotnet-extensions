@@ -1,8 +1,5 @@
 namespace Bitwarden.Server.Sdk.Http.Tests;
 
-/// <summary>
-/// A refusal carries why, and what failed when something did, for whoever catches it.
-/// </summary>
 public sealed class SsrfProtectionExceptionTests
 {
     [Fact]
