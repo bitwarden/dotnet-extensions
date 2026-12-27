@@ -2,10 +2,6 @@ using Bitwarden.Server.Sdk.Resources.Querying;
 
 namespace Bitwarden.Server.Sdk.Resources.Tests.Querying;
 
-/// <summary>
-/// The shape of a filter parameter, read off its declared type: one value, a list of values in any
-/// of the collection types a handler may declare, or a range.
-/// </summary>
 public sealed class FilterShapeTests
 {
     [Fact]

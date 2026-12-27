@@ -2,9 +2,6 @@ using System.Reflection;
 
 namespace Bitwarden.Server.Sdk.Resources.Tests;
 
-/// <summary>
-/// A resource derives its <c>type</c> from its own name and marks the audit members read-only.
-/// </summary>
 public sealed class ResourceTests
 {
     [Fact]

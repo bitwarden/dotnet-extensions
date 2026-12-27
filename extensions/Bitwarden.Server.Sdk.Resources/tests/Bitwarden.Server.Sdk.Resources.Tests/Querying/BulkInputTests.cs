@@ -3,9 +3,6 @@ using Bitwarden.Server.Sdk.Resources.Querying;
 
 namespace Bitwarden.Server.Sdk.Resources.Tests.Querying;
 
-/// <summary>
-/// A bulk action's input, the same for every resource or one per resource, read by index either way.
-/// </summary>
 public sealed class BulkInputTests
 {
     [Fact]

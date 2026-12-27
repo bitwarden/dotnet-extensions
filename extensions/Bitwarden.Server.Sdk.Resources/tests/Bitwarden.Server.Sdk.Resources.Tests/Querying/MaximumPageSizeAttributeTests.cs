@@ -3,10 +3,6 @@ using Bitwarden.Server.Sdk.Resources.Querying;
 
 namespace Bitwarden.Server.Sdk.Resources.Tests.Querying;
 
-/// <summary>
-/// The maximum a parameter declares, read off the <see cref="PageSize"/> itself or, for a
-/// <see cref="PageNumber"/>, off the <see cref="PageSize"/> beside it, nullable or not.
-/// </summary>
 public sealed class MaximumPageSizeAttributeTests
 {
     [Fact]

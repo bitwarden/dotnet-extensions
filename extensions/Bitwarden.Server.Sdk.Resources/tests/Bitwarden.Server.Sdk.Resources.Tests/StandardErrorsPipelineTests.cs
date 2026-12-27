@@ -7,10 +7,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Bitwarden.Server.Sdk.Resources.Tests;
 
-/// <summary>
-/// The standard errors as a host wires them: a fault and a bare status are both answered with the
-/// standard error document, never the framework's problem document.
-/// </summary>
 public sealed class StandardErrorsPipelineTests
 {
     [Fact]

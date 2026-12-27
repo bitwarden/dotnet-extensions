@@ -3,10 +3,6 @@ using Bitwarden.Server.Sdk.Resources.Querying;
 
 namespace Bitwarden.Server.Sdk.Resources.Tests.Querying;
 
-/// <summary>
-/// A query narrowed to a range keeps exactly the rows the range contains, each end as inclusive as
-/// the range says, and no range leaves the query as it was.
-/// </summary>
 public sealed class RangeQueryableTests
 {
     private static IQueryable<Row> Rows => Enumerable.Range(1, 5).Select(count => new Row { Count = count }).AsQueryable();

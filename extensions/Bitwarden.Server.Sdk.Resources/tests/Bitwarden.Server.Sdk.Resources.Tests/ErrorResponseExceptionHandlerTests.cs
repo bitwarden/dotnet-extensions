@@ -6,11 +6,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Bitwarden.Server.Sdk.Resources.Tests;
 
-/// <summary>
-/// How an exception is answered: a library's exception that means one of the platform's is answered
-/// as that one, and a dependency that is down is answered as unavailable without disclosing how it
-/// failed.
-/// </summary>
 public sealed class ErrorResponseExceptionHandlerTests
 {
     [Fact]
