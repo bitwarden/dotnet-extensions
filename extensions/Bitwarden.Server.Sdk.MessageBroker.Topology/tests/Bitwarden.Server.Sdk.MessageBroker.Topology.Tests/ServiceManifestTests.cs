@@ -33,9 +33,6 @@ public class ServiceManifestTests
         Assert.Equal(expected, refused.Message);
     }
 
-    /// <summary>
-    /// One case for each way <see cref="ServiceManifest.Parse"/> refuses JSON, with the message it gives.
-    /// </summary>
     public sealed class NotAManifest : TheoryData<string, string>
     {
         public NotAManifest()
