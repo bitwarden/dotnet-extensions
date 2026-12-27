@@ -1,8 +1,5 @@
 namespace Bitwarden.Server.Sdk.Resources.Caching.Tests;
 
-/// <summary>
-/// Cascade declarations that aren't true of the model, with the refusal each gets as the host starts.
-/// </summary>
 public sealed class UntrueCascadeDeclarations : TheoryData<Type, string>
 {
     public UntrueCascadeDeclarations()

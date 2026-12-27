@@ -16,18 +16,12 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace Bitwarden.Server.Sdk.Resources.Caching.Tests;
 
-/// <summary>
-/// A domain service owning a cache of books, hosted in memory over SQLite.
-/// </summary>
 public sealed class ShelfHost : IAsyncDisposable
 {
     public const string ServiceName = "shelf-service";
 
     public const string ReadScope = "shelves.read";
 
-    /// <summary>
-    /// The setting giving the database's command timeout in seconds; the provider's own unless set.
-    /// </summary>
     public const string CommandTimeoutKey = "Shelf:CommandTimeout";
 
     private const string Issuer = "https://identity.shelf.test";
@@ -47,17 +41,7 @@ public sealed class ShelfHost : IAsyncDisposable
 
     public HttpClient Client() => _app.GetTestClient();
 
-    /// <summary>
-    /// Starts the service. With no <paramref name="redis"/>, there is no cache.
-    /// </summary>
-    /// <param name="redis">The cache's connection, or null for none.</param>
-    /// <param name="declare">The service's registrations: its cache's declaration.</param>
-    /// <param name="environmentName">The host's environment.</param>
-    /// <param name="settings">Any other configuration.</param>
-    /// <param name="databaseFile">
-    /// A SQLite file in write-ahead mode, so a second connection reads what is committed while a transaction is open;
-    /// null for a database in memory.
-    /// </param>
+    // A database file lets a second connection read what is committed while a transaction is open.
     public static async Task<ShelfHost> StartAsync(
         string? redis,
         Action<IServiceCollection> declare,
@@ -92,14 +76,8 @@ public sealed class ShelfHost : IAsyncDisposable
         return new ShelfHost(app, connection);
     }
 
-    /// <summary>
-    /// A service token: internal, no acting user.
-    /// </summary>
     public static string Token(params string[] scopes) => TokenFor("internal.some-service", scopes);
 
-    /// <summary>
-    /// A service token for this client, with these scopes.
-    /// </summary>
     public static string TokenFor(string client, params string[] scopes) =>
         new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
         {
@@ -114,9 +92,6 @@ public sealed class ShelfHost : IAsyncDisposable
             Claims = new Dictionary<string, object> { ["client_id"] = client, ["scope"] = scopes },
         });
 
-    /// <summary>
-    /// The detail of the one error a refusal answers with.
-    /// </summary>
     public static async Task<string?> DetailAsync(HttpResponseMessage response)
     {
         using var body = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
@@ -150,9 +125,6 @@ public sealed class ShelfHost : IAsyncDisposable
         return await Client().SendAsync(request, TestContext.Current.CancellationToken);
     }
 
-    /// <summary>
-    /// A context token for a call to this service from the service <see cref="Token"/> names.
-    /// </summary>
     public static string SignedContextToken(Guid? organization, Guid? user, string client = "internal.some-service", bool asserted = false)
     {
         var claims = new Dictionary<string, object>
@@ -185,10 +157,6 @@ public sealed class ShelfHost : IAsyncDisposable
         });
     }
 
-    /// <summary>
-    /// Runs <paramref name="work"/> with the services of a scope acting for <paramref name="organization"/>: a
-    /// query's own read, with no endpoint in front of it.
-    /// </summary>
     public async Task InServiceScopeAsync(Guid organization, Func<IServiceProvider, Task> work)
     {
         using var scope = Services.CreateScope();
@@ -196,9 +164,6 @@ public sealed class ShelfHost : IAsyncDisposable
         await work(scope.ServiceProvider);
     }
 
-    /// <summary>
-    /// Runs <paramref name="work"/> in a scope acting for <paramref name="organization"/>.
-    /// </summary>
     public async Task InScopeAsync(Guid? organization, Func<ShelfContext, Task> work)
     {
         using var scope = Services.CreateScope();
@@ -379,9 +344,7 @@ public sealed class BookEntity
 
     public string? Shelfmark { get; set; }
 
-    /// <summary>
-    /// Protected Data: an encrypted string the service stores and never reads.
-    /// </summary>
+    // Protected Data: an encrypted string the service stores and never reads.
     public string? Inscription { get; set; }
 
     public int Version { get; set; }
@@ -410,17 +373,12 @@ public sealed class LoanEntity
 
     public bool Returned { get; set; }
 
-    /// <summary>
-    /// What is lent: the order a borrower's loans are read in.
-    /// </summary>
     public string Title { get; set; } = "";
 
     public int Version { get; set; }
 }
 
-/// <summary>
-/// A reader's card, whose writes are last-writer-wins: versioned for the cache by a column that is no concurrency token.
-/// </summary>
+// Versioned for the cache by a column that is no concurrency token.
 [OwnedBy(Owner.Organization)]
 public sealed class ReaderEntity
 {
@@ -433,9 +391,6 @@ public sealed class ReaderEntity
     public int CacheVersion { get; set; }
 }
 
-/// <summary>
-/// A shelf, read with the books placed on it: its cached entry is built from its placements too.
-/// </summary>
 [OwnedBy(Owner.Organization)]
 public sealed class ShelfEntity
 {
@@ -450,9 +405,6 @@ public sealed class ShelfEntity
     public ICollection<PlacementEntity> Placements { get; set; } = [];
 }
 
-/// <summary>
-/// A book's place on a shelf: no resource of its own, included in its shelf's read.
-/// </summary>
 [OwnedBy(Owner.Organization)]
 public sealed class PlacementEntity
 {
@@ -465,9 +417,6 @@ public sealed class PlacementEntity
     public string Title { get; set; } = null!;
 }
 
-/// <summary>
-/// A library branch: nothing cached is built from it, but the database deletes or changes rows that are when it goes.
-/// </summary>
 public sealed class BranchEntity
 {
     public Guid Id { get; set; }
@@ -475,9 +424,6 @@ public sealed class BranchEntity
     public string Name { get; set; } = null!;
 }
 
-/// <summary>
-/// A copy of a book held by a branch, which the database deletes with its branch.
-/// </summary>
 [OwnedBy(Owner.Organization)]
 public sealed class CopyEntity
 {
@@ -492,9 +438,6 @@ public sealed class CopyEntity
     public int Version { get; set; }
 }
 
-/// <summary>
-/// A notice a branch posted, which the database keeps without its branch when the branch goes.
-/// </summary>
 [OwnedBy(Owner.Organization)]
 public sealed class NoticeEntity
 {
@@ -507,10 +450,7 @@ public sealed class NoticeEntity
     public int Version { get; set; }
 }
 
-/// <summary>
-/// A branch's stamp, which only the change tracker deletes with its branch: the database refuses the branch's delete
-/// while one it didn't load remains.
-/// </summary>
+// The database refuses the branch's delete while a stamp it didn't load remains.
 [OwnedBy(Owner.Organization)]
 public sealed class StampEntity
 {
@@ -523,9 +463,7 @@ public sealed class StampEntity
     public int Version { get; set; }
 }
 
-/// <summary>
-/// A borrower barred from borrowing: a table nothing cached is built from.
-/// </summary>
+// Nothing cached is built from this table.
 public sealed class SuspensionEntity
 {
     public Guid Id { get; set; }
@@ -533,9 +471,6 @@ public sealed class SuspensionEntity
     public Guid Borrower { get; set; }
 }
 
-/// <summary>
-/// A row the service narrows by a query filter of its own: archived rows are never read.
-/// </summary>
 public sealed class ArchiveEntity
 {
     public Guid Id { get; set; }
@@ -552,9 +487,6 @@ public sealed record Archive : Resource
     public string Name { get; init; } = null!;
 }
 
-/// <summary>
-/// A label, which an organization may have put up: erased with it, though no row-level filter restricts it.
-/// </summary>
 [ErasedWith(Owner.Organization, Checked = false)]
 public sealed class LabelEntity
 {
@@ -569,9 +501,6 @@ public sealed record Book : Resource
 {
     public string Title { get; init; } = null!;
 
-    /// <summary>
-    /// Not cached: worked out for each caller.
-    /// </summary>
     public string? Shelfmark { get; init; }
 
     [Encrypted(1000)]
@@ -584,9 +513,6 @@ public sealed record Quota : Resource
 
     public int Limit { get; init; }
 
-    /// <summary>
-    /// Whom to tell when it runs out.
-    /// </summary>
     public string? Contact { get; init; }
 }
 
@@ -601,9 +527,6 @@ public sealed record Loan : Resource
     public string? Title { get; init; }
 }
 
-/// <summary>
-/// One of a borrower's open loans, as their read-many gives it: only what the loan's row holds.
-/// </summary>
 public sealed record OpenLoan : Resource
 {
     public Guid Organization { get; init; }
@@ -809,19 +732,10 @@ public static class BooksEndpoints
         => query.ReadAsync(id, default, cancellationToken);
 }
 
-/// <summary>
-/// Which read of a book a test expects the platform to refuse to cache.
-/// </summary>
 public sealed record BookRefusal(string Case);
 
-/// <summary>
-/// Which shape of read-many the platform must refuse to cache, for the host to map in place of the read itself.
-/// </summary>
 public sealed record ReadManyRefusal(string Case);
 
-/// <summary>
-/// A check of the handler's own, which a client of the cache can't repeat.
-/// </summary>
 [AttributeUsage(AttributeTargets.Method)]
 public sealed class SelfAuthorizedAttribute : Attribute, IAuthorizesOperation
 {
@@ -838,9 +752,6 @@ public static class QuotasEndpoints
 
 public static class LoansEndpoints
 {
-    /// <summary>
-    /// The person in context's loan in the organization in context.
-    /// </summary>
     [StandardReadOne("current")]
     [Authorization(User = ContextRequirement.Required)]
     [AcceptsAssertedContext("A lending job acts about a borrower.", "some-service")]
@@ -854,9 +765,6 @@ public static class LoansEndpoints
         => query.ReadAsync(id, fields, cancellationToken);
 }
 
-/// <summary>
-/// The person in context's open loans, across organizations: a cached read-many, and the shapes the platform refuses.
-/// </summary>
 public static class OpenLoansEndpoints
 {
     [StandardReadMany]

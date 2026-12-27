@@ -1,8 +1,5 @@
 namespace Bitwarden.Server.Sdk.Resources.Caching.Tests;
 
-/// <summary>
-/// Cached reads shaped beyond their includes, with the refusal each gets as the host starts.
-/// </summary>
 public sealed class ShapedReadRefusals : TheoryData<Type, string>
 {
     public ShapedReadRefusals()

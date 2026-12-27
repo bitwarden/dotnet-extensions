@@ -5,10 +5,7 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace Bitwarden.Server.Sdk.Resources.Caching.Tests;
 
-/// <summary>
-/// A cached read-many read by a client of the cache, from the contract its owner publishes. Not compiled into the
-/// generated tests, which can't see the client's internals.
-/// </summary>
+// Not compiled into the generated tests, which can't see the client's internals.
 public sealed partial class CacheableListQueryTests
 {
     [Fact]

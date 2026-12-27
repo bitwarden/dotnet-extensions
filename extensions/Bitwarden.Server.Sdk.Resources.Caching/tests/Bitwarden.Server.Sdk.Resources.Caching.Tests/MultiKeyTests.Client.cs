@@ -4,10 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Bitwarden.Server.Sdk.Resources.Caching.Tests;
 
-/// <summary>
-/// The client's half: it fills the published template from its call, and answers only a call the operation would
-/// admit. Not compiled into the generated tests, which can't see the client's internals.
-/// </summary>
+// Not compiled into the generated tests, which can't see the client's internals.
 public sealed partial class MultiKeyTests
 {
     [Fact]

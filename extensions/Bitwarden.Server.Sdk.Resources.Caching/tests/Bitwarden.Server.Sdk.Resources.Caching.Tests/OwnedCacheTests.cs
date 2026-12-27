@@ -10,10 +10,6 @@ using StackExchange.Redis;
 
 namespace Bitwarden.Server.Sdk.Resources.Caching.Tests;
 
-/// <summary>
-/// The service side of the service-owned cache: written on read, invalidated just before commit with the version the change
-/// makes dead, never older than what committed.
-/// </summary>
 public sealed class OwnedCacheTests(RedisFixture redis) : IClassFixture<RedisFixture>, IAsyncLifetime
 {
     private static readonly Guid Ours = Guid.NewGuid();

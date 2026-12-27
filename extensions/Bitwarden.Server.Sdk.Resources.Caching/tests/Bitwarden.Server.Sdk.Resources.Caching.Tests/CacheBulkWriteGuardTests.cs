@@ -5,10 +5,6 @@ using StackExchange.Redis;
 
 namespace Bitwarden.Server.Sdk.Resources.Caching.Tests;
 
-/// <summary>
-/// A write in bulk passes no row through the change tracker, so on a table a cache entry is built from it is refused;
-/// an owner's erasure, which tells the cache itself, is let through.
-/// </summary>
 public sealed class CacheBulkWriteGuardTests(RedisFixture redis) : IClassFixture<RedisFixture>, IAsyncLifetime
 {
     private static readonly Guid Ours = Guid.NewGuid();

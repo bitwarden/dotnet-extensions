@@ -5,15 +5,6 @@ using StackExchange.Redis;
 
 namespace Bitwarden.Server.Sdk.Resources.Caching.Tests;
 
-/// <summary>
-/// Each service writes only its own prefix, and reads others', enforced by
-/// Redis access control rather than by the client library.
-/// </summary>
-/// <remarks>
-/// The users are those a cloud deployment provisions, one per service, in the form
-/// <c>ServiceCacheAcl.User</c> writes them; here two services, a shelf that owns books and a library
-/// that reads them.
-/// </remarks>
 public sealed class RedisAclTests(RedisAclTests.AclRedis redis) : IClassFixture<RedisAclTests.AclRedis>
 {
     [Fact]
@@ -124,9 +115,6 @@ public sealed class RedisAclTests(RedisAclTests.AclRedis redis) : IClassFixture<
         Assert.True(await rotating.GetDatabase().StringSetAsync($"rotating-service:book:{Guid.NewGuid()}", "{}"));
     }
 
-    /// <summary>
-    /// A Redis whose only users are services', as provisioned in cloud.
-    /// </summary>
     public sealed class AclRedis : IAsyncLifetime
     {
         private const int Port = 6379;
@@ -146,14 +134,8 @@ public sealed class RedisAclTests(RedisAclTests.AclRedis redis) : IClassFixture<
             .WithWaitStrategy(Wait.ForUnixContainer().UntilMessageIsLogged("Ready to accept connections"))
             .Build();
 
-        /// <summary>
-        /// A connection string authenticating as one service.
-        /// </summary>
         public string As(string service) => $"{Endpoint},user={service},password={service.Split('-')[0]}-secret";
 
-        /// <summary>
-        /// The address alone.
-        /// </summary>
         public string Endpoint => $"{_container.Hostname}:{_container.GetMappedPublicPort(Port)}";
 
         public async ValueTask InitializeAsync() => await _container.StartAsync(TestContext.Current.CancellationToken);

@@ -1,8 +1,5 @@
 namespace Bitwarden.Server.Sdk.Resources.Caching.Tests;
 
-/// <summary>
-/// Shapes of a cached read-many's endpoint that a client couldn't repeat, with the refusal each gets as the host starts.
-/// </summary>
 public sealed class ReadManyShapeRefusals : TheoryData<string, string>
 {
     public ReadManyShapeRefusals()

@@ -9,11 +9,6 @@ using StackExchange.Redis;
 
 namespace Bitwarden.Server.Sdk.Resources.Caching.Tests;
 
-/// <summary>
-/// A cached read-many: a borrower's open loans across organizations, kept as one entry owned by the borrower, filled on
-/// read, paged from, and marked dead at every version by any change to one of the borrower's loans, just before it
-/// commits.
-/// </summary>
 public sealed partial class CacheableListQueryTests(RedisFixture redis) : IClassFixture<RedisFixture>, IAsyncLifetime
 {
     private const string Path = "/api/v1/open-loans";
@@ -506,10 +501,6 @@ public sealed partial class CacheableListQueryTests(RedisFixture redis) : IClass
         return host;
     }
 
-    /// <summary>
-    /// Two open loans of the borrower in two organizations, a returned one, and another borrower's; the tombstones their
-    /// arrival left cleared.
-    /// </summary>
     private async Task SeedAsync(ShelfHost host, bool cache)
     {
         foreach (var organization in new[] { _library, _branch })
@@ -570,9 +561,6 @@ public sealed partial class CacheableListQueryTests(RedisFixture redis) : IClass
     private async Task<Dictionary<string, string>> Entry(string key) =>
         (await Redis.HashGetAllAsync(key)).ToDictionary(field => field.Name.ToString(), field => field.Value.ToString());
 
-    /// <summary>
-    /// Commits a change once, after the read-many's rows are read and before they are filled.
-    /// </summary>
     private sealed class BetweenReadAndFill : DbCommandInterceptor
     {
         public Func<Task>? Then { get; set; }

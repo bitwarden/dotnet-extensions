@@ -8,10 +8,6 @@ using StackExchange.Redis;
 
 namespace Bitwarden.Server.Sdk.Resources.Caching.Tests;
 
-/// <summary>
-/// A change tells the cache just before it commits: every save, a single statement included, commits in a transaction
-/// whose commit invalidates first, and the tombstone marks the version the change replaced dead.
-/// </summary>
 public sealed class CacheTransactionInterceptorTests(RedisFixture redis) : IClassFixture<RedisFixture>, IAsyncLifetime
 {
     private static readonly Guid Ours = Guid.NewGuid();
@@ -249,15 +245,8 @@ public sealed class CacheTransactionInterceptorTests(RedisFixture redis) : IClas
         return title;
     }
 
-    /// <summary>
-    /// What a commit of the book saw as it was about to happen.
-    /// </summary>
     private sealed record Seen(string? Gone, string? Version, string? TitleElsewhere);
 
-    /// <summary>
-    /// At each commit, once the cache's interceptor has run: the book's entry, and its title as another connection
-    /// reads it.
-    /// </summary>
     private sealed class CommitWatcher(IDatabase redis, string key, string file, Guid book) : DbTransactionInterceptor
     {
         public List<Seen> Commits { get; } = [];
@@ -288,9 +277,6 @@ public sealed class CacheTransactionInterceptorTests(RedisFixture redis) : IClas
         }
     }
 
-    /// <summary>
-    /// A commit that fails once the cache has been told: the change is never made.
-    /// </summary>
     private sealed class FailingCommit : DbTransactionInterceptor
     {
         public override ValueTask<InterceptionResult> TransactionCommittingAsync(

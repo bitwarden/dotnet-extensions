@@ -5,14 +5,7 @@ using StackExchange.Redis;
 
 namespace Bitwarden.Server.Sdk.Resources.Caching.Tests;
 
-/// <summary>
-/// A read made cacheable by its query: the service's own entry answers it as a client would, the whole resource is
-/// filled less what is worked out per caller, and a read a client couldn't repeat is refused as the host starts.
-/// </summary>
-/// <remarks>
-/// Compiled with the request delegate generator in Bitwarden.Server.Sdk.Resources.Caching.Generated.Tests as well, so
-/// the refusals and the reads hold on both of the framework's code paths.
-/// </remarks>
+// Compiled again with the request delegate generator, in Bitwarden.Server.Sdk.Resources.Caching.Generated.Tests.
 public sealed class CacheableQueryTests(RedisFixture redis) : IClassFixture<RedisFixture>, IAsyncLifetime
 {
     private static readonly Guid Ours = Guid.NewGuid();

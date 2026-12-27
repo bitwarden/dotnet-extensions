@@ -2,9 +2,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Bitwarden.Server.Sdk.Resources.Caching.Tests;
 
-/// <summary>
-/// Changes to a loan through the service's own endpoints, as a domain service makes them.
-/// </summary>
 public static class LoanChangeEndpoints
 {
     [StandardAction("return")]

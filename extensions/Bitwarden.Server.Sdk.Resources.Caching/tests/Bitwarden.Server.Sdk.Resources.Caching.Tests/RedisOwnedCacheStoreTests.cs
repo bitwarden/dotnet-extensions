@@ -6,10 +6,6 @@ using StackExchange.Redis;
 
 namespace Bitwarden.Server.Sdk.Resources.Caching.Tests;
 
-/// <summary>
-/// A tombstone refuses a slow reader's old version only while it is there. A Redis that may evict keys may evict a
-/// tombstone, and the old version is then written after all, so the owner fills nothing there and logs why.
-/// </summary>
 public sealed class RedisOwnedCacheStoreTests
 {
     [Theory]

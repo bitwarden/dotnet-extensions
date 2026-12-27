@@ -5,11 +5,6 @@ using StackExchange.Redis;
 
 namespace Bitwarden.Server.Sdk.Resources.Caching.Tests;
 
-/// <summary>
-/// A row the database deletes or changes through a foreign key never passes through the change tracker, so a cached
-/// read built from one must say why that leaves no entry stale: undeclared, the host refuses to start in Development and
-/// under test, and warns once elsewhere; declared wrongly, it refuses everywhere.
-/// </summary>
 public sealed class CacheCascadeCheckTests(RedisFixture redis) : IClassFixture<RedisFixture>, IAsyncLifetime
 {
     private static readonly Guid Ours = Guid.NewGuid();

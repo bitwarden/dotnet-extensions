@@ -8,15 +8,8 @@ using StackExchange.Redis;
 
 namespace Bitwarden.Server.Sdk.Resources.Caching.Tests;
 
-/// <summary>
-/// A change the cache can't be told of before it commits: refused, with <c>503</c> and nothing committed, unless every
-/// declaration it touches says to proceed (<see cref="CacheWrites"/>).
-/// </summary>
 public sealed class CacheWritesTests(RedisFixture redis) : IClassFixture<RedisFixture>, IAsyncLifetime
 {
-    /// <summary>
-    /// A Redis nothing listens on.
-    /// </summary>
     private const string Unreachable = "127.0.0.1:1,abortConnect=false,connectTimeout=200,syncTimeout=500,asyncTimeout=500,user=shelf-service,password=unused";
 
     private const string WriteScope = "shelves.write";
@@ -286,9 +279,6 @@ public sealed class CacheWritesTests(RedisFixture redis) : IClassFixture<RedisFi
         return await host.Client().SendAsync(request, TestContext.Current.CancellationToken);
     }
 
-    /// <summary>
-    /// A store that holds nothing and fails every invalidation with the exception given.
-    /// </summary>
     private sealed class FailingStore(Exception failure) : IOwnedCacheStore
     {
         public bool Enabled => true;

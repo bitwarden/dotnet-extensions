@@ -3,10 +3,6 @@ using DotNet.Testcontainers.Containers;
 
 namespace Bitwarden.Server.Sdk.Resources.Caching.Tests;
 
-/// <summary>
-/// A Redis with the shelf service's own user, as a deployment provisions one (<see cref="ServiceCacheAcl.User(string, string, IEnumerable{string})"/>),
-/// beside the default user the tests inspect it with.
-/// </summary>
 public sealed class RedisFixture : IAsyncLifetime
 {
     private const int InnerRedisPort = 6379;
@@ -31,17 +27,12 @@ public sealed class RedisFixture : IAsyncLifetime
 
     public IContainer Container { get; }
 
-    /// <summary>
-    /// The connection as Redis's default user, which may do anything: for a test looking at what the service wrote.
-    /// </summary>
+    // Connects as Redis's default user, which may do anything.
     public string Hostname
     {
         get => $"{Container.Hostname}:{Container.GetMappedPublicPort(InnerRedisPort)}";
     }
 
-    /// <summary>
-    /// The connection as the shelf service's own user, as the service's host is configured outside Development.
-    /// </summary>
     public string Service => $"{Hostname},user={ShelfHost.ServiceName},password={ServicePassword}";
 
     public async ValueTask InitializeAsync()

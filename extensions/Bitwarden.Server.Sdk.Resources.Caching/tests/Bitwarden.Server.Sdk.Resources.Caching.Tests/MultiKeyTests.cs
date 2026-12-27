@@ -6,10 +6,6 @@ using StackExchange.Redis;
 
 namespace Bitwarden.Server.Sdk.Resources.Caching.Tests;
 
-/// <summary>
-/// One table backing two cacheable queries: a loan by identifier, and the person in context's loan in the organization
-/// in context, keyed by its borrower within the organization, which several loans may hold.
-/// </summary>
 public sealed partial class MultiKeyTests(RedisFixture redis) : IClassFixture<RedisFixture>, IAsyncLifetime
 {
     private readonly Guid _organization = Guid.NewGuid();

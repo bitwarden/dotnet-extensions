@@ -3,11 +3,6 @@ using Microsoft.Extensions.Logging.Testing;
 
 namespace Bitwarden.Server.Sdk.Resources.Caching.Tests;
 
-/// <summary>
-/// A service cache connection without a Redis user of the service's own is Redis's default user, which access control
-/// does not confine to the service's prefix: outside Development the host refuses it, in Development the service says
-/// so, never echoing the string. Each service's user is one rule, which may hold a second password while it is rotated.
-/// </summary>
 public sealed class ServiceCacheAclTests
 {
     private const string Setting = OwnedCacheEntry.ConnectionKey;

@@ -1,9 +1,5 @@
 namespace Bitwarden.Server.Sdk.Resources.Caching.Tests;
 
-/// <summary>
-/// Times a tombstone would not outlive, as a commit allowance and whether the read declares a brief lifetime, with the
-/// refusal each gets as the host starts.
-/// </summary>
 public sealed class TombstoneTimeRefusals : TheoryData<string?, bool, string>
 {
     public TombstoneTimeRefusals()

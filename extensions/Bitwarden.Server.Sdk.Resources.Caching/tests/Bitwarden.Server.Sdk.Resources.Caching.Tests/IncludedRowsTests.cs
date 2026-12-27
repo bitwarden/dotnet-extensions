@@ -5,10 +5,6 @@ using StackExchange.Redis;
 
 namespace Bitwarden.Server.Sdk.Resources.Caching.Tests;
 
-/// <summary>
-/// A cached read that includes rows of another table: a change to one of them moves its parent's version on, so the
-/// parent's entry is invalidated with the version it replaced as the dead one.
-/// </summary>
 public sealed class IncludedRowsTests(RedisFixture redis) : IClassFixture<RedisFixture>, IAsyncLifetime
 {
     private static readonly Guid Ours = Guid.NewGuid();
