@@ -13,9 +13,6 @@ namespace Bitwarden.Server.Sdk.Resources;
 public sealed class StandardBulkUpdateAttribute(string collection)
     : HttpPostAttribute(BulkRoutes.For(collection, "bulk-update")), IStandardOperation, IBulkOperation
 {
-    /// <inheritdoc />
-    public int SuccessStatus(bool returnsValue) => StatusCodes.Status200OK;
-
     /// <summary>
     /// The atomicity modes the operation supports. Defaults to all-or-nothing.
     /// </summary>
@@ -26,4 +23,7 @@ public sealed class StandardBulkUpdateAttribute(string collection)
 
     /// <inheritdoc cref="StandardBulkActionAttribute.Targeting"/>
     public Targeting Targeting { get; set; } = Targeting.Either;
+
+    /// <inheritdoc />
+    public int SuccessStatus(bool returnsValue) => StatusCodes.Status200OK;
 }

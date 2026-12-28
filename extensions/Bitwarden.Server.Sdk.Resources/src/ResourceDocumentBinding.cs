@@ -83,6 +83,53 @@ internal static class ResourceDocumentBinding
     }
 
     /// <summary>
+    /// Drops the attributes a caller may not set or left blank, and trims the rest.
+    /// </summary>
+    /// <param name="attributes">A resource's <c>attributes</c>, changed in place.</param>
+    /// <param name="resource">The resource type's serializer metadata.</param>
+    internal static void CleanAttributes(JsonObject attributes, JsonTypeInfo resource)
+    {
+        var known = Known(resource);
+
+        foreach (var member in attributes.ToArray())
+        {
+            if (!known.TryGetValue(member.Key, out var property) || IsReadOnly(property))
+            {
+                attributes.Remove(member.Key);
+                continue;
+            }
+
+            var verbatim = IsVerbatim(property);
+
+            if (verbatim ? member.Value is null || member.Value.GetValueKind() == JsonValueKind.Null : IsAbsent(member.Value))
+            {
+                attributes.Remove(member.Key);
+                continue;
+            }
+
+            if (!verbatim && member.Value is JsonValue text && text.GetValueKind() == JsonValueKind.String)
+            {
+                attributes[member.Key] = text.GetValue<string>().Trim();
+            }
+        }
+    }
+
+    /// <summary>
+    /// The failure for a value of the right JSON kind that its type cannot hold, such as <c>"abc"</c> for a
+    /// <see cref="Guid"/>.
+    /// </summary>
+    /// <param name="path">The deserializer's JSON path to the value, or null.</param>
+    internal static DocumentFailure Unconvertible(string? path)
+    {
+        var pointer = Endpoints.RequestPointer.For(path ?? string.Empty);
+        var field = pointer
+            .Split('/', StringSplitOptions.RemoveEmptyEntries)
+            .LastOrDefault(segment => !int.TryParse(segment, out _)) ?? ResourceEnvelope.Data;
+
+        return Unprocessable([Error(ErrorCodes.InvalidValue, ErrorTitles.InvalidValue, UnreadableValue(field), pointer)]);
+    }
+
+    /// <summary>
     /// Checks the members of the resource object itself.
     /// </summary>
     private static List<Error> ValidateResource(JsonObject data, string expectedResourceType)
@@ -119,38 +166,6 @@ internal static class ResourceDocumentBinding
         }
 
         return errors;
-    }
-
-    /// <summary>
-    /// Drops the attributes a caller may not set or left blank, and trims the rest.
-    /// </summary>
-    /// <param name="attributes">A resource's <c>attributes</c>, changed in place.</param>
-    /// <param name="resource">The resource type's serializer metadata.</param>
-    internal static void CleanAttributes(JsonObject attributes, JsonTypeInfo resource)
-    {
-        var known = Known(resource);
-
-        foreach (var member in attributes.ToArray())
-        {
-            if (!known.TryGetValue(member.Key, out var property) || IsReadOnly(property))
-            {
-                attributes.Remove(member.Key);
-                continue;
-            }
-
-            var verbatim = IsVerbatim(property);
-
-            if (verbatim ? member.Value is null || member.Value.GetValueKind() == JsonValueKind.Null : IsAbsent(member.Value))
-            {
-                attributes.Remove(member.Key);
-                continue;
-            }
-
-            if (!verbatim && member.Value is JsonValue text && text.GetValueKind() == JsonValueKind.String)
-            {
-                attributes[member.Key] = text.GetValue<string>().Trim();
-            }
-        }
     }
 
     /// <summary>
@@ -406,21 +421,6 @@ internal static class ResourceDocumentBinding
 
     private static bool IsDictionaryDefinition(Type definition) =>
         definition == typeof(IDictionary<,>) || definition == typeof(IReadOnlyDictionary<,>);
-
-    /// <summary>
-    /// The failure for a value of the right JSON kind that its type cannot hold, such as <c>"abc"</c> for a
-    /// <see cref="Guid"/>.
-    /// </summary>
-    /// <param name="path">The deserializer's JSON path to the value, or null.</param>
-    internal static DocumentFailure Unconvertible(string? path)
-    {
-        var pointer = Endpoints.RequestPointer.For(path ?? string.Empty);
-        var field = pointer
-            .Split('/', StringSplitOptions.RemoveEmptyEntries)
-            .LastOrDefault(segment => !int.TryParse(segment, out _)) ?? ResourceEnvelope.Data;
-
-        return Unprocessable([Error(ErrorCodes.InvalidValue, ErrorTitles.InvalidValue, UnreadableValue(field), pointer)]);
-    }
 
     /// <summary>
     /// Detail for a value of the right JSON kind that the member's type cannot hold.

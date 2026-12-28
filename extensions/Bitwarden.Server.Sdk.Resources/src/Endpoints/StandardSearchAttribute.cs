@@ -13,8 +13,8 @@ public sealed class StandardSearchAttribute(string collection)
     : HttpPostAttribute(BulkRoutes.For(collection, "search")), IStandardOperation
 {
     /// <inheritdoc />
-    public int SuccessStatus(bool returnsValue) => StatusCodes.Status200OK;
+    public bool IsRead => true;
 
     /// <inheritdoc />
-    public bool IsRead => true;
+    public int SuccessStatus(bool returnsValue) => StatusCodes.Status200OK;
 }

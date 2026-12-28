@@ -11,8 +11,8 @@ namespace Bitwarden.Server.Sdk.Resources;
 public sealed class StandardReadOneAttribute(string template = "{id}") : HttpGetAttribute(template), IStandardOperation
 {
     /// <inheritdoc />
-    public int SuccessStatus(bool returnsValue) => StatusCodes.Status200OK;
+    public bool IsRead => true;
 
     /// <inheritdoc />
-    public bool IsRead => true;
+    public int SuccessStatus(bool returnsValue) => StatusCodes.Status200OK;
 }

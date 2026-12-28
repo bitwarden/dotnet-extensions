@@ -13,12 +13,12 @@ namespace Bitwarden.Server.Sdk.Resources;
 public sealed class StandardBulkDeleteAttribute(string collection)
     : HttpPostAttribute(BulkRoutes.For(collection, "bulk-delete")), IStandardOperation, IBulkOperation
 {
-    /// <inheritdoc />
-    public int SuccessStatus(bool returnsValue) => StatusCodes.Status200OK;
-
     /// <inheritdoc cref="StandardBulkUpdateAttribute.Supports"/>
     public Atomicity Supports { get; set; } = Atomicity.AllOrNothing;
 
     /// <inheritdoc cref="StandardBulkActionAttribute.Targeting"/>
     public Targeting Targeting { get; set; } = Targeting.Either;
+
+    /// <inheritdoc />
+    public int SuccessStatus(bool returnsValue) => StatusCodes.Status200OK;
 }

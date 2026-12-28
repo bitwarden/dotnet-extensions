@@ -17,9 +17,6 @@ public sealed class StandardBulkActionAttribute(
     [CallerMemberName] string action = "")
     : HttpPostAttribute(BulkRoutes.ForAction(collection, action)), IStandardOperation, IBulkOperation
 {
-    /// <inheritdoc />
-    public int SuccessStatus(bool returnsValue) => StatusCodes.Status200OK;
-
     /// <summary>
     /// The action's name, as it appears in the route after <c>bulk-</c>.
     /// </summary>
@@ -32,4 +29,7 @@ public sealed class StandardBulkActionAttribute(
     /// The ways a caller may name the resources. Defaults to either.
     /// </summary>
     public Targeting Targeting { get; set; } = Targeting.Either;
+
+    /// <inheritdoc />
+    public int SuccessStatus(bool returnsValue) => StatusCodes.Status200OK;
 }
