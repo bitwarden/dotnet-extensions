@@ -400,6 +400,33 @@ public sealed class ResourceDocumentBindingTests
     }
 
     [Fact]
+    public void TryBind_ReadOnlyMembersOfNestedObjects_DroppedAtAnyDepth()
+    {
+        var failure = ResourceDocumentBinding.TryBind(
+            """
+            {
+              "data": {
+                "type": "nested-gadget",
+                "attributes": {
+                  "step": { "title": "a", "approvedBy": "x", "ApprovedBy": "x", "next": { "title": "b", "approvedBy": "x" } },
+                  "steps": [ { "title": "c", "approvedBy": "x" } ],
+                  "stepsByName": { "first": { "title": "d", "approvedBy": "x" } }
+                }
+              }
+            }
+            """,
+            Options.GetTypeInfo(typeof(NestedGadget)),
+            "nested-gadget",
+            new HashSet<string>(),
+            out var document);
+
+        Assert.Null(failure);
+        Assert.Equal(
+            """{"step":{"title":"a","next":{"title":"b"}},"steps":[{"title":"c"}],"stepsByName":{"first":{"title":"d"}}}""",
+            document!["data"]!["attributes"]!.ToJsonString());
+    }
+
+    [Fact]
     public void TryBind_AnArrayInAnObjectMember_StillRefused()
     {
         var failure = BindFreeForm("""{ "data": { "type": "gadget", "attributes": { "part": [] } } }""");
@@ -521,6 +548,25 @@ public sealed class ResourceDocumentBindingTests
     public sealed record RequiredGadget : Resource
     {
         public required string? Note { get; init; }
+    }
+
+    public sealed record NestedGadget : Resource
+    {
+        public Step? Step { get; init; }
+
+        public List<Step>? Steps { get; init; }
+
+        public Dictionary<string, Step>? StepsByName { get; init; }
+    }
+
+    public sealed record Step
+    {
+        public string? Title { get; init; }
+
+        [ReadOnly]
+        public string? ApprovedBy { get; init; }
+
+        public Step? Next { get; init; }
     }
 
     public sealed record Part

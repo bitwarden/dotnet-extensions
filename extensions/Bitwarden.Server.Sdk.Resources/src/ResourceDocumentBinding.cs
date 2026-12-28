@@ -123,6 +123,8 @@ internal static class ResourceDocumentBinding
             {
                 attributes[member.Key] = text.GetValue<string>().Trim();
             }
+
+            RemoveReadOnly(property.PropertyType, member.Value, resource.Options);
         }
     }
 
@@ -178,6 +180,59 @@ internal static class ResourceDocumentBinding
         }
 
         return errors;
+    }
+
+    /// <summary>
+    /// Drops the read-only members of a nested object, at any depth and inside lists and dictionaries.
+    /// </summary>
+    private static void RemoveReadOnly(Type type, JsonNode? value, JsonSerializerOptions options)
+    {
+        var target = Nullable.GetUnderlyingType(type) ?? type;
+
+        if (value is JsonArray items)
+        {
+            if (ElementType(target) is { } element)
+            {
+                foreach (var item in items)
+                {
+                    RemoveReadOnly(element, item, options);
+                }
+            }
+
+            return;
+        }
+
+        if (value is JsonObject entries && DictionaryValueType(target) is { } entryType)
+        {
+            foreach (var entry in entries)
+            {
+                RemoveReadOnly(entryType, entry.Value, options);
+            }
+
+            return;
+        }
+
+        if (value is not JsonObject members || ObjectInfo(target, options) is not { } info)
+        {
+            return;
+        }
+
+        var comparison = NameComparison(options);
+
+        foreach (var property in info.Properties)
+        {
+            foreach (var sent in members.Where(member => string.Equals(member.Key, property.Name, comparison)).ToArray())
+            {
+                if (IsReadOnly(property))
+                {
+                    members.Remove(sent.Key);
+                }
+                else
+                {
+                    RemoveReadOnly(property.PropertyType, sent.Value, options);
+                }
+            }
+        }
     }
 
     /// <summary>
@@ -295,19 +350,12 @@ internal static class ResourceDocumentBinding
             yield break;
         }
 
-        if (value is not JsonObject members || IsDictionary(target) || target == typeof(JsonElement) || typeof(JsonNode).IsAssignableFrom(target))
+        if (value is not JsonObject members || ObjectInfo(target, options) is not { } info)
         {
             yield break;
         }
 
-        var info = options.GetTypeInfo(target);
-
-        if (info.Kind != JsonTypeInfoKind.Object)
-        {
-            yield break;
-        }
-
-        var comparison = options.PropertyNameCaseInsensitive ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var comparison = NameComparison(options);
 
         foreach (var property in info.Properties)
         {
@@ -331,6 +379,24 @@ internal static class ResourceDocumentBinding
     }
 
     /// <summary>
+    /// The serializer's metadata for a type written as an object with members of its own, or null.
+    /// </summary>
+    private static JsonTypeInfo? ObjectInfo(Type type, JsonSerializerOptions options)
+    {
+        if (IsDictionary(type) || type == typeof(JsonElement) || typeof(JsonNode).IsAssignableFrom(type))
+        {
+            return null;
+        }
+
+        var info = options.GetTypeInfo(type);
+
+        return info.Kind == JsonTypeInfoKind.Object ? info : null;
+    }
+
+    private static StringComparison NameComparison(JsonSerializerOptions options) =>
+        options.PropertyNameCaseInsensitive ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
+    /// <summary>
     /// A sequence type's element type, or null if it is not a sequence.
     /// </summary>
     private static Type? ElementType(Type type)
@@ -344,6 +410,14 @@ internal static class ResourceDocumentBinding
             ? type.GetGenericArguments()[0]
             : null;
     }
+
+    /// <summary>
+    /// A generic dictionary type's value type, or null if it is not one.
+    /// </summary>
+    private static Type? DictionaryValueType(Type type) =>
+        type.GetInterfaces().Append(type)
+            .FirstOrDefault(candidate => candidate.IsGenericType && IsDictionaryDefinition(candidate.GetGenericTypeDefinition()))
+            ?.GetGenericArguments()[1];
 
     /// <summary>
     /// The permitted values, when a value is not one of them; otherwise null.
