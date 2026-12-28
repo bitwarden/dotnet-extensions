@@ -222,7 +222,7 @@ internal static class ResourceDocumentBinding
 
         foreach (var property in resource.Properties)
         {
-            if (!property.IsSetNullable
+            if ((property.IsRequired || !property.IsSetNullable)
                 && IsSettable(property)
                 && !IsReadOnly(property)
                 && property.Name != ResourceEnvelope.Id

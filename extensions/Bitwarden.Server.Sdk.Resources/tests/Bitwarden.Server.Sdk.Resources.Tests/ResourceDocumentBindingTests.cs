@@ -192,6 +192,21 @@ public sealed class ResourceDocumentBindingTests
         AssertError(Assert.Single(failure!.Errors), "422", ErrorCodes.FieldRequired, ErrorTitles.FieldRequired, "The 'count' field is required.", "/data/attributes/count");
     }
 
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("""{ "note": null }""")]
+    public void TryBind_RequiredNullableAttributeAbsent_Required(string attributes)
+    {
+        var failure = ResourceDocumentBinding.TryBind(
+            $$"""{ "data": { "type": "required-gadget", "attributes": {{attributes}} } }""",
+            Options.GetTypeInfo(typeof(RequiredGadget)),
+            "required-gadget",
+            new HashSet<string>(),
+            out _);
+
+        AssertError(Assert.Single(failure!.Errors), "422", ErrorCodes.FieldRequired, ErrorTitles.FieldRequired, "The 'note' field is required.", "/data/attributes/note");
+    }
+
     [Fact]
     public void TryBind_MembersTheDeserializerCannotSetAbsent_OnlyTheSettableOneRequired()
     {
@@ -501,6 +516,11 @@ public sealed class ResourceDocumentBindingTests
 
         [System.Text.Json.Serialization.JsonIgnore]
         public int Ignored { get; init; }
+    }
+
+    public sealed record RequiredGadget : Resource
+    {
+        public required string? Note { get; init; }
     }
 
     public sealed record Part
