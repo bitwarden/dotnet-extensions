@@ -49,4 +49,12 @@ public class MessagingOptions
     /// <see cref="ConsumerRetryOptions.MaxRetryDelay"/>. Default is five minutes.
     /// </summary>
     public TimeSpan MaxLockRenewalDuration { get; set; } = TimeSpan.FromMinutes(5);
+
+    /// <summary>
+    /// Whether the service checks, once it first reaches its broker, that the topology its registrations
+    /// need exists, and stops, naming what is missing, if it doesn't. Azure Service Bus topics, and
+    /// queues the service only sends to, aren't checked. Default is <see langword="true"/>;
+    /// turn it off where topology is declared after the service starts, such as in tests.
+    /// </summary>
+    public bool VerifyTopologyAtStartup { get; set; } = true;
 }

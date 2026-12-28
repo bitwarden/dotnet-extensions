@@ -5,7 +5,7 @@
 Lets libraries and services declare the infrastructure a service needs to run, such as databases,
 distributed caches, message topics and subscriptions, configuration, or certificates. The
 declarations can then be collected from a service's startup to produce a complete list of what the
-service needs, without changing how the service behaves at runtime.
+service needs, and libraries can read them in the running service.
 
 ## Usage
 
@@ -68,8 +68,10 @@ Prefer this over reading `globalSettings:selfHosted` from configuration while re
 
 ### Writing declarations
 
-- Declarations are only evaluated when infrastructure is being collected, after the service
-  provider is built. What else runs during collection depends on the collector:
+- Declarations are only evaluated when something resolves `InfrastructureOptions`, after the service
+  provider is built. That happens when infrastructure is being collected, and in a running service
+  when a library reads the requirements, as `Bitwarden.Server.Sdk.MessageBroker` does at startup to
+  check its broker's topology. What else runs during collection depends on the collector:
   `Bitwarden.Server.Sdk.Infrastructure.Testing` runs the service's full startup, as described in its
   "How the service is run" section. Resolving options from a `Configure<TDep>` callback runs their
   validation.
