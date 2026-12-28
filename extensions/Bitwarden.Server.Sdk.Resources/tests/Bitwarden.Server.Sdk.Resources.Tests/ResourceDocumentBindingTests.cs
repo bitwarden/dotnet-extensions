@@ -225,6 +225,50 @@ public sealed class ResourceDocumentBindingTests
         AssertError(error, "422", ErrorCodes.InvalidType, ErrorTitles.InvalidType, $"The '{member}' field must be {expected}.", $"/data/attributes/{member}");
     }
 
+    [Theory]
+    [InlineData("day", "\"2026-01-02\"")]
+    [InlineData("time", "\"03:04:05\"")]
+    [InlineData("link", "\"https://example.com\"")]
+    [InlineData("release", "\"1.2.3\"")]
+    [InlineData("letter", "\"a\"")]
+    [InlineData("bytes", "\"AQID\"")]
+    [InlineData("half", "0.5")]
+    [InlineData("large", "7")]
+    [InlineData("largeUnsigned", "7")]
+    [InlineData("anything", "7")]
+    [InlineData("anything", "\"text\"")]
+    [InlineData("anything", "[1]")]
+    [InlineData("anything", "{}")]
+    public void TryBind_AValueTheDeserializerCanRead_Accepted(string member, string value)
+    {
+        var failure = ResourceDocumentBinding.TryBind(
+            $$"""{ "data": { "type": "scalar-gadget", "attributes": { "{{member}}": {{value}} } } }""",
+            Options.GetTypeInfo(typeof(ScalarGadget)),
+            "scalar-gadget",
+            new HashSet<string>(),
+            out var document);
+
+        Assert.Null(failure);
+        var gadget = document!["data"]!["attributes"].Deserialize<ScalarGadget>(Options);
+        Assert.NotNull(Options.GetTypeInfo(typeof(ScalarGadget)).Properties.Single(property => property.Name == member).Get!(gadget!));
+    }
+
+    [Theory]
+    [InlineData("day", "7", "a string")]
+    [InlineData("bytes", "[1]", "a string")]
+    [InlineData("large", "\"7\"", "a number")]
+    public void TryBind_AScalarOfTheWrongKind_WrongType(string member, string value, string expected)
+    {
+        var failure = ResourceDocumentBinding.TryBind(
+            $$"""{ "data": { "type": "scalar-gadget", "attributes": { "{{member}}": {{value}} } } }""",
+            Options.GetTypeInfo(typeof(ScalarGadget)),
+            "scalar-gadget",
+            new HashSet<string>(),
+            out _);
+
+        AssertError(Assert.Single(failure!.Errors), "422", ErrorCodes.InvalidType, ErrorTitles.InvalidType, $"The '{member}' field must be {expected}.", $"/data/attributes/{member}");
+    }
+
     [Fact]
     public void TryBind_AnEnumeratedValueNotPermitted_InvalidValueListingThem()
     {
@@ -411,6 +455,29 @@ public sealed class ResourceDocumentBindingTests
         public Place? Place { get; init; }
 
         public List<Place>? Places { get; init; }
+    }
+
+    public sealed record ScalarGadget : Resource
+    {
+        public DateOnly? Day { get; init; }
+
+        public TimeOnly? Time { get; init; }
+
+        public Uri? Link { get; init; }
+
+        public Version? Release { get; init; }
+
+        public char? Letter { get; init; }
+
+        public byte[]? Bytes { get; init; }
+
+        public Half? Half { get; init; }
+
+        public Int128? Large { get; init; }
+
+        public UInt128? LargeUnsigned { get; init; }
+
+        public object? Anything { get; init; }
     }
 
     public sealed record Part

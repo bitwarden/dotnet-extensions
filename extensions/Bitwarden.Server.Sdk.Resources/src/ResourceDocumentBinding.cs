@@ -419,7 +419,7 @@ internal static class ResourceDocumentBinding
         var target = Nullable.GetUnderlyingType(type) ?? type;
         var kind = value?.GetValueKind() ?? JsonValueKind.Null;
 
-        if (target == typeof(JsonElement) || typeof(JsonNode).IsAssignableFrom(target))
+        if (target == typeof(object) || target == typeof(JsonElement) || typeof(JsonNode).IsAssignableFrom(target))
         {
             return (true, "any JSON value");
         }
@@ -430,12 +430,15 @@ internal static class ResourceDocumentBinding
         }
 
         if (target.IsEnum || target == typeof(string) || target == typeof(Guid)
-            || target == typeof(DateTimeOffset) || target == typeof(DateTime) || target == typeof(TimeSpan))
+            || target == typeof(DateTimeOffset) || target == typeof(DateTime) || target == typeof(TimeSpan)
+            || target == typeof(DateOnly) || target == typeof(TimeOnly) || target == typeof(Uri)
+            || target == typeof(Version) || target == typeof(char) || target == typeof(byte[]))
         {
             return (kind == JsonValueKind.String, "a string");
         }
 
-        if (target.IsPrimitive || target == typeof(decimal))
+        if (target.IsPrimitive || target == typeof(decimal) || target == typeof(Half)
+            || target == typeof(Int128) || target == typeof(UInt128))
         {
             return (kind == JsonValueKind.Number, "a number");
         }
