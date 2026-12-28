@@ -1,7 +1,7 @@
 using System.Reflection;
 using Microsoft.AspNetCore.Http;
 
-namespace Bitwarden.Server.Sdk.Resources.Endpoints;
+namespace Bitwarden.Server.Sdk.Resources;
 
 /// <summary>
 /// Provides a filter that runs between the platform's checks and the handler of a standard endpoint.

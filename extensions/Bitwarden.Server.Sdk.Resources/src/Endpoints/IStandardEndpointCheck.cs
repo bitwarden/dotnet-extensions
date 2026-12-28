@@ -1,4 +1,4 @@
-namespace Bitwarden.Server.Sdk.Resources.Endpoints;
+namespace Bitwarden.Server.Sdk.Resources;
 
 /// <summary>
 /// A rule checked against every endpoint at startup, once all of them are built.
