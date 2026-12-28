@@ -11,11 +11,10 @@ using RabbitMQ.Client.Exceptions;
 namespace Microsoft.Extensions.DependencyInjection;
 
 /// <summary>
-/// Once the service first reaches its broker, either creates the topology its registrations need
-/// (<see cref="MessagingOptions.AutoProvisionTopology"/>) or checks that it exists
-/// (<see cref="MessagingOptions.VerifyTopologyAtStartup"/>), and stops the service, naming each object,
-/// if it can't create one or finds one missing (exit code 1). An unreachable broker is an outage: it
-/// waits for it.
+/// Creates the topology this service registered (<see cref="MessagingOptions.AutoProvisionTopology"/>), or
+/// checks that the broker has it (<see cref="MessagingOptions.VerifyTopologyAtStartup"/>). If something
+/// can't be created, is missing, or the service isn't allowed to use it, logs what's wrong and stops the
+/// service with exit code 1. If the broker can't be reached, keeps retrying.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -24,11 +23,13 @@ namespace Microsoft.Extensions.DependencyInjection;
 /// consumers wait until it finishes.
 /// </para>
 /// <para>
-/// Checking, RabbitMQ: a passive declare of each exchange and queue, which needs only the
-/// read or write right the service already has; RabbitMQ refuses one on an object the service has no
-/// rights to, so a refusal is reported as an object it may not use. Azure Service Bus: a peek at the
-/// service's own subscriptions and command queues; its topics and the queues it only sends to can't be
-/// checked without the Manage right.
+/// On RabbitMQ, the check does a passive declare of each exchange and queue, which only needs the read or
+/// write permission the service already has. Without permission, RabbitMQ refuses whether or not the
+/// object exists, so the log says it's missing or not allowed.
+/// </para>
+/// <para>
+/// On Azure Service Bus, the check peeks at the service's own subscriptions and command queues. It can't
+/// check topics, or queues the service only sends to, because that needs the Manage right.
 /// </para>
 /// </remarks>
 internal sealed class TopologyStartupService(
@@ -120,7 +121,7 @@ internal sealed class TopologyStartupService(
             }
             catch (Exception ex)
             {
-                // Unreachable, or went away part way: an outage. What was already made is left alone.
+                // Treat any other failure as the broker being down, and try again. What was already made is left alone.
                 logger.LogWarning(ex, "Couldn't {Action} the message broker's topology yet; trying again in {Delay}.", action, delay);
                 if (!await DelayAsync(delay, stoppingToken))
                 {
