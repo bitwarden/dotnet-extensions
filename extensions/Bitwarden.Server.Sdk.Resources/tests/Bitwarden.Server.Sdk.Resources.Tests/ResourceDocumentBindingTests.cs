@@ -142,6 +142,35 @@ public sealed class ResourceDocumentBindingTests
         Assert.Equal(["data", "note"], document!.Select(member => member.Key));
     }
 
+    [Fact]
+    public void TryBind_DataAndReadOnlyMembersInAnotherCasing_Dropped()
+    {
+        var failure = ResourceDocumentBinding.TryBind(
+            """
+            {
+              "data": { "type": "typed-gadget", "attributes": { "count": 1 } },
+              "Data": { "type": "another", "createdBy": "someone" },
+              "META": { "affectedCount": 9 }
+            }
+            """,
+            Options.GetTypeInfo(typeof(TypedGadget)),
+            "typed-gadget",
+            new HashSet<string> { "meta" },
+            out var document);
+
+        Assert.Null(failure);
+        Assert.Equal(["data"], document!.Select(member => member.Key));
+    }
+
+    [Fact]
+    public void TryBind_DataOnlyInAnotherCasing_Required()
+    {
+        var failure = BindTyped("""{ "Data": { "type": "typed-gadget", "attributes": { "count": 1 } } }""");
+
+        Assert.Equal(422, failure!.StatusCode);
+        AssertError(Assert.Single(failure.Errors), "422", ErrorCodes.FieldRequired, ErrorTitles.FieldRequired, "The 'data' field is required.", "/data");
+    }
+
     // A non-nullable member must be sent; null counts as not sent.
     [Theory]
     [InlineData("{}")]
