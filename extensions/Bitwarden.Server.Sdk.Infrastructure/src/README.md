@@ -19,16 +19,16 @@ flowchart LR
         conditional --> delegates
     end
 
-    subgraph collection ["Collection only"]
-        resolve["Collector resolves<br/>IOptions of InfrastructureOptions"]
+    subgraph collection ["When the options are resolved"]
+        resolve["A collector or a library resolves<br/>IOptions of InfrastructureOptions"]
         add["Delegates run in registration order,<br/>calling InfrastructureOptions.Add"]
         group["Grouped by kind,<br/>duplicates removed with JsonNode.DeepEquals"]
-        manifest["InfrastructureManifest<br/>(Bitwarden.Server.Sdk.Infrastructure.Testing)"]
-        resolve --> add --> group --> manifest
+        resolve --> add --> group
     end
 
     delegates --> resolve
-    delegates -. "never resolved in a running service" .-> production["Production: delegates never run"]
+    group -- "collecting" --> manifest["InfrastructureManifest<br/>(Bitwarden.Server.Sdk.Infrastructure.Testing)"]
+    group -- "running service" --> startup["Startup topology check<br/>(Bitwarden.Server.Sdk.MessageBroker)"]
 ```
 
 ### Decisions
@@ -46,10 +46,11 @@ flowchart LR
 - `Add` copies the properties it is given, so callers cannot change a requirement after declaring
   it and the same declaration can be collected more than once.
 - Each `AddInfrastructureRequirement` call is a single `Configure<InfrastructureOptions>`
-  registration. Nothing resolves `InfrastructureOptions` in a running service, so the configure
-  delegates never run and the requirements are never created.
+  registration. The configure delegates run only when something resolves `InfrastructureOptions`:
+  a collector, or a library in a running service, as `Bitwarden.Server.Sdk.MessageBroker` does at
+  startup to check its broker's topology.
 - `InfrastructureOptions` is public so libraries can use the options pattern directly, for example
-  `Configure<TDep>` to decide at collection time whether a requirement exists.
+  `Configure<TDep>` to decide when the options are resolved whether a requirement exists.
 - This package defines no kinds. The library that needs the infrastructure owns its kinds and the
   properties each one carries, as `Bitwarden.Server.Sdk.MessageBroker` does with
   `MessagingRequirements`.
