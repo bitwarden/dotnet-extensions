@@ -52,7 +52,8 @@ public sealed class ResourceDocumentBindingTests
     {
         var failure = BindTyped(body);
 
-        AssertError(Assert.Single(failure!.Errors), "422", ErrorCodes.FieldRequired, ErrorTitles.FieldRequired, "The 'data' field is required.", "/data");
+        Assert.Equal(422, failure!.StatusCode);
+        AssertError(Assert.Single(failure.Errors), "422", ErrorCodes.FieldRequired, ErrorTitles.FieldRequired, "The 'data' field is required.", "/data");
     }
 
     [Theory]
