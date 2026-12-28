@@ -1,5 +1,6 @@
 using Azure.Messaging.ServiceBus;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 namespace Bitwarden.Server.Sdk.MessageBroker.Tests;
@@ -7,6 +8,8 @@ namespace Bitwarden.Server.Sdk.MessageBroker.Tests;
 // The emulator reports a missing entity as an outage, so these tests raise Azure Service Bus's own errors.
 public class AzureServiceBusTopologyRefusalTests
 {
+    private const string UnusedConnectionString = "Endpoint=sb://unused/;SharedAccessKeyName=n;SharedAccessKey=k";
+
     [Fact(Timeout = 30 * 1000)]
     public async Task ServiceWhoseSubscriptionAndQueueAreMissingStopsAndNamesThem()
     {
@@ -24,13 +27,42 @@ public class AzureServiceBusTopologyRefusalTests
             "command queue 'vault.commands' may not be read by the service");
     }
 
+    [Fact(Timeout = 30 * 1000)]
+    public async Task ServiceStopsWithoutWaitingForAPeekThatIgnoresCancellation()
+    {
+        var peeking = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var neverAnswered = new TaskCompletionSource<ServiceBusReceivedMessage>();
+        using var host = BuildWithCommandQueue(() =>
+        {
+            peeking.SetResult();
+            return neverAnswered.Task;
+        }, out var exitCode);
+        await host.StartAsync(TestContext.Current.CancellationToken);
+        await peeking.Task.WaitAsync(TestContext.Current.CancellationToken);
+
+        await host.StopAsync(TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.Null(exitCode());
+    }
+
+    private static IHost BuildWithCommandQueue(Func<Task<ServiceBusReceivedMessage>> peek, out Func<int?> exitCode) =>
+        TopologyCheckTests.Build(
+            new() { ["AzureServiceBusConnectionString"] = UnusedConnectionString },
+            services =>
+            {
+                services.AddSingleton(new AzureServiceBusConnection(new StandInClient(peek)));
+                services.AddPublisher<UserCreatedPayload, UserCreated>("user.events");
+                MessagingRequirements.DeclareCommandConsumer(services, "vault.commands", SendPushPayload.WireName);
+            },
+            out exitCode);
+
     private static async Task AssertStopsAsync(Exception peekFailure, string problems)
     {
         using var host = TopologyCheckTests.Build(
-            new() { ["AzureServiceBusConnectionString"] = "Endpoint=sb://unused/;SharedAccessKeyName=n;SharedAccessKey=k" },
+            new() { ["AzureServiceBusConnectionString"] = UnusedConnectionString },
             services =>
             {
-                services.AddSingleton(new AzureServiceBusConnection(new RefusingClient(peekFailure)));
+                services.AddSingleton(new AzureServiceBusConnection(new StandInClient(() => Task.FromException<ServiceBusReceivedMessage>(peekFailure))));
                 services.AddSubscriber<UserDeletedPayload, UserDeleted>("user.events", "vault");
                 MessagingRequirements.DeclareCommandConsumer(services, "vault.commands", SendPushPayload.WireName);
             },
@@ -48,19 +80,19 @@ public class AzureServiceBusTopologyRefusalTests
             critical.Message);
     }
 
-    private sealed class RefusingClient(Exception peekFailure) : ServiceBusClient
+    private sealed class StandInClient(Func<Task<ServiceBusReceivedMessage>> peek) : ServiceBusClient
     {
-        public override ServiceBusReceiver CreateReceiver(string queueName) => new RefusingReceiver(peekFailure);
+        public override ServiceBusReceiver CreateReceiver(string queueName) => new StandInReceiver(peek);
 
-        public override ServiceBusReceiver CreateReceiver(string topicName, string subscriptionName) => new RefusingReceiver(peekFailure);
+        public override ServiceBusReceiver CreateReceiver(string topicName, string subscriptionName) => new StandInReceiver(peek);
 
         public override ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
-    private sealed class RefusingReceiver(Exception peekFailure) : ServiceBusReceiver
+    private sealed class StandInReceiver(Func<Task<ServiceBusReceivedMessage>> peek) : ServiceBusReceiver
     {
         public override Task<ServiceBusReceivedMessage> PeekMessageAsync(long? fromSequenceNumber = null, CancellationToken cancellationToken = default) =>
-            Task.FromException<ServiceBusReceivedMessage>(peekFailure);
+            peek();
 
         public override Task CloseAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
