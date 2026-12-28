@@ -31,8 +31,6 @@ internal sealed class TopologyCheckService(
     /// </summary>
     internal Action<int> SetExitCode { get; set; } = code => Environment.ExitCode = code;
 
-    internal TimeProvider TimeProvider { get; set; } = TimeProvider.System;
-
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var value = options.Value;
@@ -75,7 +73,7 @@ internal sealed class TopologyCheckService(
                 logger.LogWarning(ex, "Couldn't check the message broker's topology yet; trying again in {Delay}.", delay);
                 try
                 {
-                    await Task.Delay(delay, TimeProvider, stoppingToken);
+                    await Task.Delay(delay, stoppingToken);
                 }
                 catch (OperationCanceledException)
                 {
