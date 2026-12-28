@@ -29,8 +29,8 @@ namespace Bitwarden.Server.Sdk.Infrastructure;
 ///     });
 /// </code>
 /// <para>
-/// The options are only built when something resolves them, which a running service normally
-/// does not, so declarations cost nothing at runtime beyond their service descriptor.
+/// The options are only built when something resolves them: a collector, or a library that reads the
+/// requirements in a running service.
 /// </para>
 /// </remarks>
 public sealed class InfrastructureOptions

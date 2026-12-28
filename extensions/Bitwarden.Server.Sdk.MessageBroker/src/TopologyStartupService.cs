@@ -47,8 +47,6 @@ internal sealed class TopologyStartupService(
     /// </summary>
     internal Action<int> SetExitCode { get; set; } = code => Environment.ExitCode = code;
 
-    internal TimeProvider TimeProvider { get; set; } = TimeProvider.System;
-
     /// <summary>
     /// Whether a service with these options creates its topology: as set, or when self-hosted. Never with
     /// the in-memory channel, which has none.
@@ -163,7 +161,7 @@ internal sealed class TopologyStartupService(
     {
         try
         {
-            await Task.Delay(delay, TimeProvider, stoppingToken);
+            await Task.Delay(delay, stoppingToken);
             return true;
         }
         catch (OperationCanceledException)
@@ -450,7 +448,10 @@ internal sealed class TopologyStartupService(
             try
             {
                 // A peek takes no lock and changes nothing; it fails if the entity doesn't exist.
-                await receiver.PeekMessageAsync(cancellationToken: cancellationToken);
+                // The Azure SDK doesn't cancel a peek still opening its link: stop waiting, observe its failure.
+                var peek = receiver.PeekMessageAsync(cancellationToken: cancellationToken);
+                _ = peek.ContinueWith(static failed => _ = failed.Exception, TaskContinuationOptions.OnlyOnFaulted);
+                await peek.WaitAsync(cancellationToken);
             }
             catch (ServiceBusException ex) when (ex.Reason == ServiceBusFailureReason.MessagingEntityNotFound)
             {
