@@ -28,6 +28,22 @@ public class AzureServiceBusTopologyRefusalTests
     }
 
     [Fact(Timeout = 30 * 1000)]
+    public async Task ServiceThatCannotReachItsNamespaceKeepsRunning()
+    {
+        var unreachable = new ServiceBusException("Unreachable.", ServiceBusFailureReason.ServiceCommunicationProblem);
+        using var host = BuildWithCommandQueue(() => Task.FromException<ServiceBusReceivedMessage>(unreachable), out var exitCode);
+        await host.StartAsync(TestContext.Current.CancellationToken);
+
+        await TopologyCheckTests.WaitForLogAsync(host, LogLevel.Warning, "Couldn't check the message broker's topology yet; trying again in 00:00:02.");
+        var stopping = host.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping.IsCancellationRequested;
+        await host.StopAsync(TestContext.Current.CancellationToken);
+
+        Assert.False(stopping);
+        Assert.Null(exitCode());
+        Assert.DoesNotContain(host.Services.GetFakeLogCollector().GetSnapshot(), record => record.Level == LogLevel.Critical);
+    }
+
+    [Fact(Timeout = 30 * 1000)]
     public async Task ServiceStopsWithoutWaitingForAPeekThatIgnoresCancellation()
     {
         var peeking = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
