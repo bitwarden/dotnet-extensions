@@ -193,6 +193,19 @@ public sealed class ResourceDocumentBindingTests
     }
 
     [Fact]
+    public void TryBind_MembersTheDeserializerCannotSetAbsent_OnlyTheSettableOneRequired()
+    {
+        var failure = ResourceDocumentBinding.TryBind(
+            """{ "data": { "type": "computed-gadget", "attributes": {} } }""",
+            Options.GetTypeInfo(typeof(ComputedGadget)),
+            "computed-gadget",
+            new HashSet<string>(),
+            out _);
+
+        AssertError(Assert.Single(failure!.Errors), "422", ErrorCodes.FieldRequired, ErrorTitles.FieldRequired, "The 'count' field is required.", "/data/attributes/count");
+    }
+
+    [Fact]
     public void TryBind_EveryKindOfValueRight_Accepted()
     {
         var failure = BindTyped(
@@ -478,6 +491,16 @@ public sealed class ResourceDocumentBindingTests
         public UInt128? LargeUnsigned { get; init; }
 
         public object? Anything { get; init; }
+    }
+
+    public sealed record ComputedGadget(int Count) : Resource
+    {
+        public int Count { get; } = Count;
+
+        public bool Big => Count > 3;
+
+        [System.Text.Json.Serialization.JsonIgnore]
+        public int Ignored { get; init; }
     }
 
     public sealed record Part

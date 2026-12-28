@@ -223,6 +223,7 @@ internal static class ResourceDocumentBinding
         foreach (var property in resource.Properties)
         {
             if (!property.IsSetNullable
+                && IsSettable(property)
                 && !IsReadOnly(property)
                 && property.Name != ResourceEnvelope.Id
                 && property.Name != ResourceEnvelope.Type
@@ -363,6 +364,12 @@ internal static class ResourceDocumentBinding
 
     private static Dictionary<string, JsonPropertyInfo> Known(JsonTypeInfo resource) =>
         resource.Properties.ToDictionary(property => property.Name, StringComparer.Ordinal);
+
+    /// <summary>
+    /// Returns true when the deserializer sets the property itself or passes it to the constructor.
+    /// </summary>
+    private static bool IsSettable(JsonPropertyInfo property) =>
+        property.Set is not null || property.AssociatedParameter is not null;
 
     private static bool IsReadOnly(JsonPropertyInfo property) =>
         property.AttributeProvider?.GetCustomAttributes(typeof(ReadOnlyAttribute), inherit: true).Length > 0;
