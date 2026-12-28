@@ -267,10 +267,7 @@ public sealed class ResourceDocumentBindingTests
     // A member an object's type requires, left out, is refused at its own pointer, at any depth and inside a list, rather
     // than left to the deserializer, which throws; sent as null, it is the model's validation to judge.
     [Theory]
-    [InlineData("""{ "place": { "postalCode": "10001" } }""", "/data/attributes/place/country")]
-    [InlineData("""{ "place": { "country": "US" } }""", "/data/attributes/place/postalCode")]
-    [InlineData("""{ "place": { "country": "US", "postalCode": "10001", "beside": { "country": "CA" } } }""", "/data/attributes/place/beside/postalCode")]
-    [InlineData("""{ "places": [ { "country": "US", "postalCode": "10001" }, { "postalCode": "10001" } ] }""", "/data/attributes/places/1/country")]
+    [ClassData(typeof(RequiredMembersLeftOut))]
     public void TryBind_ARequiredMemberOfAnObjectLeftOut_Required(string attributes, string pointer)
     {
         var body = JsonNode.Parse(attributes)!.AsObject();
@@ -283,9 +280,7 @@ public sealed class ResourceDocumentBindingTests
     }
 
     [Theory]
-    [InlineData("""{ "count": 1, "place": { "country": "US", "postalCode": "10001" } }""")]
-    [InlineData("""{ "count": 1, "place": { "country": null, "postalCode": "10001" } }""")]
-    [InlineData("""{ "count": 1, "places": [ { "Country": "US", "PostalCode": "10001" } ] }""")]
+    [ClassData(typeof(RequiredMembersSent))]
     public void TryBind_EveryRequiredMemberOfAnObjectSent_Accepted(string attributes)
     {
         var failure = BindTyped($$"""{ "data": { "type": "typed-gadget", "attributes": {{attributes}} } }""");
@@ -391,5 +386,69 @@ public sealed class ResourceDocumentBindingTests
         public required string PostalCode { get; init; }
 
         public Place? Beside { get; init; }
+    }
+
+    public sealed class RequiredMembersLeftOut : TheoryData<string, string>
+    {
+        public RequiredMembersLeftOut()
+        {
+            Add(new TheoryDataRow<string, string>(
+                """
+                { "place": { "postalCode": "10001" } }
+                """,
+                "/data/attributes/place/country")
+            { TestDisplayName = "The first required member of an object" });
+            Add(new TheoryDataRow<string, string>(
+                """
+                { "place": { "country": "US" } }
+                """,
+                "/data/attributes/place/postalCode")
+            { TestDisplayName = "The second required member of an object" });
+            Add(new TheoryDataRow<string, string>(
+                """
+                {
+                  "place": {
+                    "country": "US",
+                    "postalCode": "10001",
+                    "beside": { "country": "CA" }
+                  }
+                }
+                """,
+                "/data/attributes/place/beside/postalCode")
+            { TestDisplayName = "A required member two objects deep" });
+            Add(new TheoryDataRow<string, string>(
+                """
+                {
+                  "places": [
+                    { "country": "US", "postalCode": "10001" },
+                    { "postalCode": "10001" }
+                  ]
+                }
+                """,
+                "/data/attributes/places/1/country")
+            { TestDisplayName = "A required member of the second object in a list" });
+        }
+    }
+
+    public sealed class RequiredMembersSent : TheoryData<string>
+    {
+        public RequiredMembersSent()
+        {
+            Add(new TheoryDataRow<string>(
+                """
+                { "count": 1, "place": { "country": "US", "postalCode": "10001" } }
+                """)
+            { TestDisplayName = "Every required member sent" });
+            Add(new TheoryDataRow<string>(
+                """
+                { "count": 1, "place": { "country": null, "postalCode": "10001" } }
+                """)
+            { TestDisplayName = "A required member sent as null" });
+            Add(new TheoryDataRow<string>(
+                """
+                { "count": 1, "places": [ { "Country": "US", "PostalCode": "10001" } ] }
+                """)
+            { TestDisplayName = "Required members named in another casing" });
+        }
     }
 }
