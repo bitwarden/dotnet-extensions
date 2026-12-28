@@ -155,8 +155,14 @@ internal static class FilterBinding
             return EnumValues.TryParse(target, value, out converted);
         }
 
+        // PostgreSQL cannot store a NUL, and fails the query that sends one.
+        if (value.Contains('\0'))
+        {
+            return false;
+        }
+
         // The date converters read empty text as the first day of year 1.
-        if (value.Length == 0 && target != typeof(string))
+        if (value.Length == 0 && target.IsValueType)
         {
             return false;
         }
@@ -180,7 +186,7 @@ internal static class FilterBinding
             var read = DateTimeOffset.TryParse(
                 value,
                 CultureInfo.InvariantCulture,
-                DateTimeStyles.AssumeUniversal,
+                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
                 out var instant);
             converted = instant;
 

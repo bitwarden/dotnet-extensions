@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.Globalization;
 using Bitwarden.Server.Sdk.Resources.Querying;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Primitives;
@@ -74,11 +76,27 @@ public sealed class FilterBindingTests
     }
 
     [Fact]
+    public void Bind_TextWithANul_IsRefused()
+    {
+        var actual = Assert.Throws<InvalidFilterException>(() => FilterBinding.Bind(typeof(Filter<string>), "id", Query("a\0")));
+
+        Assert.Equal("'filter[id]' expects a string, not 'a\0'.", Assert.Single(actual.Errors).Detail);
+    }
+
+    [Fact]
     public void Bind_EmptyText_IsKept()
     {
         var actual = (Filter<string>)FilterBinding.Bind(typeof(Filter<string>), "id", Query(""))!;
 
         Assert.Equal(string.Empty, actual.Value);
+    }
+
+    [Fact]
+    public void Bind_EmptyValueOfATypeWithItsOwnConverter_IsLeftToTheConverter()
+    {
+        var actual = (Filter<Term>)FilterBinding.Bind(typeof(Filter<Term>), "id", Query(string.Empty))!;
+
+        Assert.Equal(new Term(string.Empty), actual.Value);
     }
 
     [Fact]
@@ -125,13 +143,13 @@ public sealed class FilterBindingTests
     }
 
     [Fact]
-    public void Bind_DateTimeOffsetWithAnOffset_KeepsIt()
+    public void Bind_DateTimeOffsetWithAnOffset_IsConvertedToUtc()
     {
         var actual = (Filter<DateTimeOffset>)FilterBinding.Bind(
             typeof(Filter<DateTimeOffset>), "id", Query("2026-01-01T00:00:00+05:30"))!;
 
-        Assert.Equal(new DateTime(2026, 1, 1), actual.Value.DateTime);
-        Assert.Equal(new TimeSpan(5, 30, 0), actual.Value.Offset);
+        Assert.Equal(new DateTime(2025, 12, 31, 18, 30, 0), actual.Value.DateTime);
+        Assert.Equal(TimeSpan.Zero, actual.Value.Offset);
     }
 
     [Fact]
@@ -209,5 +227,14 @@ public sealed class FilterBindingTests
     {
         Light,
         DarkBlue,
+    }
+
+    [TypeConverter(typeof(TermConverter))]
+    private sealed record Term(string Text);
+
+    private sealed class TermConverter : TypeConverter
+    {
+        public override object? ConvertFrom(ITypeDescriptorContext? context, CultureInfo? culture, object value) =>
+            new Term((string)value);
     }
 }
