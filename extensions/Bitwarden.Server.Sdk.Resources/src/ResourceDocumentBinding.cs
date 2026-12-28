@@ -15,6 +15,9 @@ namespace Bitwarden.Server.Sdk.Resources;
 /// </remarks>
 internal static class ResourceDocumentBinding
 {
+    // By default, a repeated name parses and then throws ArgumentException when the object is first used.
+    private static readonly JsonDocumentOptions NoRepeatedNames = new() { AllowDuplicateProperties = false };
+
     /// <summary>
     /// Validates and cleans a body, or returns the failure to refuse it with.
     /// </summary>
@@ -36,10 +39,12 @@ internal static class ResourceDocumentBinding
 
         try
         {
-            root = JsonNode.Parse(body);
+            root = JsonNode.Parse(body, documentOptions: NoRepeatedNames);
+            ReadText(root);
         }
-        catch (JsonException)
+        catch (Exception malformed) when (malformed is JsonException or InvalidOperationException)
         {
+            // InvalidOperationException: the parser accepts half a surrogate pair, and reading it throws.
             return Malformed(ErrorDetails.MalformedJson);
         }
 
@@ -374,6 +379,34 @@ internal static class ResourceDocumentBinding
         || (value is JsonValue text
             && text.GetValueKind() == JsonValueKind.String
             && string.IsNullOrWhiteSpace(text.GetValue<string>()));
+
+    /// <summary>
+    /// Reads every name and string in a value, at any depth.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">One of them holds half a surrogate pair.</exception>
+    private static void ReadText(JsonNode? node)
+    {
+        switch (node)
+        {
+            case JsonObject members:
+                foreach (var member in members)
+                {
+                    ReadText(member.Value);
+                }
+
+                break;
+            case JsonArray items:
+                foreach (var item in items)
+                {
+                    ReadText(item);
+                }
+
+                break;
+            case JsonValue text when text.GetValueKind() == JsonValueKind.String:
+                text.GetValue<string>();
+                break;
+        }
+    }
 
     private static bool Missing(JsonObject container, string member) =>
         !container.TryGetPropertyValue(member, out var value) || IsAbsent(value);

@@ -33,6 +33,16 @@ public sealed class ResourceDocumentBindingTests
     }
 
     [Theory]
+    [ClassData(typeof(UnreadableJson))]
+    public void TryBind_JsonThatParsesButCannotBeRead_BadRequest(string body)
+    {
+        var failure = BindTyped(body);
+
+        Assert.Equal(400, failure!.StatusCode);
+        AssertError(Assert.Single(failure.Errors), "400", ErrorCodes.MalformedJson, ErrorTitles.MalformedJson, ErrorDetails.MalformedJson, "/");
+    }
+
+    [Theory]
     [InlineData("[]")]
     [InlineData("7")]
     [InlineData("null")]
@@ -478,6 +488,43 @@ public sealed class ResourceDocumentBindingTests
                 { "count": 1, "places": [ { "Country": "US", "PostalCode": "10001" } ] }
                 """)
             { TestDisplayName = "Required members named in another casing" });
+        }
+    }
+
+    public sealed class UnreadableJson : TheoryData<string>
+    {
+        public UnreadableJson()
+        {
+            Add(new TheoryDataRow<string>(
+                """
+                { "data": { "type": "typed-gadget", "attributes": { "count": 1 } }, "data": {} }
+                """)
+            { TestDisplayName = "A repeated name in the document" });
+            Add(new TheoryDataRow<string>(
+                """
+                { "data": { "type": "typed-gadget", "attributes": { "count": 1, "place": { "country": "US", "country": "CA" } } } }
+                """)
+            { TestDisplayName = "A repeated name in a nested object" });
+            Add(new TheoryDataRow<string>(
+                """
+                { "data": { "type": "typed-gadget", "attributes": { "count": 1, "name": "\ud800" } } }
+                """)
+            { TestDisplayName = "Half a surrogate pair in a string" });
+            Add(new TheoryDataRow<string>(
+                """
+                { "data": { "type": "typed-gadget", "attributes": { "count": 1, "tags": ["a", "\ud800"] } } }
+                """)
+            { TestDisplayName = "Half a surrogate pair in a list" });
+            Add(new TheoryDataRow<string>(
+                """
+                { "data": { "type": "typed-gadget", "attributes": { "count": 1, "\ud800": 1 } } }
+                """)
+            { TestDisplayName = "Half a surrogate pair in a name" });
+            Add(new TheoryDataRow<string>(
+                """
+                { "\ud800": 1 }
+                """)
+            { TestDisplayName = "Half a surrogate pair in the only name" });
         }
     }
 }
