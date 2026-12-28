@@ -14,8 +14,8 @@ public static class InfrastructureServiceCollectionExtensions
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Declarations are only evaluated when infrastructure is being collected, for example by
-    /// <c>Bitwarden.Server.Sdk.Infrastructure.Testing</c>, and have no effect on how the service runs.
+    /// Declarations are only evaluated when something resolves <see cref="InfrastructureOptions"/>: a
+    /// collector such as <c>Bitwarden.Server.Sdk.Infrastructure.Testing</c>, or a library in a running service.
     /// </para>
     /// <para>
     /// Declaring the same kind with deeply equal properties more than once results in a single
