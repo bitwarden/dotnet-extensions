@@ -44,7 +44,7 @@ public class AzureServiceBusTopologyRefusalTests
         var critical = Assert.Single(host.Services.GetFakeLogCollector().GetSnapshot(), record => record.Level == LogLevel.Critical);
         Assert.Equal(
             $"The message broker is missing topology this service needs, or the service may not use it: {problems}. " +
-            "Provision the broker's topology, then start the service again. Stopping.",
+            "Provision the broker's topology, or set AutoProvisionTopology to true, then start the service again. Stopping.",
             critical.Message);
     }
 

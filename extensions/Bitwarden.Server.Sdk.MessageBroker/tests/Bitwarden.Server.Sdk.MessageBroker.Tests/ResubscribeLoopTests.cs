@@ -29,7 +29,7 @@ public class ResubscribeLoopTests
     private Task RunAsync(Func<Action, CancellationToken, Task> receiveAsync, CancellationToken stoppingToken) =>
         ResubscribeLoop.RunAsync(
             (_, onMessage, token) => receiveAsync(onMessage, token), _logger, "topic/subscription",
-            new SubscriptionReadiness(), _time, stoppingToken);
+            new SubscriptionReadiness(), null, _time, stoppingToken);
 
     [Fact]
     public async Task EachFailureInARowDoublesTheWait_UpToThirtySeconds()
@@ -95,7 +95,7 @@ public class ResubscribeLoopTests
                 subscribedAgain.SetResult();
                 await Task.Delay(Timeout.Infinite, token);
             },
-            _logger, "topic/subscription", readiness, _time, stopping.Token);
+            _logger, "topic/subscription", readiness, null, _time, stopping.Token);
 
         await WaitForWaitsAsync(1);
         var failing = readiness.Check();

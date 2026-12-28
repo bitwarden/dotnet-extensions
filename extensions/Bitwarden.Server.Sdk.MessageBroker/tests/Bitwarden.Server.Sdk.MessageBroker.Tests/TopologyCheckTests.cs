@@ -33,7 +33,7 @@ public class TopologyCheckTests
             })
             .Build();
         int? code = null;
-        host.Services.GetServices<IHostedService>().OfType<TopologyCheckService>().Single().SetExitCode = value => code = value;
+        host.Services.GetServices<IHostedService>().OfType<TopologyStartupService>().Single().SetExitCode = value => code = value;
         exitCode = () => code;
         return host;
     }

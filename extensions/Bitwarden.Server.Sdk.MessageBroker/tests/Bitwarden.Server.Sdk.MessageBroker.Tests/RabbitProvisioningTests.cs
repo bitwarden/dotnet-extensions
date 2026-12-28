@@ -1,0 +1,208 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using RabbitMQ.Client;
+
+namespace Bitwarden.Server.Sdk.MessageBroker.Tests;
+
+public class RabbitProvisioningTests : IClassFixture<RabbitBehaviorTests.RabbitFixture>
+{
+    private readonly RabbitBehaviorTests.RabbitFixture _fixture;
+    private readonly string _prefix = Guid.NewGuid().ToString("N")[..8];
+
+    public RabbitProvisioningTests(RabbitBehaviorTests.RabbitFixture fixture)
+    {
+        _fixture = fixture;
+    }
+
+    private string Topic => $"{_prefix}.events";
+    private string Queue => $"{_prefix}.commands";
+
+    private void Register(IServiceCollection services)
+    {
+        services.AddSingleton<RetryDelayTests.DeliveryClock>();
+        services.AddPublisher<MyItemPayload, MyItem>(Topic);
+        // Returned for redelivery until the queue's delivery limit dead-letters it.
+        services.AddMessageConsumer<MyItemPayload, MyItem, RetryDelayTests.AlwaysFailsItemConsumer>(Topic, "vault", retry => retry.MaxDeliveries = 5);
+        services.AddCommandSender<SendMailPayload, SendMail>(Queue);
+        services.AddCommandConsumer<SendMailPayload, SendMail, RetryDelayTests.AlwaysFailsMailConsumer>(Queue);
+    }
+
+    private Dictionary<string, string?> Config(string? uri = null) => new()
+    {
+        ["RabbitUri"] = uri ?? _fixture.GetUri(),
+        ["AutoProvisionTopology"] = "true",
+        ["MaxDeliveryCount"] = "2",
+    };
+
+    [Fact(Timeout = 90 * 1000)]
+    public async Task AServiceCreatesItsTopologyAndUsesIt()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var host = TopologyCheckTests.Build(Config(), Register, out var exitCode);
+        await host.StartAsync(token);
+        await TopologyCheckTests.WaitForLogAsync(host, LogLevel.Information, "Created topology this service needs");
+
+        await host.Services.GetRequiredKeyedService<Publisher<MyItemPayload, MyItem>>(MessageBrokerKeys.Publisher<MyItemPayload>(Topic))
+            .Publish(new MyItem(1)).SendAsync(token);
+        await host.Services.GetRequiredKeyedService<Publisher<SendMailPayload, SendMail>>(MessageBrokerKeys.Publisher<SendMailPayload>(Queue))
+            .Publish(new SendMail(1)).SendAsync(token);
+
+        // The event is delivered twice, MaxDeliveryCount, before the queue's limit dead-letters it; the
+        // command once, since its consumer dead-letters on the first failure.
+        Assert.NotNull(await GetDeadLetteredAsync($"dead-letter.{Topic}.vault"));
+        Assert.NotNull(await GetDeadLetteredAsync($"dead-letter.{Queue}"));
+        await host.StopAsync(token);
+
+        Assert.Equal(3, host.Services.GetRequiredService<RetryDelayTests.DeliveryClock>().Count);
+        Assert.Null(exitCode());
+        var created = Assert.Single(host.Services.GetFakeLogCollector().GetSnapshot(), record => record.Message.StartsWith("Created topology")).Message;
+        Assert.Contains($"topic exchange '{Topic}'", created);
+        Assert.Contains($"subscription queue '{Topic}.vault'", created);
+        Assert.Contains($"command queue '{Queue}'", created);
+        Assert.Contains($"command queue exchange '{Queue}'", created);
+    }
+
+    [Fact(Timeout = 90 * 1000)]
+    public async Task ASecondStartFindsItAllAndLeavesWhatAnOperatorMadeAlone()
+    {
+        var token = TestContext.Current.CancellationToken;
+        // Made as definitions.json makes it, without arguments, so provisioning must leave it alone.
+        var factory = new ConnectionFactory { Uri = new Uri(_fixture.GetUri()) };
+        await using (var connection = await factory.CreateConnectionAsync(token))
+        await using (var channel = await connection.CreateChannelAsync(cancellationToken: token))
+        {
+            await channel.QueueDeclareAsync($"{Topic}.vault", durable: true, exclusive: false, autoDelete: false,
+                arguments: new Dictionary<string, object?> { ["x-queue-type"] = "quorum" }, cancellationToken: token);
+        }
+
+        using (var first = TopologyCheckTests.Build(Config(), Register, out var firstExit))
+        {
+            await first.StartAsync(token);
+            await TopologyCheckTests.WaitForLogAsync(first, LogLevel.Information, "Created topology this service needs");
+            await first.StopAsync(token);
+            Assert.Null(firstExit());
+            Assert.DoesNotContain($"subscription queue '{Topic}.vault'",
+                first.Services.GetFakeLogCollector().GetSnapshot().Single(record => record.Message.StartsWith("Created topology")).Message);
+        }
+
+        using var second = TopologyCheckTests.Build(Config(), Register, out var secondExit);
+        await second.StartAsync(token);
+        await TopologyCheckTests.WaitForLogAsync(second, LogLevel.Information, "already has the topology this service needs");
+        await second.StopAsync(token);
+        Assert.Null(secondExit());
+    }
+
+    [Fact(Timeout = 90 * 1000)]
+    public async Task AServiceThatMayNotCreateItsTopologyStopsAndNamesIt()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var user = $"p{_prefix}";
+        await _fixture.AddUserAsync(user, "password", "^$", ".*", ".*");
+
+        using var host = TopologyCheckTests.Build(Config(_fixture.GetUri(user, "password")),
+            services => services.AddPublisher<MyItemPayload, MyItem>(Topic), out var exitCode);
+        await host.StartAsync(token);
+        await TopologyCheckTests.WaitForStopAsync(host);
+        await host.StopAsync(token);
+
+        Assert.Equal(1, exitCode());
+        var critical = Assert.Single(host.Services.GetFakeLogCollector().GetSnapshot(), record => record.Level == LogLevel.Critical);
+        Assert.Equal(
+            "The service couldn't create topology it needs on the message broker: " +
+            $"topic exchange '{Topic}' couldn't be created (the broker answered 403): " +
+            "the service lacks configure on it, or write on its dead-letter exchange. " +
+            "Give it the rights to create them, or provision the broker's topology and set AutoProvisionTopology to false. Stopping.",
+            critical.Message);
+    }
+
+    [Fact(Timeout = 90 * 1000)]
+    public async Task ProvisionedTopologyWithTheNarrowestRightsIsLeftAsItIs()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var factory = new ConnectionFactory { Uri = new Uri(_fixture.GetUri()) };
+        await using (var connection = await factory.CreateConnectionAsync(token))
+        await using (var channel = await connection.CreateChannelAsync(cancellationToken: token))
+        {
+            var quorum = new Dictionary<string, object?> { ["x-queue-type"] = "quorum" };
+            await channel.ExchangeDeclareAsync(Topic, ExchangeType.Topic, durable: true, cancellationToken: token);
+            await channel.QueueDeclareAsync($"{Topic}.vault", durable: true, exclusive: false, autoDelete: false, arguments: quorum, cancellationToken: token);
+            await channel.QueueBindAsync($"{Topic}.vault", Topic, MyItemPayload.WireName, cancellationToken: token);
+            await channel.ExchangeDeclareAsync(Queue, ExchangeType.Direct, durable: true, cancellationToken: token);
+            await channel.QueueDeclareAsync(Queue, durable: true, exclusive: false, autoDelete: false, arguments: quorum, cancellationToken: token);
+            await channel.QueueBindAsync(Queue, Queue, Queue, cancellationToken: token);
+        }
+        var user = $"n{_prefix}";
+        var topic = Topic.Replace(".", "\\.");
+        var queue = Queue.Replace(".", "\\.");
+        await _fixture.AddUserAsync(user, "password", "^$", $"^({topic}|{queue})$", $"^({topic}\\.vault|{queue})$");
+
+        using var host = TopologyCheckTests.Build(Config(_fixture.GetUri(user, "password")), Register, out var exitCode);
+        await host.StartAsync(token);
+        await TopologyCheckTests.WaitForLogAsync(host, LogLevel.Information, "already has the topology this service needs");
+        await host.StopAsync(token);
+
+        Assert.Null(exitCode());
+        Assert.DoesNotContain(host.Services.GetFakeLogCollector().GetSnapshot(), record => record.Level == LogLevel.Critical);
+    }
+
+    // Exactly the rights BROKER-TOPOLOGY.md lists for a service that creates its own topology.
+    [Fact(Timeout = 90 * 1000)]
+    public async Task TheDocumentedRightsAreEnoughToProvision()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var user = $"d{_prefix}";
+        var topic = Topic.Replace(".", "\\.");
+        var queue = Queue.Replace(".", "\\.");
+        var queues = $"{topic}\\.vault|dead-letter\\.{topic}\\.vault|{queue}|dead-letter\\.{queue}";
+        await _fixture.AddUserAsync(user, "password", $"^({topic}|{queues})$", $"^({topic}|{queues})$", $"^({topic}|{queues})$");
+
+        using var host = TopologyCheckTests.Build(Config(_fixture.GetUri(user, "password")), Register, out var exitCode);
+        await host.StartAsync(token);
+        await TopologyCheckTests.WaitForLogAsync(host, LogLevel.Information, "Created topology this service needs");
+        await host.StopAsync(token);
+
+        Assert.Null(exitCode());
+        Assert.DoesNotContain(host.Services.GetFakeLogCollector().GetSnapshot(), record => record.Level >= LogLevel.Warning && record.Message.Contains("Provisioning left"));
+    }
+
+    [Fact(Timeout = 90 * 1000)]
+    public async Task ASubscriberWaitsForItsTopicsOwner()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var foreign = $"{_prefix}.other.events";
+        using var host = TopologyCheckTests.Build(Config(),
+            services => services.AddSubscriber<MyItemPayload, MyItem>(foreign, "vault"), out var exitCode);
+        await host.StartAsync(token);
+        await TopologyCheckTests.WaitForLogAsync(host, LogLevel.Warning, $"topic exchange '{foreign}', which its owner creates");
+
+        var factory = new ConnectionFactory { Uri = new Uri(_fixture.GetUri()) };
+        await using (var connection = await factory.CreateConnectionAsync(token))
+        await using (var channel = await connection.CreateChannelAsync(cancellationToken: token))
+        {
+            await channel.ExchangeDeclareAsync(foreign, ExchangeType.Topic, durable: true, cancellationToken: token);
+        }
+        await TopologyCheckTests.WaitForLogAsync(host, LogLevel.Information, "already has the topology this service needs");
+        await host.StopAsync(token);
+
+        Assert.Null(exitCode());
+    }
+
+    private async Task<BasicGetResult?> GetDeadLetteredAsync(string queue)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var factory = new ConnectionFactory { Uri = new Uri(_fixture.GetUri()) };
+        await using var connection = await factory.CreateConnectionAsync(token);
+        await using var channel = await connection.CreateChannelAsync(cancellationToken: token);
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(30);
+        while (DateTime.UtcNow < deadline)
+        {
+            if (await channel.BasicGetAsync(queue, autoAck: true, token) is { } result)
+            {
+                return result;
+            }
+
+            await Task.Delay(100, token);
+        }
+        return null;
+    }
+}
