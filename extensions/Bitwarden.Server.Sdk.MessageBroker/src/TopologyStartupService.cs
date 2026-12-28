@@ -471,12 +471,7 @@ internal sealed class TopologyStartupService(
 
     private async Task<StepResult> ProvisionAzureServiceBusAsync(ExpectedTopology expected, MessagingOptions value, CancellationToken cancellationToken)
     {
-        // Managing entities needs the Manage right: a connection string's policy, or the Azure Service Bus Data
-        // Owner role for a credential.
-        var admin = !string.IsNullOrEmpty(value.AzureServiceBusConnectionString)
-            ? new ServiceBusAdministrationClient(value.AzureServiceBusConnectionString)
-            : new ServiceBusAdministrationClient(value.AzureServiceBusFullyQualifiedNamespace,
-                services.GetRequiredService<AzureServiceBusConnection>().Credential);
+        var admin = services.GetRequiredService<AzureServiceBusConnection>().Administration;
         var created = new List<string>();
         var problems = new List<string>();
         var waiting = new List<string>();
