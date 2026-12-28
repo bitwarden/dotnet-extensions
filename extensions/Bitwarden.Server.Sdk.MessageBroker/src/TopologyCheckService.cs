@@ -8,16 +8,20 @@ using RabbitMQ.Client.Exceptions;
 namespace Microsoft.Extensions.DependencyInjection;
 
 /// <summary>
-/// Checks, once the service first reaches its broker, that the topology its registrations need exists,
-/// and stops the service (exit code 1), naming what is missing, if it doesn't. An unreachable broker
-/// is an outage, not a setup mistake: the check waits for it.
+/// Checks that the broker has the topology this service registered. If something is missing, or the
+/// service isn't allowed to use it, logs what's wrong and stops the service with exit code 1.
+/// If the broker can't be reached, keeps retrying.
 /// </summary>
 /// <remarks>
-/// RabbitMQ: a passive declare of each exchange and queue, which needs only the read or
-/// write right the service already has; RabbitMQ refuses one on an object the service has no rights
-/// to, so a refusal is reported as an object it may not use. Azure Service Bus: a peek at the
-/// service's own subscriptions and command queues; its topics and the queues it only sends to can't
-/// be checked without the Manage right.
+/// <para>
+/// On RabbitMQ, this does a passive declare of each exchange and queue, which only needs the read or
+/// write permission the service already has. Without permission, RabbitMQ refuses whether or not the
+/// object exists, so the log says it's missing or not allowed.
+/// </para>
+/// <para>
+/// On Azure Service Bus, this peeks at the service's own subscriptions and command queues. It can't
+/// check topics, or queues the service only sends to, because that needs the Manage right.
+/// </para>
 /// </remarks>
 internal sealed class TopologyCheckService(
     IOptions<MessagingOptions> options,
@@ -69,7 +73,7 @@ internal sealed class TopologyCheckService(
             }
             catch (Exception ex)
             {
-                // Unreachable, or went away during the check: an outage, so check again.
+                // Treat any other failure as the broker being down, and try again.
                 logger.LogWarning(ex, "Couldn't check the message broker's topology yet; trying again in {Delay}.", delay);
                 try
                 {
