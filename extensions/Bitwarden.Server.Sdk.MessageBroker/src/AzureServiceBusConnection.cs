@@ -46,6 +46,11 @@ internal sealed class AzureServiceBusConnection : IAsyncDisposable
         Client = new ServiceBusClient(value.AzureServiceBusFullyQualifiedNamespace, Credential);
     }
 
+    internal AzureServiceBusConnection(ServiceBusClient client)
+    {
+        Client = client;
+    }
+
     /// <summary>
     /// The credential the client was built with, or null when it uses a connection string.
     /// </summary>
