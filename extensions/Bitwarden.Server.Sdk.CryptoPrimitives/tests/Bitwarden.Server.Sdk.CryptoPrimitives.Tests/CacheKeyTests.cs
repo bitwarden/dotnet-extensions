@@ -11,16 +11,28 @@ public sealed class CacheKeyTests
     private static readonly CacheSecret Secret = new(SequentialBytes);
 
     // Vectors computed independently with Python's hmac and hashlib:
-    // hmac.new(secret, b"".join(struct.pack(">Q", len(b)) + b for b in utf8_params), sha256)
+    // hmac.new(secret, b"".join(b"\x01" + struct.pack(">Q", len(b)) + b for b in utf8_params), sha256)
     public static TheoryData<CacheSecret, string[], string> Vectors => new()
     {
         { CacheSecret.Development, [], "b613679a0814d9ec772f95d778c35fc5ff1697c493715653c6c712144292c5ad" },
-        { CacheSecret.Development, [""], "f375180aba92888401f1919be4a8715a62763b65c1c10e1d0858e81d4d6f9fd2" },
-        { CacheSecret.Development, ["a"], "df763263167c619bd7cdaebfcc476f1c83e99f3982c5c214c7fa677feda60292" },
-        { CacheSecret.Development, ["ab", "c"], "57cb2a935abcbdc6835412cfbedba101a4eda4ae3439c2d1921ecfb9dd9aa37d" },
-        { CacheSecret.Development, ["a", "bc"], "52ed968663a15827e3f497b4ffdfc2b4d77dbdec50718162153f43d3ce3adb9c" },
-        { Secret, ["account-by-email", "user@example.com"], "00f61fc849cd4b4e1478ad8120b66d80f2670a229d9c8cc8bd7508f86622af20" },
-        { Secret, ["grüße", "€", "\U0001F600"], "a7051cf162d9c5a5e633a1b5ce15a7c09d8d736647ac0148faaab04e5aa41255" },
+        { CacheSecret.Development, [""], "0b39f1b455f78dfe6134c2b76d62138641d616eacf386be3610901b164b88422" },
+        { CacheSecret.Development, ["a"], "da13a9c13b397f26400b1224f845db3c76ae0b07be8212a4aab544fe4439b5e9" },
+        { CacheSecret.Development, ["ab", "c"], "5c0936f6308b27e80171dafc5a829aa9668f5446456bf49b6541616a56522db0" },
+        { CacheSecret.Development, ["a", "bc"], "9ee4501335bc773dda9338cec0e070a67efcf891da4ece815c7cb1efc45f97b9" },
+        { Secret, ["account-by-email", "user@example.com"], "c9985ba7c2f4323abaedfc7132dfe08773a95cf6d69b98871eea825ed4a34745" },
+        { Secret, ["grüße", "€", "\U0001F600"], "15d58ef5154e2249b19c99c229574e43bd887e9d90178214946d8cb2f3725c46" },
+    };
+
+    // Vectors computed independently with Python's hmac and hashlib, type 1 for str and 2 for bytes:
+    // hmac.new(secret, b"".join(bytes([type]) + struct.pack(">Q", len(b)) + b for type, b in params), sha256)
+    public static TheoryData<CacheSecret, CacheKeyParameter[], string> TypedVectors => new()
+    {
+        { CacheSecret.Development, [""], "0b39f1b455f78dfe6134c2b76d62138641d616eacf386be3610901b164b88422" },
+        { CacheSecret.Development, [Array.Empty<byte>()], "21896aa68dba416d4c646fc6d3e7bedfc421420b67a22da784da050f95f0a521" },
+        { Secret, ["ab"], "22ea0b879c3071051ee29934846d9c1e4c2f8f33e476039962cda27431ae391a" },
+        { Secret, ["ab"u8.ToArray()], "11f549863fd8c36f5c7ecc37d83b66a1d1432c7c158bc27a3ad9716f4059cf52" },
+        { Secret, ["ab", "c"], "b207958808a0b24ceb12313d7ec0d1553417a92cff614c7b115539142e3e2ee0" },
+        { Secret, ["request-fingerprint", "POST", "/grüße", new byte[] { 0x00, 0x80, 0xff }], "2f9e00cf9d89f1c2c0c3c952098419cc6c243cd65abaa6643ced77719d7bcd8e" },
     };
 
     [Theory]
@@ -30,6 +42,62 @@ public sealed class CacheKeyTests
         var key = CacheKey.DeriveCacheKey(secret, parameters);
 
         Assert.Equal(expected, Convert.ToHexStringLower(key.AsSpan()));
+    }
+
+    [Theory]
+    [MemberData(nameof(TypedVectors))]
+    public void DeriveCacheKey_TextAndBytes_MatchesVector(CacheSecret secret, CacheKeyParameter[] parameters, string expected)
+    {
+        var key = CacheKey.DeriveCacheKey(secret, parameters);
+
+        Assert.Equal(expected, Convert.ToHexStringLower(key.AsSpan()));
+    }
+
+    [Fact]
+    public void DeriveCacheKey_TextAndItsUtf8Bytes_Differ()
+    {
+        CacheKeyParameter text = "ab";
+        CacheKeyParameter bytes = "ab"u8.ToArray();
+
+        Assert.NotEqual(CacheKey.DeriveCacheKey(Secret, text), CacheKey.DeriveCacheKey(Secret, bytes));
+    }
+
+    [Fact]
+    public void DeriveCacheKey_TextParameter_MatchesStringOverload()
+    {
+        CacheKeyParameter text = "ab";
+
+        Assert.Equal(CacheKey.DeriveCacheKey(Secret, "ab"), CacheKey.DeriveCacheKey(Secret, text));
+    }
+
+    [Fact]
+    public void DeriveCacheKey_ArrayAndMemory_Match()
+    {
+        byte[] bytes = [1, 2, 3];
+        ReadOnlyMemory<byte> memory = new byte[] { 0, 1, 2, 3, 4 }.AsMemory(1, 3);
+
+        Assert.Equal(CacheKey.DeriveCacheKey(Secret, "a", bytes), CacheKey.DeriveCacheKey(Secret, "a", memory));
+    }
+
+    [Fact]
+    public void DeriveCacheKey_DefaultParameter_Throws()
+    {
+        var exception = Assert.Throws<ArgumentException>(() => CacheKey.DeriveCacheKey(Secret, default(CacheKeyParameter)));
+
+        Assert.Equal("A parameter is neither text nor bytes. (Parameter 'parameters')", exception.Message);
+    }
+
+    [Fact]
+    public void DeriveCacheKey_LoneSurrogateBesideBytes_Throws()
+    {
+        Assert.Throws<EncoderFallbackException>(() => CacheKey.DeriveCacheKey(Secret, "\ud800", new byte[] { 1 }));
+    }
+
+    [Fact]
+    public void CacheKeyParameter_FromNull_Throws()
+    {
+        Assert.Throws<ArgumentNullException>(() => (CacheKeyParameter)(string)null!);
+        Assert.Throws<ArgumentNullException>(() => (CacheKeyParameter)(byte[])null!);
     }
 
     [Fact]
