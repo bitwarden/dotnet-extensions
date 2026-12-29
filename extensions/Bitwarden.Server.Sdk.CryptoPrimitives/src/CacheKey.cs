@@ -1,4 +1,3 @@
-using System.Buffers.Binary;
 using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 using System.Text;
@@ -9,16 +8,11 @@ namespace Bitwarden.Server.Sdk.CryptoPrimitives;
 /// A 32-byte cache key derived from a <see cref="CacheSecret"/> and a list of parameters.
 /// </summary>
 /// <remarks>
-/// <see cref="DeriveCacheKey(CacheSecret, ReadOnlySpan{string})"/> computes
-/// <c>HMAC-SHA-256(secret, LP(p0) || ... || LP(pn))</c>, where
-/// <c>LP(x) = uint64_be(len(utf8(x))) || utf8(x)</c>. Length-prefixing every parameter keeps
-/// <c>("ab", "c")</c> and <c>("a", "bc")</c> apart.
-/// <para>
 /// <see cref="DeriveCacheKey(CacheSecret, ReadOnlySpan{CacheKeyParameter})"/> computes
 /// <c>HMAC-SHA-256(secret, E(p0) || ... || E(pn))</c>, where
 /// <c>E(x) = type(x) || uint64_be(len(bytes(x))) || bytes(x)</c>. <c>type(x)</c> is <c>0x01</c> for text, whose bytes
-/// are its UTF-8, and <c>0x02</c> for bytes.
-/// </para>
+/// are its UTF-8, and <c>0x02</c> for bytes. The length keeps <c>("ab", "c")</c> and <c>("a", "bc")</c> apart, and the
+/// type keeps text and its UTF-8 bytes apart.
 /// </remarks>
 public readonly struct CacheKey : IEquatable<CacheKey>
 {
@@ -28,10 +22,6 @@ public readonly struct CacheKey : IEquatable<CacheKey>
     /// The length of a cache key, in bytes.
     /// </summary>
     public const int Length = Bytes32.Length;
-
-    private const int LengthPrefixSize = sizeof(ulong);
-
-    private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
     private readonly Bytes32 _bytes;
 
@@ -63,24 +53,20 @@ public readonly struct CacheKey : IEquatable<CacheKey>
     public ReadOnlySpan<byte> AsSpan() => _bytes;
 
     /// <summary>
-    /// Returns a deterministic, non-colliding hash over the parameter list.
+    /// Returns a deterministic, non-colliding hash over a list of text parameters.
     /// </summary>
     /// <exception cref="ArgumentNullException">A parameter is null.</exception>
     /// <exception cref="EncoderFallbackException">A parameter is not valid UTF-16.</exception>
     public static CacheKey DeriveCacheKey(CacheSecret secret, params ReadOnlySpan<string> parameters)
     {
         using var hmac = IncrementalHash.CreateHMAC(HashAlgorithmName.SHA256, secret.AsSpan());
-        Span<byte> prefix = stackalloc byte[LengthPrefixSize];
 
-        // Feed LP(p) for each parameter, e.g. "ab" -> 00 00 00 00 00 00 00 02 61 62.
         foreach (var parameter in parameters)
         {
             ArgumentNullException.ThrowIfNull(parameter, nameof(parameters));
 
-            var encoded = StrictUtf8.GetBytes(parameter);
-            BinaryPrimitives.WriteUInt64BigEndian(prefix, (ulong)encoded.Length);
-            hmac.AppendData(prefix);
-            hmac.AppendData(encoded);
+            CacheKeyParameter text = parameter;
+            text.AppendTo(hmac, nameof(parameters));
         }
 
         Span<byte> digest = stackalloc byte[Length];
@@ -93,8 +79,7 @@ public readonly struct CacheKey : IEquatable<CacheKey>
     /// Returns a deterministic, non-colliding hash over a parameter list of text, bytes or both.
     /// </summary>
     /// <remarks>
-    /// Text and bytes never give the same key, even when the bytes are the text's UTF-8. Text alone gives a different
-    /// key here than from <see cref="DeriveCacheKey(CacheSecret, ReadOnlySpan{string})"/>.
+    /// Text and bytes never give the same key, even when the bytes are the text's UTF-8.
     /// </remarks>
     /// <exception cref="ArgumentException">A parameter is <c>default</c>.</exception>
     /// <exception cref="EncoderFallbackException">A text parameter is not valid UTF-16.</exception>

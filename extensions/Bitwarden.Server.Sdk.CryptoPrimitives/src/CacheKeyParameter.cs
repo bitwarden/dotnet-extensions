@@ -29,8 +29,7 @@ public readonly struct CacheKeyParameter
         _bytes = bytes;
     }
 
-    // 0x00 is reserved: the string overload's input starts with the top byte of a 64-bit length, which is always 0x00.
-    // A nonzero type keeps the two overloads' inputs apart.
+    // Starts at 1, so a default CacheKeyParameter has no valid type.
     private enum ParameterType : byte
     {
         Text = 0x01,
