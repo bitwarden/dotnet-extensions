@@ -12,7 +12,7 @@ public sealed class ForwardedClientAddressTests
     [Fact]
     public async Task FromLoopback_TheForwardedAddressIsTheClients()
     {
-        var actual = await Address(IPAddress.Loopback, "203.0.113.9", Proxies());
+        var actual = await AddressSeenByPipelineAsync(IPAddress.Loopback, "203.0.113.9", Proxies());
 
         Assert.Equal(Browser, actual);
     }
@@ -20,7 +20,7 @@ public sealed class ForwardedClientAddressTests
     [Fact]
     public async Task FromAKnownProxyByName_TheLastForwardedAddressIsTheClients()
     {
-        var actual = await Address(Proxy, "198.51.100.66, 203.0.113.9", Proxies(knownProxies: "proxy"));
+        var actual = await AddressSeenByPipelineAsync(Proxy, "198.51.100.66, 203.0.113.9", Proxies(knownProxies: "proxy"));
 
         Assert.Equal(Browser, actual);
     }
@@ -28,8 +28,8 @@ public sealed class ForwardedClientAddressTests
     [Fact]
     public async Task FromAKnownProxyByAddressOrNetwork_TheForwardedAddressIsTheClients()
     {
-        Assert.Equal(Browser, await Address(Proxy, "203.0.113.9", Proxies(knownProxies: "172.18.0.9")));
-        Assert.Equal(Browser, await Address(Proxy, "203.0.113.9", Proxies(knownNetworks: "172.18.0.0/16")));
+        Assert.Equal(Browser, await AddressSeenByPipelineAsync(Proxy, "203.0.113.9", Proxies(knownProxies: "172.18.0.9")));
+        Assert.Equal(Browser, await AddressSeenByPipelineAsync(Proxy, "203.0.113.9", Proxies(knownNetworks: "172.18.0.0/16")));
     }
 
     [Fact]
@@ -37,7 +37,7 @@ public sealed class ForwardedClientAddressTests
     {
         var stranger = IPAddress.Parse("192.0.2.10");
 
-        var actual = await Address(stranger, "203.0.113.9", Proxies(knownProxies: "proxy", knownNetworks: "172.18.0.0/16"));
+        var actual = await AddressSeenByPipelineAsync(stranger, "203.0.113.9", Proxies(knownProxies: "proxy", knownNetworks: "172.18.0.0/16"));
 
         Assert.Equal(stranger, actual);
     }
@@ -45,7 +45,7 @@ public sealed class ForwardedClientAddressTests
     [Fact]
     public async Task WithNoForwardedAddress_TheConnectionsIsKept()
     {
-        var actual = await Address(Proxy, null, Proxies(knownProxies: "proxy"));
+        var actual = await AddressSeenByPipelineAsync(Proxy, null, Proxies(knownProxies: "proxy"));
 
         Assert.Equal(Proxy, actual);
     }
@@ -55,7 +55,7 @@ public sealed class ForwardedClientAddressTests
     [InlineData("203.0.113.9, unknown")]
     public async Task AForwardedAddressThatIsNotOne_IsNotTaken(string forwarded)
     {
-        var actual = await Address(Proxy, forwarded, Proxies(knownProxies: "proxy"));
+        var actual = await AddressSeenByPipelineAsync(Proxy, forwarded, Proxies(knownProxies: "proxy"));
 
         Assert.Equal(Proxy, actual);
     }
@@ -66,7 +66,7 @@ public sealed class ForwardedClientAddressTests
     [InlineData("::ffff:203.0.113.9", "203.0.113.9")]
     public async Task AForwardedAddress_WithAPortOrCarriedInIPv6_IsTheAddress(string forwarded, string expected)
     {
-        var actual = await Address(Proxy, forwarded, Proxies(knownProxies: "proxy"));
+        var actual = await AddressSeenByPipelineAsync(Proxy, forwarded, Proxies(knownProxies: "proxy"));
 
         Assert.Equal(IPAddress.Parse(expected), actual);
     }
@@ -80,14 +80,14 @@ public sealed class ForwardedClientAddressTests
     [InlineData("http, https", "https")]
     public async Task FromAKnownProxy_TheForwardedSchemeIsTheRequests(string forwarded, string expected)
     {
-        Assert.Equal(expected, await Scheme(Proxy, forwarded, Proxies(knownProxies: "proxy")));
-        Assert.Equal(expected, await Scheme(IPAddress.Loopback, forwarded, Proxies()));
+        Assert.Equal(expected, await SchemeSeenByPipelineAsync(Proxy, forwarded, Proxies(knownProxies: "proxy")));
+        Assert.Equal(expected, await SchemeSeenByPipelineAsync(IPAddress.Loopback, forwarded, Proxies()));
     }
 
     [Fact]
     public async Task FromAKnownProxy_AForwardedHttp_IsTheRequestsOverAnHttpsConnection()
     {
-        Assert.Equal("http", await Scheme(Proxy, "http", Proxies(knownProxies: "proxy"), connection: "https"));
+        Assert.Equal("http", await SchemeSeenByPipelineAsync(Proxy, "http", Proxies(knownProxies: "proxy"), connection: "https"));
     }
 
     [Fact]
@@ -95,7 +95,7 @@ public sealed class ForwardedClientAddressTests
     {
         var stranger = IPAddress.Parse("192.0.2.10");
 
-        Assert.Equal("http", await Scheme(stranger, "https", Proxies(knownProxies: "proxy", knownNetworks: "172.18.0.0/16")));
+        Assert.Equal("http", await SchemeSeenByPipelineAsync(stranger, "https", Proxies(knownProxies: "proxy", knownNetworks: "172.18.0.0/16")));
     }
 
     [Theory]
@@ -105,7 +105,7 @@ public sealed class ForwardedClientAddressTests
     [InlineData("<script>")]
     public async Task AForwardedSchemeThatIsNotHttpOrHttps_IsNotTaken(string? forwarded)
     {
-        Assert.Equal("http", await Scheme(Proxy, forwarded, Proxies(knownProxies: "proxy")));
+        Assert.Equal("http", await SchemeSeenByPipelineAsync(Proxy, forwarded, Proxies(knownProxies: "proxy")));
     }
 
     [Fact]
@@ -142,10 +142,7 @@ public sealed class ForwardedClientAddressTests
             })
             .Build();
 
-    /// <summary>
-    /// The connection's address as the rest of the pipeline sees it.
-    /// </summary>
-    private static async Task<IPAddress?> Address(IPAddress peer, string? forwarded, TrustedProxies proxies)
+    private static async Task<IPAddress?> AddressSeenByPipelineAsync(IPAddress peer, string? forwarded, TrustedProxies proxies)
     {
         var http = new DefaultHttpContext();
         http.Connection.RemoteIpAddress = peer;
@@ -168,10 +165,7 @@ public sealed class ForwardedClientAddressTests
         return seen;
     }
 
-    /// <summary>
-    /// The request's scheme as the rest of the pipeline sees it, over a plain connection unless another is given.
-    /// </summary>
-    private static async Task<string?> Scheme(IPAddress peer, string? forwarded, TrustedProxies proxies, string connection = "http")
+    private static async Task<string?> SchemeSeenByPipelineAsync(IPAddress peer, string? forwarded, TrustedProxies proxies, string connection = "http")
     {
         var http = new DefaultHttpContext();
         http.Connection.RemoteIpAddress = peer;

@@ -3,7 +3,8 @@ using Microsoft.Extensions.Options;
 namespace Microsoft.Extensions.DependencyInjection;
 
 /// <summary>
-/// Refuses <see cref="MessagingOptions"/> that select more than one broker.
+/// Refuses <see cref="MessagingOptions"/> that select more than one broker, or that trust internal authorities for a broker
+/// not reached over TLS.
 /// </summary>
 internal sealed class MessagingOptionsValidator : IValidateOptions<MessagingOptions>
 {
@@ -24,6 +25,14 @@ internal sealed class MessagingOptionsValidator : IValidateOptions<MessagingOpti
                 $"Both {nameof(MessagingOptions.AzureServiceBusConnectionString)} and " +
                 $"{nameof(MessagingOptions.AzureServiceBusFullyQualifiedNamespace)} are configured; " +
                 "set the connection string for a shared access key or the namespace for a token credential, not both.");
+        }
+
+        if (options.TrustInternalAuthorities
+            && !(Uri.TryCreate(options.RabbitUri, UriKind.Absolute, out var rabbit) && rabbit.Scheme == "amqps"))
+        {
+            return ValidateOptionsResult.Fail(
+                $"{nameof(MessagingOptions.TrustInternalAuthorities)} is set, but {nameof(MessagingOptions.RabbitUri)} isn't an amqps address; " +
+                "set an amqps RabbitUri for a broker that serves a certificate from an internal authority.");
         }
 
         if (options.MaxLockRenewalDuration < TimeSpan.Zero)

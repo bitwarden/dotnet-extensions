@@ -6,9 +6,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Bitwarden.Server.Sdk.Authorization.Tests;
 
-/// <summary>
-/// Each extension adds its middleware to the pipeline.
-/// </summary>
 public sealed class CallerAuthorizationApplicationBuilderExtensionsTests
 {
     private static readonly Guid Organization = new("a0000000-0000-4000-8000-0000000000aa");
@@ -87,12 +84,12 @@ public sealed class CallerAuthorizationApplicationBuilderExtensionsTests
 
         Assert.Equal(StatusCodes.Status400BadRequest, refused.Response.StatusCode);
         Assert.Null(seen);
-        Assert.Equal(0, standing.Asked);
+        Assert.Equal(0, standing.MembershipLookups);
 
         await pipeline(PersonsRequest(services));
 
         Assert.Equal(OrganizationRole.Owner, seen?.Role);
-        Assert.Equal(1, standing.Asked);
+        Assert.Equal(1, standing.MembershipLookups);
     }
 
     [Fact]
@@ -155,16 +152,13 @@ public sealed class CallerAuthorizationApplicationBuilderExtensionsTests
         return http;
     }
 
-    /// <summary>
-    /// An owner of every organization, counting how often a person's membership is asked for.
-    /// </summary>
     private sealed class OwnerEverywhere : ICurrentStanding
     {
-        public int Asked { get; private set; }
+        public int MembershipLookups { get; private set; }
 
         public Task<MemberStanding?> MembershipAsync(Guid person, Guid organization, CancellationToken cancellationToken = default)
         {
-            Asked++;
+            MembershipLookups++;
             return Task.FromResult<MemberStanding?>(MemberStanding.Of(OrganizationRole.Owner));
         }
 

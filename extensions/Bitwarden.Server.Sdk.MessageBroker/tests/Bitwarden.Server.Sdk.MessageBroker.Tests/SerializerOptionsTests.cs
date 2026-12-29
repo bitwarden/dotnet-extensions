@@ -7,10 +7,6 @@ namespace Bitwarden.Server.Sdk.MessageBroker.Tests;
 [Collection("InMemory")]
 public class SerializerOptionsTests
 {
-    /// <summary>
-    /// Verifies that per-topic JsonSerializerOptions (e.g. a custom naming policy) are respected
-    /// for both serialization (publish) and deserialization (receive).
-    /// </summary>
     [Fact(Timeout = 60 * 1000)]
     public async Task PerTopicSerializerOptionsAreApplied()
     {
@@ -44,10 +40,6 @@ public class SerializerOptionsTests
         await host.StopAsync(TestContext.Current.CancellationToken);
     }
 
-    /// <summary>
-    /// Verifies that serializer options are scoped per topic — configuring "topic-a" does not
-    /// affect messages on "topic-b".
-    /// </summary>
     [Fact(Timeout = 60 * 1000)]
     public async Task SerializerOptionsAreIsolatedPerTopic()
     {
@@ -94,14 +86,8 @@ public class SerializerOptionsTests
         await host.StopAsync(TestContext.Current.CancellationToken);
     }
 
-    /// <summary>
-    /// Verifies that <see cref="IMessageSerializer"/> construction fails with
-    /// <see cref="InvalidOperationException"/> when the configured
-    /// <see cref="System.Text.Json.JsonSerializerOptions"/> has no <c>TypeInfoResolver</c>.
-    /// This path is exercised in AOT/trimming builds where reflection is disabled by default.
-    /// </summary>
     [Fact]
-    public void SerializerThrowsWhenTypeInfoResolverIsNull()
+    public void Serializer_OptionsWithoutATypeInfoResolver_Throws()
     {
         var services = new ServiceCollection();
         services.AddPublisher<MyItemPayload, MyItem>("test");

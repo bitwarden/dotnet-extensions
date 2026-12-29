@@ -3,10 +3,6 @@ using Microsoft.AspNetCore.Http;
 
 namespace Bitwarden.Server.Sdk.Authorization.Tests;
 
-/// <summary>
-/// Every refusal is written as the standard error document: its status, the code and title for that status, the
-/// detail, and the header that caused it when one did.
-/// </summary>
 public sealed class ErrorDocumentTests
 {
     private static async Task<(HttpContext Http, JsonElement Error)> WriteAsync(int status, string detail, string? header = null)

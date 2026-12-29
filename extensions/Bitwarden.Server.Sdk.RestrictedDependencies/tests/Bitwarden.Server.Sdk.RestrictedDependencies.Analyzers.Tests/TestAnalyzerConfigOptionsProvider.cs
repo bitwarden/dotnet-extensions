@@ -4,12 +4,6 @@ using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace Bitwarden.Server.Sdk.RestrictedDependencies.Analyzers.Tests;
 
-/// <summary>
-/// Stands in for the analyzer config a build makes compiler-visible: <paramref name="globalOptions"/>
-/// carries the build_property values, and <paramref name="fileOptions"/> the per-file item metadata
-/// that marks a baseline. Omitting <paramref name="fileOptions"/> reports nothing per file, which is
-/// what a real build does for a file it did not mark.
-/// </summary>
 internal sealed class TestAnalyzerConfigOptionsProvider(
     IReadOnlyDictionary<string, string> globalOptions,
     IReadOnlyDictionary<string, string>? fileOptions = null) : AnalyzerConfigOptionsProvider

@@ -7,10 +7,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Bitwarden.Server.Sdk.Authorization.Tests;
 
-/// <summary>
-/// An authentication or authorization failure answered as the standard error document, never a bare status; a success
-/// passed on to the operation.
-/// </summary>
 public sealed class AuthorizationResultHandlerTests
 {
     private static readonly AuthorizationPolicy Policy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build();
@@ -87,7 +83,7 @@ public sealed class AuthorizationResultHandlerTests
         var http = Request();
         var failure = AuthorizationFailure.Failed(
         [
-            new AuthorizationFailureReason(new OtherHandler(), "Widget 'Payroll' belongs to another team."),
+            new AuthorizationFailureReason(new AnotherPackagesHandler(), "Widget 'Payroll' belongs to another team."),
             new AuthorizationFailureReason(new AnyScopeHandler(new NoContext(), new TestServiceIdentity(isProductService: false)), "The 'vault.read' scope is required."),
         ]);
 
@@ -102,7 +98,7 @@ public sealed class AuthorizationResultHandlerTests
     {
         var http = Request();
         var failure = AuthorizationFailure.Failed(
-            [new AuthorizationFailureReason(new OtherHandler(), "Widget 'Payroll' belongs to another team.")]);
+            [new AuthorizationFailureReason(new AnotherPackagesHandler(), "Widget 'Payroll' belongs to another team.")]);
 
         await new AuthorizationResultHandler().HandleAsync(Unreached, http, Policy, PolicyAuthorizationResult.Forbid(failure));
 
@@ -131,10 +127,7 @@ public sealed class AuthorizationResultHandlerTests
         public Guid? ProviderId => null;
     }
 
-    /// <summary>
-    /// A service's own handler, whose reasons this package knows nothing of.
-    /// </summary>
-    private sealed class OtherHandler : IAuthorizationHandler
+    private sealed class AnotherPackagesHandler : IAuthorizationHandler
     {
         public Task HandleAsync(AuthorizationHandlerContext context) => Task.CompletedTask;
     }

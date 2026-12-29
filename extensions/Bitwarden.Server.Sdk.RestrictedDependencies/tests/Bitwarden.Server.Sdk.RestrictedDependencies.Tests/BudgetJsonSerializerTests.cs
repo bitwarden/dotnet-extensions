@@ -1,19 +1,11 @@
 namespace Bitwarden.Server.Sdk.RestrictedDependencies.Tests;
 
-/// <summary>
-/// The reader is hand-rolled because an analyzer cannot carry System.Text.Json, so its own failure
-/// paths are covered here rather than only through the baseline documents that use it.
-/// </summary>
 public class BudgetJsonSerializerTests
 {
-    /// <summary>
-    /// A baseline's root is always an object. Whitespace anywhere around a token must parse, so a
-    /// CRLF checkout reads the same as an LF one.
-    /// </summary>
     [Theory]
     [InlineData("{}", 0)]
     [InlineData("  \t\r\n { \"a\" : 1 }  \r\n ", 1)]
-    public void Parse_AcceptsAnObjectRootWithWhitespaceAnywhere(string json, int members) =>
+    public void Parse_AcceptsAnyWhitespaceAndEitherLineEnding(string json, int members) =>
         Assert.Equal(members, Assert.IsType<Dictionary<string, object?>>(BudgetJsonSerializer.Parse(json)).Count);
 
     [Theory]

@@ -1467,21 +1467,21 @@ public partial class DatabaseSetupGeneratorTests : IClassFixture<Database.Tests.
                         global::System.Reflection.IntrospectionExtensions.GetTypeInfo(typeof(global::Bit.SqliteMigrations.Migrations.SqliteFirst)),
                         static () => new global::Bit.SqliteMigrations.Migrations.SqliteFirst()),
             """,
-            EntriesFor(generated, "sqlite"));
+            GeneratedEntriesArray(generated, "sqlite"));
         Assert.Contains(
             "global::Bit.PostgresMigrations.Migrations.PostgresFirst",
-            EntriesFor(generated, "postgreSql"));
+            GeneratedEntriesArray(generated, "postgreSql"));
         Assert.Contains(
             "global::Bit.MySqlMigrations.Migrations.MySqlFirst",
-            EntriesFor(generated, "mySql"));
+            GeneratedEntriesArray(generated, "mySql"));
 
         Assert.Contains(
             "_sqliteSnapshot = new global::Bit.SqliteMigrations.Migrations.SqliteSnapshot();",
             generated);
 
         // Each migration only belongs to its own provider.
-        Assert.DoesNotContain("MySqlFirst", EntriesFor(generated, "sqlite"));
-        Assert.DoesNotContain("SqliteFirst", EntriesFor(generated, "mySql"));
+        Assert.DoesNotContain("MySqlFirst", GeneratedEntriesArray(generated, "sqlite"));
+        Assert.DoesNotContain("SqliteFirst", GeneratedEntriesArray(generated, "mySql"));
     }
 
     [Fact]
@@ -1573,12 +1573,7 @@ public partial class DatabaseSetupGeneratorTests : IClassFixture<Database.Tests.
         Assert.Contains("Microting.EntityFrameworkCore.MySql", diagnostic.GetMessage());
     }
 
-    /// <summary>
-    /// Stands in for Microting.EntityFrameworkCore.MySql, which can't be referenced beside Pomelo:
-    /// the two define the same types, which is the conflict BW0019 exists for. The generator
-    /// detects it by assembly name, and the generated code binds to the slice of Pomelo's API
-    /// declared here.
-    /// </summary>
+    // Pomelo and Microting define the same types, so the real package can't be referenced here.
     private static readonly Lazy<MetadataReference> MicrotingMySqlStub = new(() =>
     {
         var stub = CSharpCompilation.Create(
@@ -1784,9 +1779,6 @@ public partial class DatabaseSetupGeneratorTests : IClassFixture<Database.Tests.
         Assert.Equal(1L, await cmd.ExecuteScalarAsync(TestContext.Current.CancellationToken));
     }
 
-    /// <summary>
-    /// The compilation with the generated source added to it.
-    /// </summary>
     [Fact]
     public async Task MigratorBuild_Compiles()
     {
@@ -2114,9 +2106,6 @@ public partial class DatabaseSetupGeneratorTests : IClassFixture<Database.Tests.
     private static Task<int> InvokeCliAsync(Assembly generated, params string[] args)
         => InvokeCliAsync(generated, new StringWriter(), args);
 
-    /// <summary>
-    /// Runs the generated entry point, keeping its console output out of the test log.
-    /// </summary>
     private static async Task<int> InvokeCliAsync(Assembly generated, StringWriter output, params string[] args)
     {
         var program = generated.GetType("My.App.MyDatabaseMigrationProgram");
@@ -2138,9 +2127,6 @@ public partial class DatabaseSetupGeneratorTests : IClassFixture<Database.Tests.
         }
     }
 
-    /// <summary>
-    /// Registers the generated schema exactly as a consuming host would.
-    /// </summary>
     private static ServiceProvider BuildProviderFor(
         Assembly generated,
         DatabaseProvider databaseProvider,
@@ -2206,11 +2192,7 @@ public partial class DatabaseSetupGeneratorTests : IClassFixture<Database.Tests.
         return Assembly.Load(peStream.ToArray());
     }
 
-    /// <summary>
-    /// Everything the test host itself can load: the shared frameworks plus every package in the
-    /// dependency graph. A narrower set compiles the test source fine but leaves the generated code
-    /// short of references it legitimately uses, so its compilation can't be checked.
-    /// </summary>
+    // A narrower set compiles the test source but leaves the generated code short of references.
     private static IEnumerable<string> PlatformAssemblies
         => ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
             .Split(Path.PathSeparator)
@@ -2311,10 +2293,6 @@ public partial class DatabaseSetupGeneratorTests : IClassFixture<Database.Tests.
         new DefaultVerifier().EqualOrDiff(generatedSource, actual);
     }
 
-    /// <summary>
-    /// Runs the generator and returns what it reported, for cases where a diagnostic is the
-    /// expected output. <see cref="GenerateAsync"/> fails on any diagnostic.
-    /// </summary>
     private static async Task<ImmutableArray<Diagnostic>> GenerateDiagnosticsAsync(
         [StringSyntax("C#")] string source,
         string? scriptPrefix = null,
@@ -2437,10 +2415,7 @@ public partial class DatabaseSetupGeneratorTests : IClassFixture<Database.Tests.
         return singleGeneratedSource.SourceText.ToString();
     }
 
-    /// <summary>
-    /// Returns the body of a generated <c>_{provider}Entries</c> array.
-    /// </summary>
-    private static string EntriesFor(string generated, string provider)
+    private static string GeneratedEntriesArray(string generated, string provider)
     {
         var start = generated.IndexOf($"_{provider}Entries =", StringComparison.Ordinal);
         Assert.True(start >= 0, $"No _{provider}Entries array in generated source.");

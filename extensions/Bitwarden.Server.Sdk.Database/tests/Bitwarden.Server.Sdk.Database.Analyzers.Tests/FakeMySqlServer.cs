@@ -5,15 +5,6 @@ using MySqlConnector;
 
 namespace Bitwarden.Server.Sdk.Database.Analyzers.Tests;
 
-/// <summary>
-/// Just enough of a MySQL server for <c>ServerVersion.AutoDetect</c> to read its version: it sends
-/// the initial handshake, accepts whatever credentials come back, and answers each later command
-/// with OK. It counts the connections it accepts, which is how a test sees how often a server was
-/// asked its version.
-/// </summary>
-/// <remarks>
-/// Nothing is authenticated: the client's credential response is read and discarded.
-/// </remarks>
 internal sealed class FakeMySqlServer : IAsyncDisposable
 {
     // CLIENT_LONG_PASSWORD | CLIENT_CONNECT_WITH_DB | CLIENT_PROTOCOL_41 | CLIENT_TRANSACTIONS
@@ -30,7 +21,7 @@ internal sealed class FakeMySqlServer : IAsyncDisposable
     private readonly CancellationTokenSource _stop = new();
     private readonly Task _accepting;
     private int _connections;
-    private volatile bool _refuseConnections;
+    private volatile bool _closeBeforeHandshake;
 
     private FakeMySqlServer(string version)
     {
@@ -40,29 +31,16 @@ internal sealed class FakeMySqlServer : IAsyncDisposable
         _accepting = AcceptAsync();
     }
 
-    /// <summary>
-    /// Starts a server on a free loopback port that reports the given version.
-    /// </summary>
     public static FakeMySqlServer Start(string version = "8.4.0") => new(version);
 
-    /// <summary>
-    /// The number of connections accepted so far, refused ones included.
-    /// </summary>
-    public int Connections => Volatile.Read(ref _connections);
+    public int AcceptedConnections => Volatile.Read(ref _connections);
 
-    /// <summary>
-    /// While set, each connection is closed before the handshake, as a server that isn't ready yet
-    /// would, so the client's open fails.
-    /// </summary>
-    public bool RefuseConnections
+    public bool CloseBeforeHandshake
     {
-        get => _refuseConnections;
-        set => _refuseConnections = value;
+        get => _closeBeforeHandshake;
+        set => _closeBeforeHandshake = value;
     }
 
-    /// <summary>
-    /// A connection string for this server.
-    /// </summary>
     public string ConnectionString(string database, string user = "app") => new MySqlConnectionStringBuilder
     {
         Server = "127.0.0.1",
@@ -105,7 +83,7 @@ internal sealed class FakeMySqlServer : IAsyncDisposable
     {
         using (client)
         {
-            if (_refuseConnections)
+            if (_closeBeforeHandshake)
             {
                 return;
             }
@@ -113,7 +91,7 @@ internal sealed class FakeMySqlServer : IAsyncDisposable
             try
             {
                 var stream = client.GetStream();
-                await WritePacketAsync(stream, 0, Handshake());
+                await WritePacketAsync(stream, 0, ProtocolV10Handshake());
 
                 // The handshake response, whatever its credentials.
                 if (await ReadPacketAsync(stream) is not { } response)
@@ -135,10 +113,7 @@ internal sealed class FakeMySqlServer : IAsyncDisposable
         }
     }
 
-    /// <summary>
-    /// The protocol 10 initial handshake, offering mysql_native_password.
-    /// </summary>
-    private byte[] Handshake()
+    private byte[] ProtocolV10Handshake()
     {
         // The challenge the client answers. Fixed, since the answer is never checked.
         var challenge = Enumerable.Range(1, 20).Select(i => (byte)i).ToArray();

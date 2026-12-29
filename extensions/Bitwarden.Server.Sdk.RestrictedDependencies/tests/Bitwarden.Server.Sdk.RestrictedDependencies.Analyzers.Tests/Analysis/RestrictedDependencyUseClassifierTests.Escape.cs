@@ -124,11 +124,6 @@ public partial class RestrictedDependencyUseClassifierTests
         }
         """;
 
-    /// <summary>
-    /// A <c>Lazy&lt;T&gt;</c> parameter and a protected property are escapes rather than
-    /// injections, so the constructor that receives the dependency needs its own baseline row
-    /// wherever one exists; otherwise the injection would be reported too.
-    /// </summary>
     [Theory]
     [InlineData(NonConstructorParameter, null)]
     [InlineData(ReturnType, null)]
@@ -151,7 +146,7 @@ public partial class RestrictedDependencyUseClassifierTests
             ? []
             : [SampleProjectFixture.Site(DependencyUsageType.Injection, baselinedInjectionSite)];
 
-        await AnalyzerHarness.WithBaseline(baseline)
+        await AnalyzerHarness.WithServiceAndBaseline(baseline)
             .WithConsumer($$"""
                 using System;
                 using Test;
@@ -163,23 +158,18 @@ public partial class RestrictedDependencyUseClassifierTests
             .RunAsync();
     }
 
-    /// <summary>
-    /// The negative control for <see cref="PublicField"/>: the same field, made private, is
-    /// storage rather than a way out of the class, so it earns no BW0009 of its own and the
-    /// baselined constructor injection is the only row the consumer needs.
-    /// </summary>
     [Fact]
     public async Task PrivateBackingField_IsStorageNotEscape()
     {
-        await AnalyzerHarness.WithBaseline(SampleProjectFixture.Site(DependencyUsageType.Injection, SampleProjectFixture.ConsumerSite))
-            .WithConsumer(SampleProjectFixture.ConsumerPreamble + "}")
+        await AnalyzerHarness.WithServiceAndBaseline(SampleProjectFixture.Site(DependencyUsageType.Injection, SampleProjectFixture.ConsumerSite))
+            .WithConsumer(SampleProjectFixture.ConsumerWithOpenBody + "}")
             .RunAsync();
     }
 
     [Fact]
     public async Task BaseConstructorPassThrough_ReportsEscapeAtArgument()
     {
-        await AnalyzerHarness.WithBaseline(
+        await AnalyzerHarness.WithServiceAndBaseline(
                 SampleProjectFixture.Site(DependencyUsageType.Injection, BaseConsumerSite),
                 SampleProjectFixture.Site(DependencyUsageType.Injection, SampleProjectFixture.ConsumerSite))
             .WithConsumer("""
@@ -207,17 +197,10 @@ public partial class RestrictedDependencyUseClassifierTests
             .RunAsync();
     }
 
-    /// <summary>
-    /// The negative control for <see cref="BaseConstructorPassThrough_ReportsEscapeAtArgument"/>.
-    /// Roslyn models `: base(...)` and `: this(...)` the same way, but a `this(...)` chain hands
-    /// the dependency to no one: the constructor it chains to already counts the parameter as
-    /// injection, so counting the argument too would demand a baseline row for a use that is the
-    /// same one twice.
-    /// </summary>
     [Fact]
     public async Task ThisConstructorChain_IsNotAnEscape()
     {
-        await AnalyzerHarness.WithBaseline(SampleProjectFixture.Site(DependencyUsageType.Injection, SampleProjectFixture.ConsumerSite, count: 2))
+        await AnalyzerHarness.WithServiceAndBaseline(SampleProjectFixture.Site(DependencyUsageType.Injection, SampleProjectFixture.ConsumerSite, count: 2))
             .WithConsumer("""
                 using Test;
 
@@ -240,15 +223,10 @@ public partial class RestrictedDependencyUseClassifierTests
             .RunAsync();
     }
 
-    /// <summary>
-    /// Following a type parameter's constraints makes the walk cyclic, and
-    /// <c>T : IEquatable&lt;T&gt;</c> is the ordinary shape that closes the loop. It must
-    /// terminate rather than recurse until the stack goes.
-    /// </summary>
     [Fact]
     public async Task SelfReferentialConstraint_Terminates()
     {
-        await AnalyzerHarness.WithBaseline()
+        await AnalyzerHarness.WithServiceAndBaseline()
             .WithConsumer("""
                 using System;
                 using Test;

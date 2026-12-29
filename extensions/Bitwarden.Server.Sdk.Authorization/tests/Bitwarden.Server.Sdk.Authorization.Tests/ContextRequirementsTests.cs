@@ -1,8 +1,5 @@
 namespace Bitwarden.Server.Sdk.Authorization.Tests;
 
-/// <summary>
-/// The requirement carrying one operation's settled <see cref="AuthorizationAttribute"/> to its handler.
-/// </summary>
 public sealed class ContextRequirementsTests
 {
     [Fact]

@@ -7,10 +7,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Bitwarden.Server.Sdk.Database.Analyzers.Tests;
 
-/// <summary>
-/// SQL Server migrated by EF Core (<c>SqlServerMigrations = SqlServerMigrations.EfCore</c>), and
-/// contexts whose constructors take more than their options.
-/// </summary>
 public partial class DatabaseSetupGeneratorTests
 {
     [StringSyntax("C#")]

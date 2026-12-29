@@ -2,17 +2,12 @@ using Microsoft.CodeAnalysis.Testing;
 
 namespace Bitwarden.Server.Sdk.RestrictedDependencies.Analyzers.Tests.Diagnostics;
 
-/// <summary>
-/// Roslyn honors <c>[SuppressMessage]</c> for analyzer errors, so it silences the underlying
-/// BW0005. It is reported as BW0012, without a source location precisely so that the same
-/// attribute cannot silence it too.
-/// </summary>
 public class DiagnosticSuppressionScannerTests
 {
     [Fact]
     public async Task SuppressMessageAttribute_OfRatchetId_ReportsUnstructuredSuppression()
     {
-        await AnalyzerHarness.WithBaseline()
+        await AnalyzerHarness.WithServiceAndBaseline()
             .WithConsumer("""
                 using System.Diagnostics.CodeAnalysis;
                 using Test;
@@ -35,7 +30,7 @@ public class DiagnosticSuppressionScannerTests
     [Fact]
     public async Task SuppressMessageAttribute_OnAnAccessor_ReportsUnstructuredSuppression()
     {
-        await AnalyzerHarness.WithBaseline(SampleProjectFixture.Site(DependencyUsageType.Injection, SampleProjectFixture.ConsumerSite))
+        await AnalyzerHarness.WithServiceAndBaseline(SampleProjectFixture.Site(DependencyUsageType.Injection, SampleProjectFixture.ConsumerSite))
             .WithConsumer("""
                 using System.Diagnostics.CodeAnalysis;
                 using System.Threading.Tasks;
@@ -67,7 +62,7 @@ public class DiagnosticSuppressionScannerTests
     [Fact]
     public async Task SuppressMessageAttribute_OnAStaticConstructor_ReportsUnstructuredSuppression()
     {
-        await AnalyzerHarness.WithBaseline()
+        await AnalyzerHarness.WithServiceAndBaseline()
             .WithConsumer("""
                 using System.Diagnostics.CodeAnalysis;
 
@@ -89,7 +84,7 @@ public class DiagnosticSuppressionScannerTests
     [Fact]
     public async Task SuppressMessageAttribute_OnALocalFunction_ReportsUnstructuredSuppression()
     {
-        await AnalyzerHarness.WithBaseline()
+        await AnalyzerHarness.WithServiceAndBaseline()
             .WithConsumer("""
                 using System.Diagnostics.CodeAnalysis;
 
@@ -116,7 +111,7 @@ public class DiagnosticSuppressionScannerTests
     [Fact]
     public async Task SuppressMessageAttribute_OnAConstructorParameter_ReportsUnstructuredSuppression()
     {
-        await AnalyzerHarness.WithBaseline()
+        await AnalyzerHarness.WithServiceAndBaseline()
             .WithConsumer("""
                 using System.Diagnostics.CodeAnalysis;
                 using Test;
@@ -138,7 +133,7 @@ public class DiagnosticSuppressionScannerTests
     [Fact]
     public async Task SuppressMessageAttribute_OnAMethodParameter_ReportsUnstructuredSuppression()
     {
-        await AnalyzerHarness.WithBaseline()
+        await AnalyzerHarness.WithServiceAndBaseline()
             .WithConsumer("""
                 using System.Diagnostics.CodeAnalysis;
                 using Test;
@@ -160,7 +155,7 @@ public class DiagnosticSuppressionScannerTests
     [Fact]
     public async Task SuppressMessageAttribute_OnADelegateParameter_ReportsUnstructuredSuppression()
     {
-        await AnalyzerHarness.WithBaseline()
+        await AnalyzerHarness.WithServiceAndBaseline()
             .WithConsumer("""
                 using System.Diagnostics.CodeAnalysis;
                 using Test;
@@ -177,7 +172,7 @@ public class DiagnosticSuppressionScannerTests
     [Fact]
     public async Task SuppressMessageAttribute_OnAnIndexerParameter_ReportsUnstructuredSuppression()
     {
-        await AnalyzerHarness.WithBaseline()
+        await AnalyzerHarness.WithServiceAndBaseline()
             .WithConsumer("""
                 using System.Diagnostics.CodeAnalysis;
                 using Test;
@@ -201,7 +196,7 @@ public class DiagnosticSuppressionScannerTests
     [InlineData("module", ", Scope = \"member\", Target = \"M:Test.Consumer.#ctor(Test.IUserService)\"", "TestProject.dll")]
     public async Task GlobalSuppressMessage_OfRatchetId_ReportsUnstructuredSuppression(string target, string scope, string symbolName)
     {
-        await AnalyzerHarness.WithBaseline()
+        await AnalyzerHarness.WithServiceAndBaseline()
             .WithConsumer($$"""
                 using System.Diagnostics.CodeAnalysis;
                 using Test;
@@ -225,7 +220,7 @@ public class DiagnosticSuppressionScannerTests
     [Fact]
     public async Task SuppressMessageAttribute_OfOtherIds_ReportsNothing()
     {
-        await AnalyzerHarness.WithBaseline()
+        await AnalyzerHarness.WithServiceAndBaseline()
             .WithConsumer("""
                 using System.Diagnostics.CodeAnalysis;
 

@@ -30,7 +30,7 @@ internal sealed class RabbitQueueReceiver : IMessageReceiver
     /// </summary>
     public static string SubscriptionQueueName(string topic, string subscription) => $"{topic}.{subscription}";
 
-    public async IAsyncEnumerable<ReceivedMessage> ReceiveAsync([EnumeratorCancellation] CancellationToken cancellationToken)
+    public async IAsyncEnumerable<ReceivedMessage> ReceiveAsync(Action onSubscribed, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         // The host closing the connection during setup is a shutdown, not a broker failure.
         using var setupCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _connection.Closed);
@@ -87,6 +87,19 @@ internal sealed class RabbitQueueReceiver : IMessageReceiver
             return Task.CompletedTask;
         };
 
+        // RabbitMQ cancels a consumer whose queue is deleted and leaves the channel open, so no shutdown follows. The
+        // client raises this event for a closing channel too, which the shutdown handler deals with.
+        consumer.UnregisteredAsync += (_, _) =>
+        {
+            if (rabbitChannel.IsOpen)
+            {
+                brokerDisconnect = new Exception("The broker canceled the consumer.");
+                innerChannel.Writer.TryComplete();
+            }
+
+            return Task.CompletedTask;
+        };
+
         try
         {
             await rabbitChannel.BasicQosAsync(prefetchSize: 0, prefetchCount: 1, global: false, cancellationToken: setupCancellation.Token);
@@ -96,6 +109,8 @@ internal sealed class RabbitQueueReceiver : IMessageReceiver
         {
             yield break;
         }
+
+        onSubscribed();
 
         await foreach (var message in innerChannel.Reader.ReadAllAsync(cancellationToken))
         {

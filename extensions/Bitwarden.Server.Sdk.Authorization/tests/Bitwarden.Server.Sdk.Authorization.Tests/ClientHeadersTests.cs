@@ -3,10 +3,6 @@ using Microsoft.AspNetCore.Http;
 
 namespace Bitwarden.Server.Sdk.Authorization.Tests;
 
-/// <summary>
-/// What a client says about itself: its device type by number or name, header before claim; its device, claim before
-/// header; its version, and whether it is a prerelease.
-/// </summary>
 public sealed class ClientHeadersTests
 {
     private static HttpContext Request(params (string Name, string Value)[] headers)

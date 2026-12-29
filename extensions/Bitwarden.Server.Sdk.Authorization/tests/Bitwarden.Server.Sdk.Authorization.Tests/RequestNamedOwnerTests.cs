@@ -3,10 +3,6 @@ using Microsoft.AspNetCore.Http;
 
 namespace Bitwarden.Server.Sdk.Authorization.Tests;
 
-/// <summary>
-/// The organization or provider a product service's operation names, in its path or its body, answered only where the
-/// operation is declared to name one and the session names none.
-/// </summary>
 public sealed class RequestNamedOwnerTests
 {
     private static readonly Guid FromPath = new("a0000000-0000-4000-8000-0000000000aa");

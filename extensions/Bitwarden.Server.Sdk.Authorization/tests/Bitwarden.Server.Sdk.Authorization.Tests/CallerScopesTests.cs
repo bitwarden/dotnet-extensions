@@ -2,9 +2,6 @@ using System.Security.Claims;
 
 namespace Bitwarden.Server.Sdk.Authorization.Tests;
 
-/// <summary>
-/// Whether a caller's token carries a scope: one of its <c>scope</c> claims, exactly.
-/// </summary>
 public sealed class CallerScopesTests
 {
     private static ClaimsPrincipal Caller(params string[] scopes) =>

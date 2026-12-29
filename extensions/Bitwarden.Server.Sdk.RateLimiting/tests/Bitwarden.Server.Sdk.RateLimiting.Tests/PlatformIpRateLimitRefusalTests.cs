@@ -3,10 +3,6 @@ using Microsoft.AspNetCore.Http;
 
 namespace Bitwarden.Server.Sdk.RateLimiting.Tests;
 
-/// <summary>
-/// The platform's refusal body: a JSON error document naming the status already set, code
-/// <c>too-many-requests</c>, and the sentence as its detail.
-/// </summary>
 public sealed class PlatformIpRateLimitRefusalTests
 {
     [Theory]

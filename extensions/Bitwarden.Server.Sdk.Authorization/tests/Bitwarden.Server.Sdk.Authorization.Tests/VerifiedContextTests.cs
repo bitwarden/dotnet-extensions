@@ -2,10 +2,6 @@ using Bitwarden.Server.Sdk.Context;
 
 namespace Bitwarden.Server.Sdk.Authorization.Tests;
 
-/// <summary>
-/// A call's context as its context token says: a call straight from the service that asserted or delegated it
-/// unless the token's actor chain says otherwise.
-/// </summary>
 public sealed class VerifiedContextTests
 {
     private static readonly Guid Organization = new("0c000000-0000-4000-8000-00000000000c");

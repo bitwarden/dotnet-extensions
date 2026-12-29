@@ -2,10 +2,6 @@ using System.Diagnostics.CodeAnalysis;
 
 namespace Bitwarden.Server.Sdk.RestrictedDependencies.Analyzers.Tests.Rules;
 
-/// <summary>
-/// BW0015 for settings the attribute itself cannot mean. The diagnostic sits on the attribute, and
-/// every case is a build failure rather than a lowered guarantee.
-/// </summary>
 public class RestrictedTypeModelTests
 {
     private const string WidgetPath = "/repo/src/Core/IWidget.cs";
@@ -58,15 +54,10 @@ public class RestrictedTypeModelTests
             .RunAsync();
     }
 
-    /// <summary>
-    /// A member attribute is only ever read off a type that carries the attribute itself, so one
-    /// on an unmarked type's member governs nothing — even though the attribute's own
-    /// documentation offers it for "a type, or one of its members".
-    /// </summary>
     [Fact]
     public async Task MemberAttributeOnAnUnmarkedType_ReportsAttributeInvalidOnTheAttribute()
     {
-        await AnalyzerHarness.WithBaseline()
+        await AnalyzerHarness.WithServiceAndBaseline()
             .WithSource(WidgetPath, """
                 using Bitwarden.Server.Sdk.RestrictedDependencies;
 
@@ -81,11 +72,6 @@ public class RestrictedTypeModelTests
             .RunAsync();
     }
 
-    /// <summary>
-    /// GetMembers returns nested types beside the members. A nested type that carries the attribute
-    /// is a restricted type of its own, so a type-level setting on it is not a member override and
-    /// reports nothing.
-    /// </summary>
     [Fact]
     public async Task TypeLevelSettingOnANestedRestrictedType_ReportsNothing()
     {

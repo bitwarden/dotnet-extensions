@@ -5,18 +5,11 @@ using Microsoft.AspNetCore.Http;
 
 namespace Bitwarden.Server.Sdk.Authorization.Tests;
 
-/// <summary>
-/// Decides whether a caller satisfies an operation's settled <see cref="AuthorizationAttribute"/>: its scope, each
-/// context member, the caller's roles and permission, in that order, each refusal saying what was missing.
-/// </summary>
 public sealed class ContextRequirementsHandlerTests
 {
     private static readonly Guid Organization = new("0c000000-0000-4000-8000-00000000000c");
 
-    /// <summary>
-    /// What an operation demanding nothing beyond a token asks, so each test says only what it is about.
-    /// </summary>
-    private static AuthorizationAttribute Demands() => new()
+    private static AuthorizationAttribute NoDemands() => new()
     {
         Organization = ContextRequirement.Optional,
         User = ContextRequirement.Optional,
@@ -30,14 +23,14 @@ public sealed class ContextRequirementsHandlerTests
     private static async Task<AuthorizationHandlerContext> Handle(
         AuthorizationAttribute options,
         ClaimsPrincipal? caller = null,
-        StatedContext? context = null,
-        Role? role = null,
+        FakeContext? context = null,
+        FakeCallerRole? role = null,
         bool productService = false,
         object? resource = null)
     {
         var requirement = new ContextRequirements(options);
         var authorization = new AuthorizationHandlerContext([requirement], caller ?? Caller(), resource);
-        await new ContextRequirementsHandler(context ?? new StatedContext(), role ?? new Role(), new TestServiceIdentity(productService))
+        await new ContextRequirementsHandler(context ?? new FakeContext(), role ?? new FakeCallerRole(), new TestServiceIdentity(productService))
             .HandleAsync(authorization);
         return authorization;
     }
@@ -51,7 +44,7 @@ public sealed class ContextRequirementsHandlerTests
     [Fact]
     public async Task Handle_DemandsMet_Succeeds()
     {
-        var authorization = await Handle(Demands());
+        var authorization = await Handle(NoDemands());
 
         Assert.True(authorization.HasSucceeded);
     }
@@ -59,7 +52,7 @@ public sealed class ContextRequirementsHandlerTests
     [Fact]
     public async Task Handle_Anonymous_SucceedsWithoutAToken()
     {
-        var options = Demands();
+        var options = NoDemands();
         options.Anonymous = true;
         options.Scope = "vault.read";
         options.Organization = ContextRequirement.Required;
@@ -73,7 +66,7 @@ public sealed class ContextRequirementsHandlerTests
     [Fact]
     public async Task Handle_Unauthenticated_NeitherSucceedsNorFails()
     {
-        var authorization = await Handle(Demands(), new ClaimsPrincipal(new ClaimsIdentity([new Claim("scope", "vault.read")])));
+        var authorization = await Handle(NoDemands(), new ClaimsPrincipal(new ClaimsIdentity([new Claim("scope", "vault.read")])));
 
         Assert.False(authorization.HasSucceeded);
         Assert.False(authorization.HasFailed);
@@ -85,7 +78,7 @@ public sealed class ContextRequirementsHandlerTests
     [InlineData("Vault.Read", false)]
     public async Task Handle_Scope_MustBeHeldExactly(string held, bool admitted)
     {
-        var options = Demands();
+        var options = NoDemands();
         options.Scope = "vault.read";
 
         var authorization = await Handle(options, Caller(held));
@@ -100,7 +93,7 @@ public sealed class ContextRequirementsHandlerTests
     [Fact]
     public async Task Handle_EmptyScope_DemandsNone()
     {
-        var options = Demands();
+        var options = NoDemands();
         options.Scope = string.Empty;
 
         var authorization = await Handle(options, Caller());
@@ -167,10 +160,10 @@ public sealed class ContextRequirementsHandlerTests
     [InlineData(OrganizationRole.None, false)]
     public async Task Handle_OrganizationRole_AtLeastTheOneNamed(OrganizationRole held, bool admitted)
     {
-        var options = Demands();
+        var options = NoDemands();
         options.OrganizationRole = OrganizationRole.Admin;
 
-        var authorization = await Handle(options, role: new Role(held));
+        var authorization = await Handle(options, role: new FakeCallerRole(held));
 
         Assert.Equal(admitted, authorization.HasSucceeded);
         if (!admitted)
@@ -185,10 +178,10 @@ public sealed class ContextRequirementsHandlerTests
     [InlineData(ProviderRole.None, false)]
     public async Task Handle_ProviderRole_AtLeastTheOneNamed(ProviderRole held, bool admitted)
     {
-        var options = Demands();
+        var options = NoDemands();
         options.ProviderRole = ProviderRole.ServiceUser;
 
-        var authorization = await Handle(options, role: new Role(provider: held));
+        var authorization = await Handle(options, role: new FakeCallerRole(provider: held));
 
         Assert.Equal(admitted, authorization.HasSucceeded);
         if (!admitted)
@@ -202,10 +195,10 @@ public sealed class ContextRequirementsHandlerTests
     [InlineData(false)]
     public async Task Handle_Permission_MustBeHeld(bool held)
     {
-        var options = Demands();
+        var options = NoDemands();
         options.Permission = OrganizationPermission.ManageUsers;
 
-        var authorization = await Handle(options, role: new Role(granted: held ? OrganizationPermission.ManageUsers : null));
+        var authorization = await Handle(options, role: new FakeCallerRole(granted: held ? OrganizationPermission.ManageUsers : null));
 
         Assert.Equal(held, authorization.HasSucceeded);
         if (!held)
@@ -217,7 +210,7 @@ public sealed class ContextRequirementsHandlerTests
     [Fact]
     public async Task Handle_SeveralUnmet_RefusesForTheFirst()
     {
-        var options = Demands();
+        var options = NoDemands();
         options.Scope = "vault.read";
         options.Organization = ContextRequirement.Required;
         options.OrganizationRole = OrganizationRole.Owner;
@@ -230,13 +223,13 @@ public sealed class ContextRequirementsHandlerTests
     [Fact]
     public async Task Handle_OrganizationCredential_HoldsTheDeclaredScopeAndNeedsNoPerson()
     {
-        var options = Demands();
+        var options = NoDemands();
         options.Scope = "vault.read";
         options.User = ContextRequirement.Required;
-        var (credential, http) = OrganizationCredential("api.organization", "api.organization");
+        var (credential, http) = RequestWithOrganizationCredential("api.organization", "api.organization");
 
         var authorization = await Handle(
-            options, credential, new StatedContext(organization: Organization), productService: true, resource: http);
+            options, credential, new FakeContext(organization: Organization), productService: true, resource: http);
 
         Assert.True(authorization.HasSucceeded);
     }
@@ -244,12 +237,12 @@ public sealed class ContextRequirementsHandlerTests
     [Fact]
     public async Task Handle_OrganizationCredential_WithoutTheDeclaredScope_Fails()
     {
-        var options = Demands();
+        var options = NoDemands();
         options.Scope = "vault.read";
-        var (credential, http) = OrganizationCredential("api.organization", "vault.read");
+        var (credential, http) = RequestWithOrganizationCredential("api.organization", "vault.read");
 
         var authorization = await Handle(
-            options, credential, new StatedContext(organization: Organization), productService: true, resource: http);
+            options, credential, new FakeContext(organization: Organization), productService: true, resource: http);
 
         Assert.Equal("The 'api.organization' scope is required.", Refusal(authorization));
     }
@@ -257,12 +250,12 @@ public sealed class ContextRequirementsHandlerTests
     [Fact]
     public async Task Handle_OrganizationCredential_AtADomainService_IsNotRecognised()
     {
-        var options = Demands();
+        var options = NoDemands();
         options.Scope = "vault.read";
-        var (credential, http) = OrganizationCredential("api.organization", "api.organization");
+        var (credential, http) = RequestWithOrganizationCredential("api.organization", "api.organization");
 
         var authorization = await Handle(
-            options, credential, new StatedContext(organization: Organization), productService: false, resource: http);
+            options, credential, new FakeContext(organization: Organization), productService: false, resource: http);
 
         Assert.Equal("The 'vault.read' scope is required.", Refusal(authorization));
     }
@@ -270,12 +263,12 @@ public sealed class ContextRequirementsHandlerTests
     [Fact]
     public async Task Handle_OrganizationCredential_WithoutTheRequestAsResource_IsNotRecognised()
     {
-        var options = Demands();
+        var options = NoDemands();
         options.Scope = "vault.read";
-        var (credential, _) = OrganizationCredential("api.organization", "api.organization");
+        var (credential, _) = RequestWithOrganizationCredential("api.organization", "api.organization");
 
         var authorization = await Handle(
-            options, credential, new StatedContext(organization: Organization), productService: true, resource: null);
+            options, credential, new FakeContext(organization: Organization), productService: true, resource: null);
 
         Assert.Equal("The 'vault.read' scope is required.", Refusal(authorization));
     }
@@ -285,7 +278,7 @@ public sealed class ContextRequirementsHandlerTests
     {
         var caller = new ClaimsPrincipal(new ClaimsIdentity([new Claim("scope", "vault.read")], "Cookies"));
 
-        var authorization = await Handle(Demands(), caller);
+        var authorization = await Handle(NoDemands(), caller);
 
         Assert.False(authorization.HasSucceeded);
         Assert.False(authorization.HasFailed);
@@ -297,7 +290,7 @@ public sealed class ContextRequirementsHandlerTests
         var http = PersonsSession();
 
         var authorization = await Handle(
-            Demands(), http.User, new StatedContext(organization: Organization), productService: true, resource: http);
+            NoDemands(), http.User, new FakeContext(organization: Organization), productService: true, resource: http);
 
         Assert.Equal(
             "The caller's current standing in what their session names wasn't resolved.", Refusal(authorization));
@@ -310,7 +303,7 @@ public sealed class ContextRequirementsHandlerTests
         http.Features.Set(CallerStanding.Nothing);
 
         var authorization = await Handle(
-            Demands(), http.User, new StatedContext(organization: Organization), productService: true, resource: http);
+            NoDemands(), http.User, new FakeContext(organization: Organization), productService: true, resource: http);
 
         Assert.True(authorization.HasSucceeded);
     }
@@ -321,7 +314,7 @@ public sealed class ContextRequirementsHandlerTests
         var http = PersonsSession();
 
         var authorization = await Handle(
-            Demands(), http.User, new StatedContext(organization: Organization), productService: false, resource: http);
+            NoDemands(), http.User, new FakeContext(organization: Organization), productService: false, resource: http);
 
         Assert.True(authorization.HasSucceeded);
     }
@@ -332,15 +325,11 @@ public sealed class ContextRequirementsHandlerTests
         var http = PersonsSession(endpoint: false);
 
         var authorization = await Handle(
-            Demands(), http.User, new StatedContext(organization: Organization), productService: true, resource: http);
+            NoDemands(), http.User, new FakeContext(organization: Organization), productService: true, resource: http);
 
         Assert.True(authorization.HasSucceeded);
     }
 
-    /// <summary>
-    /// A person's session for an organization, as a product service receives it, calling an operation unless a case
-    /// says otherwise.
-    /// </summary>
     private static DefaultHttpContext PersonsSession(bool endpoint = true)
     {
         var http = new DefaultHttpContext
@@ -357,31 +346,27 @@ public sealed class ContextRequirementsHandlerTests
         return http;
     }
 
-    private static (AuthorizationAttribute Options, StatedContext Context) Context(
+    private static (AuthorizationAttribute Options, FakeContext Context) Context(
         string member, ContextRequirement requirement, bool present)
     {
-        var options = Demands();
+        var options = NoDemands();
         var named = present ? Guid.NewGuid() : (Guid?)null;
 
         switch (member)
         {
             case "organization":
                 options.Organization = requirement;
-                return (options, new StatedContext(organization: named));
+                return (options, new FakeContext(organization: named));
             case "user":
                 options.User = requirement;
-                return (options, new StatedContext(user: named));
+                return (options, new FakeContext(user: named));
             default:
                 options.Provider = requirement;
-                return (options, new StatedContext(provider: named));
+                return (options, new FakeContext(provider: named));
         }
     }
 
-    /// <summary>
-    /// An organization's API key token, as the server's Identity issues it (an organization, no person), calling an
-    /// operation that accepts one.
-    /// </summary>
-    private static (ClaimsPrincipal Caller, HttpContext Http) OrganizationCredential(string declared, string held)
+    private static (ClaimsPrincipal Caller, HttpContext Http) RequestWithOrganizationCredential(string declared, string held)
     {
         var caller = new ClaimsPrincipal(new ClaimsIdentity(
             [
@@ -399,10 +384,7 @@ public sealed class ContextRequirementsHandlerTests
         return (caller, http);
     }
 
-    /// <summary>
-    /// What a request names.
-    /// </summary>
-    private sealed class StatedContext(Guid? organization = null, Guid? user = null, Guid? provider = null) : IContext
+    private sealed class FakeContext(Guid? organization = null, Guid? user = null, Guid? provider = null) : IContext
     {
         public Guid? OrganizationId => organization;
 
@@ -411,10 +393,7 @@ public sealed class ContextRequirementsHandlerTests
         public Guid? ProviderId => provider;
     }
 
-    /// <summary>
-    /// What the caller's session lets them do.
-    /// </summary>
-    private sealed class Role(
+    private sealed class FakeCallerRole(
         OrganizationRole organization = OrganizationRole.None,
         ProviderRole provider = ProviderRole.None,
         OrganizationPermission? granted = null) : ICallerRole

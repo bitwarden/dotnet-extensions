@@ -4,10 +4,25 @@
 infrastructure for services that use `Bitwarden.Server.Sdk.MessageBroker`. Application developers
 can skip this document — the in-memory channel backend used during development needs no setup.
 
+## Supported brokers
+
+MessageBroker supports two brokers, chosen through configuration: Azure Service Bus and RabbitMQ.
+Services don't depend on which one is in use.
+
+| Deployment | Default broker    | Can instead use   |
+| ---------- | ----------------- | ----------------- |
+| Cloud      | Azure Service Bus | Nothing else      |
+| Self-host  | RabbitMQ 4.3.6    | Azure Service Bus |
+
+Topics, queues and subscriptions must exist before the services start. With a broker other than the
+default, the operator sets them up from the release's broker topology before each upgrade. A service
+that finds them missing stops at startup and names what is missing.
+
+## Provisioning
+
 The library does not provision broker topology. The exchanges, queues, topics, subscriptions, and
 related filters and policies must be declared on the broker before the application starts —
-typically as part of the broker container's bootstrap or via infrastructure-as-code (Terraform,
-Pulumi, broker-specific CLIs).
+typically as part of the broker container's bootstrap or via infrastructure-as-code.
 
 A broker topic carries messages from many payload families. Publishers stamp every outgoing message with
 their family wire name (`IPayloadWireName<TPayload>.WireName`) so subscriptions can bind or filter
@@ -35,6 +50,66 @@ flowchart LR
 
 Every queue and subscription has a delivery limit. A message that reaches it, or that the
 service sets aside, goes to a dead-letter queue rather than back to the service.
+
+## Checking the topology at startup
+
+Once a service first reaches its broker, it checks that the topology its registrations need exists,
+from the same requirements listed under
+[Collecting a service's topology](#collecting-a-services-topology). If anything is missing, it logs
+one critical message naming each missing object and stops with exit code 1. A broker that can't be
+reached doesn't stop it: it logs a warning and checks again until the broker answers. Set
+`VerifyTopologyAtStartup` to `false` to turn the check off.
+
+The check needs no rights beyond those the service already has (see
+[Users and permissions](#users-and-permissions) and
+[Access with a managed identity](#access-with-a-managed-identity)):
+
+- **RabbitMQ:** a passive declare of each of its topic exchanges, its subscription queues
+  (`{topic}.{subscription}`), its command queue and the exchange of each command queue it sends to.
+  A passive declare needs only the read or write right on the object, not configure. RabbitMQ
+  refuses one on an object the user has no rights to, whether or not it exists, so the check reports
+  such an object as missing or not permitted. It doesn't check bindings or policies.
+- **Azure Service Bus:** a peek at each of its subscriptions and its command queue, which needs only
+  the receive rights it has. Its topics and the queues it only sends to can't be checked without the
+  Manage right, which no service should have; a missing one shows up as sends that fail with
+  `BrokerUnavailableException`.
+
+## Collecting a service's topology
+
+Each registration declares what it needs through `Bitwarden.Server.Sdk.Infrastructure`, so the
+topology can be collected from a service's startup (with `Bitwarden.Server.Sdk.Infrastructure.Testing`)
+and provisioned from that list rather than written by hand. The kinds are constants on
+`MessagingRequirements`:
+
+| Kind                      | Declared by                | Properties                         | Provision                                                       |
+| ------------------------- | -------------------------- | ---------------------------------- | --------------------------------------------------------------- |
+| `messaging-topic`         | `AddPublisher`             | `topic`                            | The topic, owned by this service                                |
+| `messaging-publish`       | `AddPublisher`             | `topic`, `family`                  | Send rights on the topic                                        |
+| `messaging-subscription`  | `AddSubscriber` and the consumers built on it | `topic`, `subscription`, `family` | The subscription, filtered or bound to the family, and receive rights on it |
+| `messaging-command-queue` | `AddCommandConsumer`       | `queue`                            | The queue, owned by this service, and receive rights on it      |
+| `messaging-command-consume` | `AddCommandConsumer`     | `queue`, `family`                  | Nothing; lets provisioning check senders against what the queue accepts |
+| `messaging-command-send`  | `AddCommandSender`         | `queue`, `family`                  | Send rights on the receiving service's queue (on RabbitMQ, write on the queue's own exchange) |
+
+None of them carries a connection string or key.
+
+Provisioning collects every service's list and checks it before granting anything:
+
+- **One owner per topic and per queue.** Each topic appears under `messaging-topic`, and each queue
+  under `messaging-command-queue`, for exactly one service. Fail if two services claim the same
+  one: a non-owner could publish another service's events or read its commands.
+- **One owner per subscription.** Each topic and subscription pair appears under
+  `messaging-subscription` for exactly one service, and its topic has an owner under
+  `messaging-topic`. Fail otherwise: two services on one subscription would take each other's
+  messages.
+- **No two declarations make the same broker object.** Fail if two declarations of any kinds produce
+  the same broker name, dead-letter exchanges and queues included. On RabbitMQ everything shares one
+  name space (a topic's exchange is `{topic}`, a subscription's queue `{topic}.{subscription}`, a
+  command queue and its exchange both `{queue}`), so the subscription `vault` on the topic
+  `notification` and the command queue `notification.vault` would be the same queue.
+- **Send rights only where declared.** Grant send rights on a topic only to its owner, and on a
+  queue only to the services that declare `messaging-command-send` for it.
+- **Senders match consumers.** Each `messaging-command-send` should name a family the queue's owner
+  declares under `messaging-command-consume`; a command nobody consumes is dead-lettered at runtime.
 
 ## Azure Service Bus
 
@@ -105,11 +180,10 @@ RabbitMQ counts toward the limit and in the `x-delivery-count` header that becom
 `Envelope.DeliveryCount`.
 
 Policies must be used rather than queue arguments because quorum queue arguments cannot be
-changed on an existing queue. See the RabbitMQ documentation on
-[quorum queue poison-message handling](https://www.rabbitmq.com/docs/quorum-queues#poison-message-handling)
-and [policies](https://www.rabbitmq.com/docs/policies) for the full command reference, and
-`management.load_definitions` for declarative bootstrap via a `definitions.json` file loaded
-at broker startup.
+changed on an existing queue. Declare the topology in a `definitions.json` file and import it when
+the broker starts with `load_definitions` (see the RabbitMQ documentation on
+[definitions](https://www.rabbitmq.com/docs/definitions) and
+[quorum queue poison-message handling](https://www.rabbitmq.com/docs/quorum-queues#poison-message-handling)).
 
 ### What RabbitMQ needs for one topic
 
@@ -137,35 +211,70 @@ services.AddSubscriber<UserDeletedPayload, UserDeleted>("user-events", "organiza
 ```
 
 where `UserCreatedPayload.WireName` is `"user.created"` and `UserDeletedPayload.WireName` is
-`"user.deleted"`. Declare the topology with `rabbitmqadmin` and `rabbitmqctl`:
+`"user.deleted"`. Its topology, as `definitions.json`:
 
-```bash
-# One topic exchange carries both families.
-rabbitmqadmin exchanges declare --name "user-events" --type "topic" --durable true
+- one topic exchange carries both families;
+- one quorum queue per subscription, bound with its family's wire name as routing key;
+- a dead-letter exchange and queue, whose names must not match a subscription queue's policy, or the
+  policy would apply to the dead-letter queue too and cycle its messages back through it;
+- one policy per subscription queue, matching its name exactly. A `delivery-limit` of 9 dead-letters
+  a message after its tenth delivery.
 
-# One queue per subscription, each bound with its family's wire name as routing key.
-rabbitmqadmin queues declare --name "user-events.vault" --type "quorum" --durable true
-rabbitmqadmin bindings declare --source "user-events" \
-  --destination-type "queue" --destination "user-events.vault" --routing-key "user.created"
+The file declares the virtual host it uses, because RabbitMQ creates neither its default virtual host
+nor its default user when definitions are imported at startup. It declares no users or permissions:
+see [Users and permissions](#users-and-permissions).
 
-rabbitmqadmin queues declare --name "user-events.organizations" --type "quorum" --durable true
-rabbitmqadmin bindings declare --source "user-events" \
-  --destination-type "queue" --destination "user-events.organizations" --routing-key "user.deleted"
-
-# Dead-letter exchange and queue. The names must not match the policy pattern
-# below, which would otherwise re-apply the dead-letter policy to the dead-letter
-# queue and cycle its messages back through itself.
-rabbitmqadmin exchanges declare --name "dead-letter.user-events" --type "fanout" --durable true
-rabbitmqadmin queues declare --name "dead-letter.user-events" --type "quorum" --durable true
-rabbitmqadmin bindings declare --source "dead-letter.user-events" \
-  --destination-type "queue" --destination "dead-letter.user-events"
-
-# Policy applying delivery-limit, dead-letter-exchange, dead-letter-strategy, and
-# overflow to the user-events.* subscription queues.
-rabbitmqctl set_policy user-events-subscriptions "^user-events\." \
-  '{"delivery-limit":10,"dead-letter-exchange":"dead-letter.user-events","dead-letter-strategy":"at-least-once","overflow":"reject-publish"}' \
-  --apply-to quorum_queues
+```json
+{
+  "vhosts": [
+    { "name": "/" }
+  ],
+  "exchanges": [
+    { "name": "user-events", "vhost": "/", "type": "topic", "durable": true, "auto_delete": false, "internal": false, "arguments": {} },
+    { "name": "dead-letter.user-events", "vhost": "/", "type": "fanout", "durable": true, "auto_delete": false, "internal": false, "arguments": {} }
+  ],
+  "queues": [
+    { "name": "user-events.vault", "vhost": "/", "durable": true, "auto_delete": false, "arguments": { "x-queue-type": "quorum" } },
+    { "name": "user-events.organizations", "vhost": "/", "durable": true, "auto_delete": false, "arguments": { "x-queue-type": "quorum" } },
+    { "name": "dead-letter.user-events", "vhost": "/", "durable": true, "auto_delete": false, "arguments": { "x-queue-type": "quorum" } }
+  ],
+  "bindings": [
+    { "source": "user-events", "vhost": "/", "destination": "user-events.vault", "destination_type": "queue", "routing_key": "user.created", "arguments": {} },
+    { "source": "user-events", "vhost": "/", "destination": "user-events.organizations", "destination_type": "queue", "routing_key": "user.deleted", "arguments": {} },
+    { "source": "dead-letter.user-events", "vhost": "/", "destination": "dead-letter.user-events", "destination_type": "queue", "routing_key": "", "arguments": {} }
+  ],
+  "policies": [
+    {
+      "vhost": "/", "name": "user-events.vault", "pattern": "^user-events\\.vault$", "apply-to": "queues", "priority": 0,
+      "definition": { "delivery-limit": 9, "dead-letter-exchange": "dead-letter.user-events", "dead-letter-strategy": "at-least-once", "overflow": "reject-publish" }
+    },
+    {
+      "vhost": "/", "name": "user-events.organizations", "pattern": "^user-events\\.organizations$", "apply-to": "queues", "priority": 0,
+      "definition": { "delivery-limit": 9, "dead-letter-exchange": "dead-letter.user-events", "dead-letter-strategy": "at-least-once", "overflow": "reject-publish" }
+    }
+  ]
+}
 ```
+
+### Users and permissions
+
+Give each service its own broker user, with only the rights its registrations declare (see
+[Collecting a service's topology](#collecting-a-services-topology)):
+
+- **configure:** none (`^$`). Services declare nothing; provisioning does.
+- **write:** its own topic exchanges, and the exchanges of the command queues it sends to.
+- **read:** its own subscription queues and its own command queue.
+
+RabbitMQ checks these as regular expressions over resource names, so anchor them and escape the
+dots in names (`^user-events$`, `^notification\.commands$`).
+
+Remove the default `guest` user, or at least change its password and limit it: the official image
+accepts `guest` from outside the container. A service sharing one administrator login can publish to
+any queue and read any other service's messages, whatever the rules above say.
+
+Keep users and their credentials out of the topology file that ships with a release or sits in a
+repository: create them from a secret store, or through the management API when deploying. A
+`password_hash` in a definitions file is a credential, and so is the `RabbitUri` a service is given.
 
 ### Command queues (RabbitMQ)
 
@@ -191,4 +300,3 @@ sender's user needs `write` on `^{queue}$` for each queue it sends to, and the r
 `read` on its own queue. The permissions are regular expressions, so escape the dots in a queue's
 name (`^notification\.commands$`). Don't grant service users `write` on the default exchange
 (`amq.default`): it reaches every queue in the virtual host.
-

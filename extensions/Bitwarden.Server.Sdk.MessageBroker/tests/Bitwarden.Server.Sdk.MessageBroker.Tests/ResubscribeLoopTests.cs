@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Time.Testing;
@@ -26,7 +27,9 @@ public class ResubscribeLoopTests
     }
 
     private Task RunAsync(Func<Action, CancellationToken, Task> receiveAsync, CancellationToken stoppingToken) =>
-        ResubscribeLoop.RunAsync(receiveAsync, _logger, "topic/subscription", _time, stoppingToken);
+        ResubscribeLoop.RunAsync(
+            (_, onMessage, token) => receiveAsync(onMessage, token), _logger, "topic/subscription",
+            new SubscriptionReadiness(), _time, stoppingToken);
 
     [Fact]
     public async Task EachFailureInARowDoublesTheWait_UpToThirtySeconds()
@@ -68,6 +71,41 @@ public class ResubscribeLoopTests
         }
 
         Assert.Equal([TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(1)], Waits().Take(3));
+        await stopping.CancelAsync();
+        await loop.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task StreamThatFailsAfterSubscribing_IsReportedFailingUntilItSubscribesAgain()
+    {
+        using var stopping = new CancellationTokenSource();
+        var readiness = new SubscriptionReadiness();
+        readiness.Expect("topic/subscription");
+        var attempts = 0;
+        var subscribedAgain = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var loop = ResubscribeLoop.RunAsync(
+            async (onSubscribed, _, token) =>
+            {
+                onSubscribed();
+                if (++attempts == 1)
+                {
+                    throw new InvalidOperationException("broker gone");
+                }
+
+                subscribedAgain.SetResult();
+                await Task.Delay(Timeout.Infinite, token);
+            },
+            _logger, "topic/subscription", readiness, _time, stopping.Token);
+
+        await WaitForWaitsAsync(1);
+        var failing = readiness.Check();
+        Assert.Equal(HealthStatus.Degraded, failing.Status);
+        Assert.Equal("'topic/subscription' cannot receive from the message broker, and is trying again.", failing.Description);
+
+        _time.Advance(ResubscribeLoop.InitialDelay);
+        await subscribedAgain.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.Equal(HealthStatus.Healthy, readiness.Check().Status);
+
         await stopping.CancelAsync();
         await loop.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
     }

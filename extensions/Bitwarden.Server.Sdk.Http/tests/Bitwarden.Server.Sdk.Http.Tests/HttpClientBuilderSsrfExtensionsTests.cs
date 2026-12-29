@@ -9,10 +9,6 @@ using Microsoft.Extensions.Hosting;
 
 namespace Bitwarden.Server.Sdk.Http.Tests;
 
-/// <summary>
-/// <see cref="HttpClientBuilderSsrfExtensions.AddCloudSsrfProtection"/> guards a client in the cloud and leaves a
-/// self-hosted install's as it was, so a self-hosted install can reach an identity provider on its own network.
-/// </summary>
 public sealed class HttpClientBuilderSsrfExtensionsTests
 {
     private static HttpClient Client(bool selfHosted, HttpMessageHandler? primary = null)
@@ -121,15 +117,15 @@ public sealed class HttpClientBuilderSsrfExtensionsTests
     {
         using var server = new ScriptedServer("HTTP/1.1 302 Found\r\nLocation: http://169.254.169.254/latest/meta-data/");
         var network = new FakeNetwork(server);
-        var services = Services(network);
+        var services = ServicesOnNetwork(network);
         services.AddHttpClient("test")
             .AddSsrfProtection()
-            .ConfigurePrimaryHttpMessageHandler(() => network.Handler());
+            .ConfigurePrimaryHttpMessageHandler(() => network.UnguardedHandler());
         var client = services.BuildServiceProvider().GetRequiredService<IHttpClientFactory>().CreateClient("test");
 
         await Assert.ThrowsAsync<SsrfProtectionException>(
             () => client.GetAsync("http://8.8.8.8/start", TestContext.Current.CancellationToken));
-        Assert.Single(server.Requests);
+        Assert.Single(server.RequestHeads);
     }
 
     // A handler the client adds, after the guard or under every client's guard, runs once for each request the caller
@@ -141,15 +137,15 @@ public sealed class HttpClientBuilderSsrfExtensionsTests
     {
         using var server = new ScriptedServer("HTTP/1.1 302 Found\r\nLocation: http://1.1.1.1/next");
         var network = new FakeNetwork(server);
-        var services = Services(network);
+        var services = ServicesOnNetwork(network);
         if (guardedByTheDefaults)
         {
             services.ConfigureHttpClientDefaults(defaults => defaults.AddSsrfProtection());
-            services.AddHttpClient("test").AddHttpMessageHandler(() => new Bearer());
+            services.AddHttpClient("test").AddHttpMessageHandler(() => new BearerTokenHandler());
         }
         else
         {
-            services.AddHttpClient("test").AddSsrfProtection().AddHttpMessageHandler(() => new Bearer());
+            services.AddHttpClient("test").AddSsrfProtection().AddHttpMessageHandler(() => new BearerTokenHandler());
         }
 
         var client = services.BuildServiceProvider().GetRequiredService<IHttpClientFactory>().CreateClient("test");
@@ -157,8 +153,8 @@ public sealed class HttpClientBuilderSsrfExtensionsTests
         using var response = await client.GetAsync("http://8.8.8.8/start", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Contains("Authorization: Bearer SECRET-TOKEN\n", server.Requests[0], StringComparison.Ordinal);
-        Assert.DoesNotContain("Authorization", server.Requests[1], StringComparison.Ordinal);
+        Assert.Contains("Authorization: Bearer SECRET-TOKEN\n", server.RequestHeads[0], StringComparison.Ordinal);
+        Assert.DoesNotContain("Authorization", server.RequestHeads[1], StringComparison.Ordinal);
     }
 
     // Two names on one address (a shared CDN, say) keep their cookies apart: the client keeps none, so a cookie one
@@ -170,7 +166,7 @@ public sealed class HttpClientBuilderSsrfExtensionsTests
     {
         using var server = new ScriptedServer("HTTP/1.1 200 OK\r\nSet-Cookie: session=victim-secret");
         var network = new FakeNetwork(server, ("victim-idp.example", ["93.184.216.34"]), ("attacker.example", ["93.184.216.34"]));
-        var services = Services(network, proxied ? new WebProxy("http://proxy.test:3128") : null);
+        var services = ServicesOnNetwork(network, proxied ? new WebProxy("http://proxy.test:3128") : null);
         services.AddHttpClient("test").AddSsrfProtection();
         var client = services.BuildServiceProvider().GetRequiredService<IHttpClientFactory>().CreateClient("test");
 
@@ -178,8 +174,8 @@ public sealed class HttpClientBuilderSsrfExtensionsTests
         (await client.GetAsync("http://attacker.example/", TestContext.Current.CancellationToken)).Dispose();
         (await client.GetAsync("http://victim-idp.example/", TestContext.Current.CancellationToken)).Dispose();
 
-        Assert.Equal(3, server.Requests.Count);
-        Assert.All(server.Requests, request => Assert.DoesNotContain("Cookie", request, StringComparison.Ordinal));
+        Assert.Equal(3, server.RequestHeads.Count);
+        Assert.All(server.RequestHeads, request => Assert.DoesNotContain("Cookie", request, StringComparison.Ordinal));
     }
 
     // A client guarded by every client's defaults and by its own registration has one guard, and follows a redirect
@@ -190,7 +186,7 @@ public sealed class HttpClientBuilderSsrfExtensionsTests
     {
         using var server = new ScriptedServer("HTTP/1.1 302 Found\r\nLocation: http://1.1.1.1/final");
         var network = new FakeNetwork(server);
-        var services = Services(network);
+        var services = ServicesOnNetwork(network);
         services.ConfigureHttpClientDefaults(defaults => defaults.AddSsrfProtection());
         services.AddHttpClient("test").AddSsrfProtection();
         var client = services.BuildServiceProvider().GetRequiredService<IHttpClientFactory>().CreateClient("test");
@@ -200,7 +196,7 @@ public sealed class HttpClientBuilderSsrfExtensionsTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(
             [new DnsEndPoint("8.8.8.8", 80), new DnsEndPoint("1.1.1.1", 80)],
-            network.Opened);
+            network.ConnectedEndpoints);
     }
 
     // Guarded twice, a client keeps the first registration's choice of following redirects.
@@ -211,7 +207,7 @@ public sealed class HttpClientBuilderSsrfExtensionsTests
         bool first, bool second, HttpStatusCode status, int sent)
     {
         using var server = new ScriptedServer("HTTP/1.1 302 Found\r\nLocation: http://1.1.1.1/final");
-        var services = Services(new FakeNetwork(server));
+        var services = ServicesOnNetwork(new FakeNetwork(server));
         services.AddHttpClient("test")
             .AddSsrfProtection(followRedirects: first)
             .AddSsrfProtection(followRedirects: second);
@@ -220,7 +216,7 @@ public sealed class HttpClientBuilderSsrfExtensionsTests
         using var response = await client.GetAsync("http://8.8.8.8/start", TestContext.Current.CancellationToken);
 
         Assert.Equal(status, response.StatusCode);
-        Assert.Equal(sent, server.Requests.Count);
+        Assert.Equal(sent, server.RequestHeads.Count);
     }
 
     [Fact]
@@ -228,7 +224,7 @@ public sealed class HttpClientBuilderSsrfExtensionsTests
     {
         using var server = new ScriptedServer();
         var network = new FakeNetwork(server);
-        var services = Services(network);
+        var services = ServicesOnNetwork(network);
         services.AddHttpClient("test").AddSsrfProtection();
         var client = services.BuildServiceProvider().GetRequiredService<IHttpClientFactory>().CreateClient("test");
 
@@ -237,30 +233,30 @@ public sealed class HttpClientBuilderSsrfExtensionsTests
             TestContext.Current.CancellationToken));
 
         Assert.Equal("SSRF protection can't check a synchronous send. Send the request with SendAsync.", exception.Message);
-        Assert.Empty(network.Opened);
-        Assert.Empty(server.Requests);
+        Assert.Empty(network.ConnectedEndpoints);
+        Assert.Empty(server.RequestHeads);
     }
 
     [Fact]
     public async Task AnIssuerTheServersCertificateSaysToDownload_IsNotDownloaded()
     {
         using var issuerHost = new ScriptedServer();
-        using var issuer = Authority("CN=An issuer the server doesn't send");
-        using var certificate = Issue(issuer, "example.test", $"http://127.0.0.1:{issuerHost.Port}/issuer.cer");
-        using var server = new TlsServer(TlsServer.Serving(certificate));
+        using var issuer = CreateCertificateAuthority("CN=An issuer the server doesn't send");
+        using var certificate = IssueServerCertificate(issuer, "example.test", $"http://127.0.0.1:{issuerHost.Port}/issuer.cer");
+        using var server = new TlsServer(TlsServer.CertificateContext(certificate));
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton<SsrfResolver>(new FakeNetwork(null, ("example.test", ["93.184.216.34"])));
         services.AddHttpClient("test")
             .AddSsrfProtection()
-            .ConfigurePrimaryHttpMessageHandler(() => ToLoopback(server.Port));
+            .ConfigurePrimaryHttpMessageHandler(() => HandlerConnectingToLoopback(server.Port));
         var client = services.BuildServiceProvider().GetRequiredService<IHttpClientFactory>().CreateClient("test");
 
         // The certificate's issuer is unknown, so the call fails either way; what matters is what was fetched.
         await Assert.ThrowsAsync<HttpRequestException>(
             () => client.GetAsync("https://example.test/", TestContext.Current.CancellationToken));
 
-        Assert.Empty(issuerHost.Requests);
+        Assert.Empty(issuerHost.RequestHeads);
     }
 
     // A client's own chain policy (its revocation check, say) is the one it sends with, with downloads off.
@@ -287,7 +283,7 @@ public sealed class HttpClientBuilderSsrfExtensionsTests
     [Fact]
     public void AGuardedClientTrustingTheInternalAuthorities_IsNotCreated()
     {
-        using var authority = Authority("CN=Internal authority");
+        using var authority = CreateCertificateAuthority("CN=Internal authority");
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddHttpClient("test")
@@ -320,10 +316,7 @@ public sealed class HttpClientBuilderSsrfExtensionsTests
             () => client.GetAsync("https://169.254.169.254/latest/meta-data/", TestContext.Current.CancellationToken));
     }
 
-    /// <summary>
-    /// A self-signed certificate authority named <paramref name="subject"/>.
-    /// </summary>
-    private static X509Certificate2 Authority(string subject)
+    private static X509Certificate2 CreateCertificateAuthority(string subject)
     {
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var request = new CertificateRequest(subject, key, HashAlgorithmName.SHA256);
@@ -331,11 +324,7 @@ public sealed class HttpClientBuilderSsrfExtensionsTests
         return request.CreateSelfSigned(DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow.AddHours(12));
     }
 
-    /// <summary>
-    /// A certificate for <paramref name="name"/>, with its private key, issued by <paramref name="issuer"/> and naming
-    /// <paramref name="issuerUrl"/>, if given, as where to download its issuer.
-    /// </summary>
-    private static X509Certificate2 Issue(X509Certificate2 issuer, string name, string? issuerUrl = null)
+    private static X509Certificate2 IssueServerCertificate(X509Certificate2 issuer, string name, string? issuerUrl = null)
     {
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var request = new CertificateRequest($"CN={name}", key, HashAlgorithmName.SHA256);
@@ -352,11 +341,7 @@ public sealed class HttpClientBuilderSsrfExtensionsTests
         return X509CertificateLoader.LoadPkcs12(withKey.Export(X509ContentType.Pkcs12), null);
     }
 
-    /// <summary>
-    /// A <see cref="SocketsHttpHandler"/> that connects to the loopback <paramref name="port"/> whatever address a
-    /// request names.
-    /// </summary>
-    private static SocketsHttpHandler ToLoopback(int port) => new()
+    private static SocketsHttpHandler HandlerConnectingToLoopback(int port) => new()
     {
         ConnectCallback = async (_, cancellationToken) =>
         {
@@ -366,24 +351,17 @@ public sealed class HttpClientBuilderSsrfExtensionsTests
         },
     };
 
-    /// <summary>
-    /// Services whose guards reach the network through <paramref name="network"/>, through <paramref name="proxy"/> or
-    /// else directly.
-    /// </summary>
-    private static ServiceCollection Services(FakeNetwork network, IWebProxy? proxy = null)
+    private static ServiceCollection ServicesOnNetwork(FakeNetwork network, IWebProxy? proxy = null)
     {
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton<SsrfResolver>(network);
         services.ConfigureHttpClientDefaults(defaults => defaults.ConfigurePrimaryHttpMessageHandler(
-            () => network.Handler(proxy)));
+            () => network.UnguardedHandler(proxy)));
         return services;
     }
 
-    /// <summary>
-    /// Attaches a credential to every request it sees.
-    /// </summary>
-    private sealed class Bearer : DelegatingHandler
+    private sealed class BearerTokenHandler : DelegatingHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {

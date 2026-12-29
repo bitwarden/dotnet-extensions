@@ -37,13 +37,6 @@ public sealed class ThrowingPayload : Payload<ThrowingPayload, ThrowingV1, Throw
         [(typeof(ThrowingV1), "v1"), (typeof(ThrowingV2), "v2")];
 }
 
-/// <summary>
-/// Verifies that the wire name exposed by <see cref="Envelope{TPayload, TCeiling}"/> reflects the
-/// highest received variant at or below the ceiling — i.e. the variant the subscriber actually
-/// deserialized from, not the ceiling it upcast to. This tag drives the consume-counter's
-/// <c>messaging.variant.name</c> dimension, which is how operators see the constellation of variants
-/// still in use across all subscribers.
-/// </summary>
 public class EnvelopeConsumedVariantTests
 {
     [Fact]

@@ -11,10 +11,6 @@ using Microsoft.Extensions.Options;
 
 namespace Bitwarden.Server.Sdk.Authorization.Tests;
 
-/// <summary>
-/// What context authorization registers for a product service and a domain service, that a service can replace what is
-/// tried, and that the fallback policy closes an operation that says nothing to anybody who is not authenticated.
-/// </summary>
 public sealed class CallerAuthorizationServiceCollectionExtensionsTests
 {
     [Theory]
@@ -91,7 +87,7 @@ public sealed class CallerAuthorizationServiceCollectionExtensionsTests
     [Fact]
     public void AddCallerAuthorization_AServicesOwnRegistrations_AreKept()
     {
-        var context = new StatedContext();
+        var context = new FakeContext();
         var role = new FixedRole();
         var services = new ServiceCollection()
             .AddSingleton<IContext>(context)
@@ -201,7 +197,7 @@ public sealed class CallerAuthorizationServiceCollectionExtensionsTests
     private static ServiceDescriptor Single<T>(IServiceCollection services) =>
         Assert.Single(services, d => d.ServiceType == typeof(T));
 
-    private sealed class StatedContext : IContext
+    private sealed class FakeContext : IContext
     {
         public Guid? OrganizationId => null;
 

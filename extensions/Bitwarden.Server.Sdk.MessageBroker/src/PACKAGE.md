@@ -93,6 +93,24 @@ refuses to start.
 }
 ```
 
+A RabbitMQ address with the `amqps` scheme connects over TLS, and the broker's certificate must
+chain to one of the system's roots and name the host in the address. For a broker the deployment
+runs itself, set `TrustInternalAuthorities`: the certificate must then be issued for server
+authentication and chain to one of the internal certificate authorities named in the host's
+`Tls:CertificateAuthorities` (PEM files, as
+[Bitwarden.Server.Sdk.Http](https://github.com/bitwarden/dotnet-extensions/blob/main/extensions/Bitwarden.Server.Sdk.Http/src/PACKAGE.md)
+reads them for calls between services), never to one of the system's roots. The host refuses to
+start when `TrustInternalAuthorities` is set without an `amqps` address, or when
+`Tls:CertificateAuthorities` names no authority or a file that can't be read as one.
+
+```json
+{
+    "RabbitUri": "amqps://bitwarden:<password>@rabbitmq.bitwarden.svc:5671/",
+    "TrustInternalAuthorities": true,
+    "Tls": { "CertificateAuthorities": ["/etc/bitwarden-tls/ca.crt"] }
+}
+```
+
 If no backend is set the package falls back to an in-memory channel, which is useful for local
 development and testing but loses all messages on process restart. Only one backend may be
 configured at a time, and Azure Service Bus by connection string or by namespace, not both; anything
@@ -100,12 +118,26 @@ else raises a validation error at startup.
 
 ## Broker setup
 
-The library does not provision broker topology. For the RabbitMQ and Azure Service Bus backends,
+MessageBroker supports two brokers, chosen through configuration: Azure Service Bus and RabbitMQ.
+Services don't depend on which one is in use.
+
+The library does not provision broker topology. For the Azure Service Bus and RabbitMQ backends,
 the exchanges, queues, topics, subscriptions, and related filters / policies must be declared on
 the broker before the application starts. See
 [BROKER-TOPOLOGY.md](https://github.com/bitwarden/dotnet-extensions/blob/main/extensions/Bitwarden.Server.Sdk.MessageBroker/src/BROKER-TOPOLOGY.md)
 for the required shapes, defensive behavior when topology is misconfigured, and a worked
-`rabbitmqadmin` example.
+`definitions.json` example.
+
+Every registration also declares the topology it needs as infrastructure requirements (kinds on
+`MessagingRequirements`), so provisioning can be generated from a service's startup; see
+[BROKER-TOPOLOGY.md](https://github.com/bitwarden/dotnet-extensions/blob/main/extensions/Bitwarden.Server.Sdk.MessageBroker/src/BROKER-TOPOLOGY.md#collecting-a-services-topology).
+
+Once a service first reaches its broker, it checks that the topology it needs exists, and if not
+stops with exit code 1, naming what is missing. On Azure Service Bus it can check only its
+subscriptions and its own command queues, not its topics or the queues it only sends to. An
+unreachable broker doesn't stop the service. Set `VerifyTopologyAtStartup` to `false` to turn the
+check off, for example in tests that declare their topology after the host starts. See
+[BROKER-TOPOLOGY.md](https://github.com/bitwarden/dotnet-extensions/blob/main/extensions/Bitwarden.Server.Sdk.MessageBroker/src/BROKER-TOPOLOGY.md#checking-the-topology-at-startup).
 
 ## Defining a payload
 
@@ -440,6 +472,14 @@ integrate with any OpenTelemetry-compatible pipeline.
 | `messaging.client.published.messages` | Counter | Messages published, tagged with `messaging.destination.name` and `messaging.payload.family`.                                                                                                                                                       |
 | `messaging.client.consumed.messages`  | Counter | Messages delivered to a consumer, tagged with `messaging.destination.name`, `messaging.payload.family`, and `messaging.variant.name` (wire name of the highest received variant at or below the subscriber's ceiling).                             |
 | `messaging.channel.queued.messages`   | Gauge   | Current number of messages buffered in the in-memory channel, tagged with `messaging.destination.name` and `messaging.payload.family` (one series per family on a topic that carries several).                                                     |
+
+### Readiness
+
+A host that calls `AddHealthChecks()` gets a check named `Message broker subscriptions`, added by
+`AddMessageConsumer` and `AddCommandConsumer`. It reports Degraded, naming each hosted consumer that
+isn't receiving, and is never Unhealthy. It is tagged `monitoring`: a broker outage affects every
+instance alike, so leave it out of a readiness probe that filters by tag. The check never names the
+broker or an error's text, since the probe answers without a credential.
 
 ## Serialization
 

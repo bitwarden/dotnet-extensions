@@ -6,10 +6,6 @@ using Microsoft.Extensions.Options;
 
 namespace Bitwarden.Server.Sdk.MessageBroker.Tests;
 
-/// <summary>
-/// What a topic subscription on RabbitMQ or Azure Service Bus does with each message its broker
-/// receiver hands it, without a broker.
-/// </summary>
 public sealed class BrokerSubscriberTests : IDisposable
 {
     private const string Topic = "mail-events";
@@ -37,8 +33,9 @@ public sealed class BrokerSubscriberTests : IDisposable
     private sealed class FakeReceiver(params ReceivedMessage[] messages) : IMessageReceiver
     {
         public async IAsyncEnumerable<ReceivedMessage> ReceiveAsync(
-            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+            Action onSubscribed, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
         {
+            onSubscribed();
             foreach (var message in messages)
             {
                 await Task.Yield();
@@ -178,5 +175,18 @@ public sealed class BrokerSubscriberTests : IDisposable
 
         Assert.True(good.Completed);
         Assert.False(good.DeadLettered || good.Requeued);
+    }
+
+    [Fact]
+    public async Task SubscribingSignalsWhenTheReceiverIsInPlace_BeforeAnyMessage()
+    {
+        var subscribed = false;
+        var subscriber = Subscriber<SendMailPayload, SendMail>();
+
+        await foreach (var _ in subscriber.SubscribeAsync(() => subscribed = true, TestContext.Current.CancellationToken))
+        {
+        }
+
+        Assert.True(subscribed);
     }
 }

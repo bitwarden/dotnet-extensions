@@ -7,12 +7,6 @@ using Microsoft.CodeAnalysis.Text;
 
 namespace Bitwarden.Server.Sdk.RestrictedDependencies.Analyzers.Tests.Analysis;
 
-/// <summary>
-/// How the index reads the committed baselines: a document it cannot use is skipped and described
-/// as BW0015, and a second document for a type already loaded is skipped in favour of the first.
-/// The ordering cases drive loading directly rather than through the analyzer harness because they
-/// depend on the order the build lists the additional files in, and the harness does not promise one.
-/// </summary>
 public class BudgetIndexTests
 {
 
@@ -43,7 +37,7 @@ public class BudgetIndexTests
         // Two rows of count 2 would budget four uses, while three uses still satisfied each row on
         // its own - so nothing would report the slack and the ratchet could never be turned down.
         // The document is rejected instead, which surfaces as BW0015 and fails the build.
-        var duplicated = SampleProjectFixture.MemberSite(SampleProjectFixture.CanAccessPremium, SampleProjectFixture.ConsumerSite, count: 2);
+        var duplicated = SampleProjectFixture.MemberSite(SampleProjectFixture.GatedMember, SampleProjectFixture.ConsumerSite, count: 2);
 
         await new AnalyzerHarness()
             .WithSource(SampleProjectFixture.ServicePath, SampleProjectFixture.ServiceWithMarkedInterface)
@@ -51,7 +45,7 @@ public class BudgetIndexTests
                 SampleProjectFixture.Site(DependencyUsageType.Injection, SampleProjectFixture.ConsumerSite),
                 duplicated,
                 duplicated))
-            .WithConsumer(SampleProjectFixture.ConsumerPreamble + """
+            .WithConsumer(SampleProjectFixture.ConsumerWithOpenBody + """
                     public async Task Run(User user)
                     {
                         await _userService.CanAccessPremium(user);
@@ -68,9 +62,7 @@ public class BudgetIndexTests
             .RunAsync();
     }
 
-    /// <summary>
-    /// Loads every supplied file as a baseline, the way the package's build props mark one.
-    /// </summary>
+    // Not AnalyzerHarness: these cases depend on file order, which the harness doesn't promise.
     private static BudgetIndex Load(out ImmutableArray<string> problems, params MarkedFile[] files)
     {
         var allMarkedAsBaselines = new TestAnalyzerConfigOptionsProvider(

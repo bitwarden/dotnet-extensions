@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -50,7 +51,7 @@ public static class MessageBrokerServiceCollectionExtensions
                 options.MaxDeliveryCount, sp.GetRequiredService<ILogger<ChannelPublisher<TPayload, TCeiling>>>());
         });
 
-        services.AddSingleton(new BrokerTopologyDeclaration(name, TPayload.WireName));
+        MessagingRequirements.DeclarePublisher(services, name, TPayload.WireName);
 
         return services;
     }
@@ -120,7 +121,7 @@ public static class MessageBrokerServiceCollectionExtensions
 
         services.AddSingleton(new ChannelSubscriberDescriptor(typeof(TPayload), subscriptionKey));
 
-        services.AddSingleton(new BrokerTopologyDeclaration(name, TPayload.WireName, subscriptionName));
+        MessagingRequirements.DeclareSubscription(services, name, subscriptionName, TPayload.WireName);
 
         return services;
     }
@@ -210,7 +211,9 @@ public static class MessageBrokerServiceCollectionExtensions
                 sp.GetRequiredKeyedService<ISubscriber<TPayload, TCeiling>>(subscriptionKey),
                 sp.GetRequiredService<ILogger<ConsumerBackgroundService<TPayload, TCeiling, TConsumer>>>(),
                 subscriptionKey,
-                sp.GetRequiredService<IOptionsMonitor<ConsumerRetryOptions>>()));
+                sp.GetRequiredService<IOptionsMonitor<ConsumerRetryOptions>>(),
+                sp.GetRequiredService<SubscriptionReadiness>()));
+        AddSubscriptionHealthCheck(services);
         if (consumerIsNew)
         {
             services.AddSingleton<IHostedService>(sp =>
@@ -265,7 +268,7 @@ public static class MessageBrokerServiceCollectionExtensions
             return new ChannelCommandSender<TPayload, TCeiling>(sp.GetRequiredKeyedService<ChannelCommandQueue>(queueName), queueName, serializer, metrics);
         });
 
-        services.AddSingleton(new CommandQueueDeclaration(queueName, TPayload.WireName, IsConsumer: false));
+        MessagingRequirements.DeclareCommandSend(services, queueName, TPayload.WireName);
         return services;
     }
 
@@ -337,13 +340,20 @@ public static class MessageBrokerServiceCollectionExtensions
                 }
 
                 return new CommandQueueService(queueName, receiver, sp.GetServices<ICommandFamilyHandler>(),
-                    sp.GetRequiredService<ILogger<CommandQueueService>>());
+                    sp.GetRequiredService<ILogger<CommandQueueService>>(), sp.GetRequiredService<SubscriptionReadiness>());
             });
             services.AddSingleton<IHostedService>(sp => sp.GetRequiredKeyedService<CommandQueueService>(queueName));
+            AddSubscriptionHealthCheck(services);
         }
 
-        services.AddSingleton(new CommandQueueDeclaration(queueName, TPayload.WireName, IsConsumer: true));
+        MessagingRequirements.DeclareCommandConsumer(services, queueName, TPayload.WireName);
         return services;
+    }
+
+    private static void AddSubscriptionHealthCheck(IServiceCollection services)
+    {
+        services.TryAddSingleton<SubscriptionReadiness>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IConfigureOptions<HealthCheckServiceOptions>, SubscriptionHealthCheckRegistration>());
     }
 
     // Sentinel registered in DI so each command queue gets one CommandQueueService.
@@ -401,6 +411,7 @@ public static class MessageBrokerServiceCollectionExtensions
         services.AddOptions<MessagingOptions>().ValidateOnStart();
         AddRabbitInfrastructure(services);
         AddAzureServiceBusInfrastructure(services);
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, TopologyCheckService>());
     }
 
     // One serializer per destination and family; MessageBrokerSerializerOptions stays scoped by
@@ -511,6 +522,8 @@ public static class MessageBrokerServiceCollectionExtensions
             return;
         }
 
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IConfigureOptions<RabbitTls>, ConfigureRabbitTls>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<MessagingOptions>, RabbitTlsValidator>());
         services.AddSingleton<RabbitConnection>();
         services.AddSingleton<IHostedService>(sp => sp.GetRequiredService<RabbitConnection>());
     }
