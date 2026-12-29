@@ -13,6 +13,12 @@ namespace Bitwarden.Server.Sdk.CryptoPrimitives;
 /// <c>HMAC-SHA-256(secret, LP(p0) || ... || LP(pn))</c>, where
 /// <c>LP(x) = uint64_be(len(utf8(x))) || utf8(x)</c>. Length-prefixing every parameter keeps
 /// <c>("ab", "c")</c> and <c>("a", "bc")</c> apart.
+/// <para>
+/// <see cref="DeriveCacheKey(CacheSecret, ReadOnlySpan{CacheKeyParameter})"/> computes
+/// <c>HMAC-SHA-256(secret, E(p0) || ... || E(pn))</c>, where
+/// <c>E(x) = type(x) || uint64_be(len(bytes(x))) || bytes(x)</c>. <c>type(x)</c> is <c>0x01</c> for text, whose bytes
+/// are its UTF-8, and <c>0x02</c> for bytes.
+/// </para>
 /// </remarks>
 public readonly struct CacheKey : IEquatable<CacheKey>
 {
@@ -75,6 +81,30 @@ public readonly struct CacheKey : IEquatable<CacheKey>
             BinaryPrimitives.WriteUInt64BigEndian(prefix, (ulong)encoded.Length);
             hmac.AppendData(prefix);
             hmac.AppendData(encoded);
+        }
+
+        Span<byte> digest = stackalloc byte[Length];
+        hmac.GetHashAndReset(digest);
+
+        return new CacheKey(digest);
+    }
+
+    /// <summary>
+    /// Returns a deterministic, non-colliding hash over a parameter list of text, bytes or both.
+    /// </summary>
+    /// <remarks>
+    /// Text and bytes never give the same key, even when the bytes are the text's UTF-8. Text alone gives a different
+    /// key here than from <see cref="DeriveCacheKey(CacheSecret, ReadOnlySpan{string})"/>.
+    /// </remarks>
+    /// <exception cref="ArgumentException">A parameter is <c>default</c>.</exception>
+    /// <exception cref="EncoderFallbackException">A text parameter is not valid UTF-16.</exception>
+    public static CacheKey DeriveCacheKey(CacheSecret secret, params ReadOnlySpan<CacheKeyParameter> parameters)
+    {
+        using var hmac = IncrementalHash.CreateHMAC(HashAlgorithmName.SHA256, secret.AsSpan());
+
+        foreach (var parameter in parameters)
+        {
+            parameter.AppendTo(hmac, nameof(parameters));
         }
 
         Span<byte> digest = stackalloc byte[Length];

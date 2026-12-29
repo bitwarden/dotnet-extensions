@@ -23,6 +23,18 @@ public sealed class CacheKeyTests
         { Secret, ["grüße", "€", "\U0001F600"], "a7051cf162d9c5a5e633a1b5ce15a7c09d8d736647ac0148faaab04e5aa41255" },
     };
 
+    // Vectors computed independently with Python's hmac and hashlib, type 1 for str and 2 for bytes:
+    // hmac.new(secret, b"".join(bytes([type]) + struct.pack(">Q", len(b)) + b for type, b in params), sha256)
+    public static TheoryData<CacheSecret, CacheKeyParameter[], string> TypedVectors => new()
+    {
+        { CacheSecret.Development, [""], "0b39f1b455f78dfe6134c2b76d62138641d616eacf386be3610901b164b88422" },
+        { CacheSecret.Development, [Array.Empty<byte>()], "21896aa68dba416d4c646fc6d3e7bedfc421420b67a22da784da050f95f0a521" },
+        { Secret, ["ab"], "22ea0b879c3071051ee29934846d9c1e4c2f8f33e476039962cda27431ae391a" },
+        { Secret, ["ab"u8.ToArray()], "11f549863fd8c36f5c7ecc37d83b66a1d1432c7c158bc27a3ad9716f4059cf52" },
+        { Secret, ["ab", "c"], "b207958808a0b24ceb12313d7ec0d1553417a92cff614c7b115539142e3e2ee0" },
+        { Secret, ["request-fingerprint", "POST", "/grüße", new byte[] { 0x00, 0x80, 0xff }], "2f9e00cf9d89f1c2c0c3c952098419cc6c243cd65abaa6643ced77719d7bcd8e" },
+    };
+
     [Theory]
     [MemberData(nameof(Vectors))]
     public void DeriveCacheKey_MatchesVector(CacheSecret secret, string[] parameters, string expected)
@@ -30,6 +42,62 @@ public sealed class CacheKeyTests
         var key = CacheKey.DeriveCacheKey(secret, parameters);
 
         Assert.Equal(expected, Convert.ToHexStringLower(key.AsSpan()));
+    }
+
+    [Theory]
+    [MemberData(nameof(TypedVectors))]
+    public void DeriveCacheKey_TextAndBytes_MatchesVector(CacheSecret secret, CacheKeyParameter[] parameters, string expected)
+    {
+        var key = CacheKey.DeriveCacheKey(secret, parameters);
+
+        Assert.Equal(expected, Convert.ToHexStringLower(key.AsSpan()));
+    }
+
+    [Fact]
+    public void DeriveCacheKey_TextAndItsUtf8Bytes_Differ()
+    {
+        CacheKeyParameter text = "ab";
+        CacheKeyParameter bytes = "ab"u8.ToArray();
+
+        Assert.NotEqual(CacheKey.DeriveCacheKey(Secret, text), CacheKey.DeriveCacheKey(Secret, bytes));
+    }
+
+    [Fact]
+    public void DeriveCacheKey_TextParameter_DiffersFromStringOverload()
+    {
+        CacheKeyParameter text = "ab";
+
+        Assert.NotEqual(CacheKey.DeriveCacheKey(Secret, "ab"), CacheKey.DeriveCacheKey(Secret, text));
+    }
+
+    [Fact]
+    public void DeriveCacheKey_ArrayAndMemory_Match()
+    {
+        byte[] bytes = [1, 2, 3];
+        ReadOnlyMemory<byte> memory = new byte[] { 0, 1, 2, 3, 4 }.AsMemory(1, 3);
+
+        Assert.Equal(CacheKey.DeriveCacheKey(Secret, "a", bytes), CacheKey.DeriveCacheKey(Secret, "a", memory));
+    }
+
+    [Fact]
+    public void DeriveCacheKey_DefaultParameter_Throws()
+    {
+        var exception = Assert.Throws<ArgumentException>(() => CacheKey.DeriveCacheKey(Secret, default(CacheKeyParameter)));
+
+        Assert.Equal("A parameter is neither text nor bytes. (Parameter 'parameters')", exception.Message);
+    }
+
+    [Fact]
+    public void DeriveCacheKey_LoneSurrogateBesideBytes_Throws()
+    {
+        Assert.Throws<EncoderFallbackException>(() => CacheKey.DeriveCacheKey(Secret, "\ud800", new byte[] { 1 }));
+    }
+
+    [Fact]
+    public void CacheKeyParameter_FromNull_Throws()
+    {
+        Assert.Throws<ArgumentNullException>(() => (CacheKeyParameter)(string)null!);
+        Assert.Throws<ArgumentNullException>(() => (CacheKeyParameter)(byte[])null!);
     }
 
     [Fact]
