@@ -59,20 +59,13 @@ public readonly struct CacheKey : IEquatable<CacheKey>
     /// <exception cref="EncoderFallbackException">A parameter is not valid UTF-16.</exception>
     public static CacheKey DeriveCacheKey(CacheSecret secret, params ReadOnlySpan<string> parameters)
     {
-        using var hmac = IncrementalHash.CreateHMAC(HashAlgorithmName.SHA256, secret.AsSpan());
-
-        foreach (var parameter in parameters)
+        var textParameters = new CacheKeyParameter[parameters.Length];
+        for (var index = 0; index < parameters.Length; index++)
         {
-            ArgumentNullException.ThrowIfNull(parameter, nameof(parameters));
-
-            CacheKeyParameter text = parameter;
-            text.AppendTo(hmac, nameof(parameters));
+            textParameters[index] = parameters[index];
         }
 
-        Span<byte> digest = stackalloc byte[Length];
-        hmac.GetHashAndReset(digest);
-
-        return new CacheKey(digest);
+        return DeriveCacheKey(secret, textParameters);
     }
 
     /// <summary>
