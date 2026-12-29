@@ -27,8 +27,8 @@
       },
       "Bitwarden.Server.Sdk.CryptoPrimitives": {
         "type": "Transitive",
-        "resolved": "0.1.0",
-        "contentHash": "g67cxy1PRAWWqEbTFxTP+hnttXZWHUPgBKtTHc9g8rlylDhtyisbRnX6Omixvpmj8bUujCUjrRO3Oterq5O/Kw=="
+        "resolved": "0.3.0",
+        "contentHash": "KASNrvOnWk8cTYltIJe2L5QiouQWhog7rkFiBddXVrYzso0Qo/GGKf4lNwpT1eOh6y/KFEjbVTgfTnH4gTp6pQ=="
       },
       "Bitwarden.Server.Sdk.Resources.Caching.Abstractions": {
         "type": "Transitive",
@@ -223,7 +223,7 @@
       "bitwarden.server.sdk.idempotency.abstractions": {
         "type": "Project",
         "dependencies": {
-          "Bitwarden.Server.Sdk.CryptoPrimitives": "[0.1.0, )",
+          "Bitwarden.Server.Sdk.CryptoPrimitives": "[0.3.0, )",
           "Bitwarden.Server.Sdk.Resources.Caching.Abstractions": "[0.1.0, )",
           "Microsoft.Extensions.Hosting.Abstractions": "[10.0.14, )"
         }
