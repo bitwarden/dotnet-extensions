@@ -190,29 +190,26 @@ internal sealed class IdempotentWrites(
             context?.ProviderId?.ToString() ?? "");
 
     /// <summary>
-    /// A keyed digest of the method, the path, the query and the body's SHA-256; or null when the body is past
+    /// A keyed digest of the method, the path, the query and the body; or null when the body is past
     /// <paramref name="limit"/>. Leaves the body where the operation will read it from.
     /// </summary>
     internal static async Task<string?> FingerprintAsync(CacheSecret secret, HttpRequest request, int limit)
     {
-        using var bodyDigest = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-
         request.EnableBuffering();
+        using var body = new MemoryStream();
         var buffer = new byte[16 * 1024];
-        long read = 0;
 
         try
         {
             int count;
             while ((count = await request.Body.ReadAsync(buffer)) > 0)
             {
-                read += count;
-                if (read > limit)
+                if (body.Length + count > limit)
                 {
                     return null;
                 }
 
-                bodyDigest.AppendData(buffer, 0, count);
+                body.Write(buffer, 0, count);
             }
         }
         finally
@@ -226,7 +223,7 @@ internal sealed class IdempotentWrites(
             request.Method,
             request.Path.Value ?? "",
             request.QueryString.Value ?? "",
-            Convert.ToHexStringLower(bodyDigest.GetHashAndReset()));
+            new ReadOnlyMemory<byte>(body.GetBuffer(), 0, (int)body.Length));
     }
 
     /// <summary>
@@ -239,7 +236,7 @@ internal sealed class IdempotentWrites(
         && bool.TryParse(values[0], out var validateOnly)
         && validateOnly;
 
-    private static string Derive(CacheSecret secret, params ReadOnlySpan<string> parameters) =>
+    private static string Derive(CacheSecret secret, params ReadOnlySpan<CacheKeyParameter> parameters) =>
         Convert.ToHexStringLower(CacheKey.DeriveCacheKey(secret, parameters).AsSpan());
 
     private async Task RunAndRecordAsync(HttpContext http, string key, string pending, string fingerprint, IdempotencyOptions settings)

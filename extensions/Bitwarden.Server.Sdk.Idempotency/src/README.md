@@ -17,7 +17,7 @@ references without ASP.NET Core. Publishing the mark in a service's contract liv
   `UseIdempotencyKeys()` goes last. A refusal earlier in the pipeline is never recorded.
 - **The record.** `StorageKey` builds the key; `FingerprintAsync` buffers the body and rewinds it for the operation. Both
   derive with `CacheKey.DeriveCacheKey`, each value its own parameter after a purpose of its own; the fingerprint takes
-  the body as its SHA-256.
+  the body as bytes.
 - **The secret.** `RecordSecret` reads `Idempotency:RecordSecret` as the host starts. Without a Redis, records never
   leave the process, so an unset secret is `CacheSecret.Development`.
 - **Claim, then complete or release.** `IIdempotencyStore.ClaimAsync` stores a pending record with a nonce for `Lease`,

@@ -532,6 +532,19 @@ public sealed class IdempotentWritesTests
     }
 
     [Fact]
+    public async Task ABodyAtTheLimit_IsReplayed()
+    {
+        _settings.MaximumBytes = Encoding.UTF8.GetByteCount(Operation.Answer);
+        var body = new string('a', _settings.MaximumBytes);
+
+        await SendAsync(Request(body: body));
+        var repeat = await SendAsync(Request(body: body));
+
+        Assert.Equal("true", repeat.Response.Headers[IdempotencyKeys.ReplayedHeader]);
+        Assert.Equal(1, _operation.Runs);
+    }
+
+    [Fact]
     public async Task AStoreThatCannotAnswer_LetsTheWriteRun()
     {
         var unavailable = new Unavailable();
@@ -640,7 +653,7 @@ public sealed class IdempotentWritesTests
     public void StorageKey_AboutNobody_IsTheKnownAnswer()
     {
         Assert.Equal(
-            "widget-service:idempotency:f06e37a9e35ed1fbc57463b901a15e356fc7d5980ea6c9a220eed1d702561c1b",
+            "widget-service:idempotency:eb11ba970144a057165366d6cfb5a1beceea33998de50332a852fad2f99b135c",
             IdempotentWrites.StorageKey(Secret, Service, Caller, "key-1"));
     }
 
@@ -653,7 +666,7 @@ public sealed class IdempotentWritesTests
             Guid.Parse("33333333-3333-3333-3333-333333333333"));
 
         Assert.Equal(
-            "widget-service:idempotency:55913b50993627bdeeabcf044e97565fb8eb201be1cbf539c31525a65eba3d23",
+            "widget-service:idempotency:9a234dd37b5f1a690084351a1e71064d79532fc9c11270598789fd047ddbd1f8",
             IdempotentWrites.StorageKey(Secret, Service, Caller, "key-1", owners));
     }
 
@@ -677,7 +690,17 @@ public sealed class IdempotentWritesTests
     {
         var fingerprint = await IdempotentWrites.FingerprintAsync(Secret, Request(query: "?extra=1").Request, _settings.MaximumBytes);
 
-        Assert.Equal("dfc6d8893ff794596a62ce55adc7612ee02d37e3c7aed89baa1f18c8defcfaa5", fingerprint);
+        Assert.Equal("5b1ed4d11adb8e69ed1c97e4aaaedbd5556f35a62973020a0293168c7a2d6e49", fingerprint);
+    }
+
+    [Fact]
+    public async Task Fingerprint_OfABodyLongerThanOneRead_IsTheKnownAnswer()
+    {
+        var request = Request(body: new string('a', 40_000)).Request;
+
+        var fingerprint = await IdempotentWrites.FingerprintAsync(Secret, request, _settings.MaximumBytes);
+
+        Assert.Equal("2f478a3b5e8a00821446b6b81317685414c1297fdc9c10aa85f6cf0dc7272468", fingerprint);
     }
 
     [Fact]

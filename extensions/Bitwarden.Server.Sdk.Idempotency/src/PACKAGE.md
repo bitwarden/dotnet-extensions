@@ -37,7 +37,8 @@ dotnet add package Bitwarden.Server.Sdk.Idempotency
   `CacheKey.DeriveCacheKey` and `Idempotency:RecordSecret`. Every key starts with `{service}:`, so a Redis user that may
   write only the service's own prefix can keep them, with the same login as any other Redis the service writes under
   that prefix.
-- **Each keyed write** costs two round trips to the store and holds its answer there for `Idempotency:Retention`.
+- **Each keyed write** costs two round trips to the store and holds its answer there for `Idempotency:Retention`. Its
+  request body, up to `Idempotency:MaximumBytes`, is held in memory while the fingerprint is derived.
 
 ## Key concepts
 
