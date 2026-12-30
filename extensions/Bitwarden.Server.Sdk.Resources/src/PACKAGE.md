@@ -42,6 +42,12 @@ The package reads no settings of its own. `[SelfHostedOnly]` and `[NotSelfHosted
   operation declares more with `[MaximumPageSize(1000)]` on its `PageSize` parameter, as a list a
   client reads whole may; binding, the farthest page a caller may ask for and the OpenAPI document
   follow it.
+- **Paging by cursor.** A list that pages by position takes `PageSize` and `PageAfter` parameters and
+  builds a `CursorPage` from them. `query.Page(page, sort, row => row.Id)` narrows the query to the
+  rows after the cursor, orders it and reads one row more than the page holds. `rows.ToCursorPage(page,
+  sort, row => row.Id, map)` keeps the page and issues the cursor for the next one when more rows
+  follow. The last argument to `Page` is the tie-break: a unique field that orders rows sharing every
+  sort value.
 - **The standard error document** is written for every refusal and every exception.
 - **Zero knowledge.** Bitwarden services store and synchronize Vault Data only as Protected Data,
   encrypted on the client. `[Encrypted(maxLength)]` marks a member that holds it, and replaces the
@@ -148,6 +154,15 @@ app.Run();
   number. Build it with `new Page(pageNumber, pageSize)` (or `new CursorPage(pageSize)`), which
   carries the declared maximum.
 
+- **`Page` and `ToCursorPage` take the same sort and tie-break.** The cursor is built from them, so a
+  different one in either call issues a cursor the next request refuses or reads wrongly.
+- **A sort field or tie-break that can be null, or is a `float`, cannot be paged by cursor.** `Page`
+  throws `InvalidOperationException` for it. A field marked `[Sortable]` can be one, so a list that
+  pages by cursor must not offer such a field.
+- **A cursor is readable and not signed.** It holds the last row's value for each sort field and for
+  the tie-break, so page only by values the caller may see. It records the sort it was issued under
+  and is refused under another, but it doesn't record the filters. Apply the operation's filters and
+  its authorization to the query before `Page`, on every request.
 - **`[Encrypted(WellFormed = true)]` needs an `IEncryptedStringFormat`.** Validation resolves it from
   the request's services, and throws `InvalidOperationException` when none is registered. Service
   registers one; a host built without it calls `AddEncryptedStringFormat()`.
