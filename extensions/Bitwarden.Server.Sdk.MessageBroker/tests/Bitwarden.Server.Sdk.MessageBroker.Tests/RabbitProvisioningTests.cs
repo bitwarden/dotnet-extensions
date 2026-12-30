@@ -116,6 +116,24 @@ public class RabbitProvisioningTests : IClassFixture<RabbitBehaviorTests.RabbitF
     }
 
     [Fact(Timeout = 90 * 1000)]
+    public async Task AServiceWithNoRightsOnItsTopologyStopsAndNamesIt()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var user = $"z{_prefix}";
+        await _fixture.AddUserAsync(user, "password", "^$", "^$", "^$");
+
+        using var host = TopologyCheckTests.Build(Config(_fixture.GetUri(user, "password")),
+            services => services.AddPublisher<MyItemPayload, MyItem>(Topic), out var exitCode);
+        await host.StartAsync(token);
+        await TopologyCheckTests.WaitForStopAsync(host);
+        await host.StopAsync(token);
+
+        Assert.Equal(1, exitCode());
+        var critical = Assert.Single(host.Services.GetFakeLogCollector().GetSnapshot(), record => record.Level == LogLevel.Critical);
+        Assert.Contains($"topic exchange '{Topic}' is missing or the service may not use it", critical.Message);
+    }
+
+    [Fact(Timeout = 90 * 1000)]
     public async Task ProvisionedTopologyWithTheNarrowestRightsIsLeftAsItIs()
     {
         var token = TestContext.Current.CancellationToken;
@@ -145,7 +163,7 @@ public class RabbitProvisioningTests : IClassFixture<RabbitBehaviorTests.RabbitF
         Assert.DoesNotContain(host.Services.GetFakeLogCollector().GetSnapshot(), record => record.Level == LogLevel.Critical);
         var warning = Assert.Single(host.Services.GetFakeLogCollector().GetSnapshot(), record => record.Level == LogLevel.Warning);
         Assert.Equal(
-            "Provisioning left these as they are, since the service may not see or change them: " +
+            "Provisioning left these as they are, since the service may not change them: " +
             $"binding of queue '{Topic}.vault' to topic exchange '{Topic}' for '{MyItemPayload.WireName}'.",
             warning.Message);
     }

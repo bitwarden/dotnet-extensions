@@ -177,7 +177,7 @@ internal sealed class TopologyStartupService(
         {
             if (result.Notes.Count > 0)
             {
-                logger.LogWarning("Provisioning left these as they are, since the service may not see or change them: {Notes}.",
+                logger.LogWarning("Provisioning left these as they are, since the service may not change them: {Notes}.",
                     string.Join("; ", result.Notes));
             }
 
@@ -282,8 +282,8 @@ internal sealed class TopologyStartupService(
             ? channel.QueueDeclarePassiveAsync(name, cancellationToken)
             : channel.ExchangeDeclarePassiveAsync(name, cancellationToken), cancellationToken);
 
-        // Creates an object a passive declare didn't find. Refused both ways (403), it may exist for a service
-        // with the narrowest rights: left to whoever made it.
+        // Creates an object a passive declare didn't find. Refused both ways (403), the service has no right
+        // on it at all, so it couldn't use it if it exists.
         async Task<bool> CreateAsync(string label, string name, ushort? passive, Func<IChannel, Task> declare)
         {
             var refused = await TryAsync(connection, declare, cancellationToken);
@@ -296,8 +296,8 @@ internal sealed class TopologyStartupService(
                     problems.Add($"{label} '{name}' exists with other settings");
                     return false;
                 case 403 when passive == 403:
-                    notes.Add($"{label} '{name}' (may not see or create it)");
-                    return true;
+                    problems.Add($"{label} '{name}' is missing or the service may not use it");
+                    return false;
                 default:
                     problems.Add($"{label} '{name}' couldn't be created (the broker answered {refused}): the service lacks configure on it, or write on its dead-letter exchange");
                     return false;
@@ -633,7 +633,7 @@ internal sealed class TopologyStartupService(
     private sealed record StepResult(int Checked, IReadOnlyList<string> Unchecked, IReadOnlyList<string> Created, IReadOnlyList<string> Problems)
     {
         /// <summary>
-        /// What provisioning couldn't see or change on objects that already exist, left to whoever made them.
+        /// What provisioning couldn't change on objects that already exist, left to whoever made them.
         /// </summary>
         public IReadOnlyList<string> Notes { get; init; } = [];
     }
