@@ -24,7 +24,7 @@ namespace Bitwarden.Server.Sdk.Client;
 /// The first call past the renewal time starts a renewal and, like every call until the new token arrives, is given
 /// the held one. A renewal that fails is tried again <see cref="RetryAfter"/> later. A call waits for Identity only
 /// when no token is held, or the held one is within <see cref="ExpiryMargin"/> of expiring by the wall clock. Calls
-/// that wait share one request, which none of them cancels by giving up.
+/// that wait for the same token, a context token included, share one request, which none of them cancels by giving up.
 /// </para>
 /// <para>
 /// A failure to obtain a token is raised, not swallowed. Sending the call anyway produces a 401
@@ -44,10 +44,11 @@ internal sealed class ServiceTokenProvider : IServiceTokenProvider, IDisposable
     // The token and its times, replaced together so a reader never pairs one token with another's times.
     private volatile HeldToken? _held;
 
-    // These three are read and written under _sync.
+    // These four are read and written under _sync.
     private Task<string>? _renewal;
     private DateTimeOffset _retryAt;
     private bool _disposed;
+    private readonly Dictionary<CacheKey, Task<string>> _exchanges = [];
 
     /// <summary>
     /// Signs this service's client assertions, when it has a <see cref="BitwardenClientOptions.CallerKey"/>.
@@ -264,55 +265,100 @@ internal sealed class ServiceTokenProvider : IServiceTokenProvider, IDisposable
             return held.Token;
         }
 
-        var subject = subjectToken ?? await GetAsync(cancellationToken);
-        var fields = new List<KeyValuePair<string, string>>
+        return await ExchangeAsync(key, assertion, subjectToken).WaitAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// The exchange under way for this context token, or a new one.
+    /// </summary>
+    private Task<string> ExchangeAsync(CacheKey key, ContextAssertion assertion, string? subjectToken)
+    {
+        lock (_sync)
         {
-            new("grant_type", "urn:ietf:params:oauth:grant-type:token-exchange"),
-            new("audience", _options.Audience),
-            new("requested_token_type", ContextToken.TokenType),
-            new("subject_token", subject),
-            new("subject_token_type", IsContextToken(subject) ? ContextToken.TokenType : ContextToken.AccessTokenType),
-            new(ContextToken.ContextClaim, assertion.Context),
-        };
+            ObjectDisposedException.ThrowIf(_disposed, this);
 
-        if (assertion.Organization is { } organization)
-        {
-            fields.Add(new(ContextToken.OrganizationClaim, organization.ToString()));
-        }
-
-        if (assertion.User is { } user)
-        {
-            fields.Add(new(ContextToken.UserClaim, user.ToString()));
-        }
-
-        if (assertion.Provider is { } provider)
-        {
-            fields.Add(new(ContextToken.ProviderClaim, provider.ToString()));
-        }
-
-        var issued = await RequestAsync(
-            fields,
-            "a context token",
-            "The subject or the asserted context was refused, or the credential is wrong.",
-            cancellationToken);
-
-        if (_contextTokens.Count >= MaximumContextTokens)
-        {
-            var now = _time.GetUtcNow();
-
-            foreach (var expired in _contextTokens.Where(entry => entry.Value.RenewAt <= now).Select(entry => entry.Key).ToList())
+            // Another call's exchange may have finished since the caller looked.
+            if (_contextTokens.TryGetValue(key, out var held) && _time.GetUtcNow() < held.RenewAt)
             {
-                _contextTokens.TryRemove(expired, out _);
+                return Task.FromResult(held.Token);
             }
+
+            if (!_exchanges.TryGetValue(key, out var exchange))
+            {
+                var stopping = _stopping.Token;
+                exchange = Task.Run(() => AcquireContextTokenAsync(key, assertion, subjectToken, stopping), CancellationToken.None);
+                _exchanges.Add(key, exchange);
+            }
+
+            return exchange;
+        }
+    }
+
+    private async Task<string> AcquireContextTokenAsync(
+        CacheKey key,
+        ContextAssertion assertion,
+        string? subjectToken,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var subject = subjectToken ?? await GetAsync(cancellationToken);
+            var fields = new List<KeyValuePair<string, string>>
+            {
+                new("grant_type", "urn:ietf:params:oauth:grant-type:token-exchange"),
+                new("audience", _options.Audience),
+                new("requested_token_type", ContextToken.TokenType),
+                new("subject_token", subject),
+                new("subject_token_type", IsContextToken(subject) ? ContextToken.TokenType : ContextToken.AccessTokenType),
+                new(ContextToken.ContextClaim, assertion.Context),
+            };
+
+            if (assertion.Organization is { } organization)
+            {
+                fields.Add(new(ContextToken.OrganizationClaim, organization.ToString()));
+            }
+
+            if (assertion.User is { } user)
+            {
+                fields.Add(new(ContextToken.UserClaim, user.ToString()));
+            }
+
+            if (assertion.Provider is { } provider)
+            {
+                fields.Add(new(ContextToken.ProviderClaim, provider.ToString()));
+            }
+
+            var issued = await RequestAsync(
+                fields,
+                "a context token",
+                "The subject or the asserted context was refused, or the credential is wrong.",
+                cancellationToken);
 
             if (_contextTokens.Count >= MaximumContextTokens)
             {
-                _contextTokens.Clear();
+                var now = _time.GetUtcNow();
+
+                foreach (var expired in _contextTokens.Where(entry => entry.Value.RenewAt <= now).Select(entry => entry.Key).ToList())
+                {
+                    _contextTokens.TryRemove(expired, out _);
+                }
+
+                if (_contextTokens.Count >= MaximumContextTokens)
+                {
+                    _contextTokens.Clear();
+                }
+            }
+
+            _contextTokens[key] = (issued.AccessToken, _time.GetUtcNow() + Renewal(issued.ExpiresIn));
+            return issued.AccessToken;
+        }
+        finally
+        {
+            lock (_sync)
+            {
+                _exchanges.Remove(key);
             }
         }
-
-        _contextTokens[key] = (issued.AccessToken, _time.GetUtcNow() + Renewal(issued.ExpiresIn));
-        return issued.AccessToken;
     }
 
     /// <summary>
