@@ -19,8 +19,8 @@ namespace Microsoft.Extensions.DependencyInjection;
 /// <remarks>
 /// <para>
 /// Provisioning creates what is missing and leaves what exists alone, whoever made it. It doesn't
-/// create the topics it subscribes to or the queues it sends to, which their owners create. Hosted
-/// consumers wait until it finishes.
+/// create the topics it subscribes to or the queues it sends to, which their owners create. Each hosted
+/// consumer waits until its own subscription or command queue is ready.
 /// </para>
 /// <para>
 /// On RabbitMQ, the check does a passive declare of each exchange and queue, which only needs the read or
@@ -105,6 +105,11 @@ internal sealed class TopologyStartupService(
             }
             catch (TopologyNotReadyException ex)
             {
+                foreach (var source in expected.Sources.Except(ex.Sources))
+                {
+                    gate.Open(source);
+                }
+
                 logger.LogWarning("Couldn't {Action} the message broker's topology yet: {Reason} Trying again in {Delay}.", action, ex.Message, delay);
                 if (!await DelayAsync(delay, stoppingToken))
                 {
@@ -270,7 +275,7 @@ internal sealed class TopologyStartupService(
         var created = new List<string>();
         var problems = new List<string>();
         var notes = new List<string>();
-        var waiting = new List<string>();
+        var waiting = new List<(string Source, string Reason)>();
         var count = 0;
 
         Task<ushort?> PassiveAsync(string name, bool isQueue) => TryAsync(connection, channel => isQueue
@@ -393,7 +398,7 @@ internal sealed class TopologyStartupService(
             var refused = await BindAsync(queue, topic, family);
             if (refused == 404)
             {
-                waiting.Add($"topic exchange '{topic}', which its owner creates");
+                waiting.Add((MessageBrokerKeys.Subscription(topic, subscription), $"topic exchange '{topic}', which its owner creates"));
             }
             else if (refused is not null)
             {
@@ -416,7 +421,7 @@ internal sealed class TopologyStartupService(
 
         if (problems.Count == 0 && waiting.Count > 0)
         {
-            throw new TopologyNotReadyException($"Waiting for {string.Join("; ", waiting.Distinct())}.");
+            throw new TopologyNotReadyException(waiting);
         }
 
         return new StepResult(count, [], created, problems) { Notes = notes };
@@ -470,7 +475,7 @@ internal sealed class TopologyStartupService(
         var admin = services.GetRequiredService<AzureServiceBusConnection>().Administration;
         var created = new List<string>();
         var problems = new List<string>();
-        var waiting = new List<string>();
+        var waiting = new List<(string Source, string Reason)>();
         var count = 0;
 
         // Creates an entity only when it doesn't exist, so one an operator made is left as it is. Another
@@ -521,7 +526,7 @@ internal sealed class TopologyStartupService(
                 }
                 catch (ServiceBusException ex) when (ex.Reason == ServiceBusFailureReason.MessagingEntityNotFound)
                 {
-                    waiting.Add($"topic '{topic}', which its owner creates");
+                    waiting.Add((MessageBrokerKeys.Subscription(topic, subscription), $"topic '{topic}', which its owner creates"));
                     return;
                 }
 
@@ -561,7 +566,7 @@ internal sealed class TopologyStartupService(
 
         if (problems.Count == 0 && waiting.Count > 0)
         {
-            throw new TopologyNotReadyException($"Waiting for {string.Join("; ", waiting.Distinct())}.");
+            throw new TopologyNotReadyException(waiting);
         }
 
         return new StepResult(count, [], created, problems);
@@ -618,5 +623,10 @@ internal sealed class TopologyStartupService(
     /// Another service hasn't created its part yet, such as the topic a subscription is on. Retried as an
     /// outage is.
     /// </summary>
-    private sealed class TopologyNotReadyException(string message) : Exception(message);
+    /// <param name="waiting">Each source that isn't ready, and what it waits for. Every other source is ready.</param>
+    private sealed class TopologyNotReadyException(IReadOnlyList<(string Source, string Reason)> waiting)
+        : Exception($"Waiting for {string.Join("; ", waiting.Select(item => item.Reason).Distinct())}.")
+    {
+        public IEnumerable<string> Sources => waiting.Select(item => item.Source);
+    }
 }

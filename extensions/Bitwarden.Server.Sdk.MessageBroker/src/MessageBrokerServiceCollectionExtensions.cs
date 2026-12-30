@@ -73,7 +73,7 @@ public static class MessageBrokerServiceCollectionExtensions
         ChainValidator<TPayload, TCeiling>.ThrowIfInvalid();
         ClaimTopicFamily<TPayload>(services, name);
         ClaimTopicSubscription<TPayload>(services, name, subscriptionName);
-        var subscriptionKey = $"{name}/{subscriptionName}";
+        var subscriptionKey = MessageBrokerKeys.Subscription(name, subscriptionName);
         var publisherKey = MessageBrokerKeys.Publisher<TPayload>(name);
 
         AddBrokerInfrastructure(services);
@@ -168,7 +168,7 @@ public static class MessageBrokerServiceCollectionExtensions
         where TCeiling : Payload<TPayload>.ICeiling
         where TConsumer : class, IMessageConsumer<TPayload, TCeiling>
     {
-        var subscriptionKey = $"{name}/{subscriptionName}";
+        var subscriptionKey = MessageBrokerKeys.Subscription(name, subscriptionName);
         var publisherKey = MessageBrokerKeys.Publisher<TPayload>(name);
 
         services.AddSubscriber<TPayload, TCeiling>(name, subscriptionName);

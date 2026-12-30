@@ -40,7 +40,7 @@ internal static class ResubscribeLoop
         {
             try
             {
-                await topology.WaitAsync(stoppingToken);
+                await topology.WaitAsync(source, stoppingToken);
             }
             catch (OperationCanceledException)
             {

@@ -211,6 +211,36 @@ public class RabbitProvisioningTests : IClassFixture<RabbitBehaviorTests.RabbitF
     }
 
     [Fact(Timeout = 90 * 1000)]
+    public async Task AMissingTopicHoldsBackOnlyItsOwnSubscription()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var foreign = $"{_prefix}.other.events";
+        using var host = TopologyCheckTests.Build(Config(), services =>
+        {
+            Register(services);
+            services.AddMessageConsumer<MyItemPayload, MyItem, RetryDelayTests.AlwaysFailsItemConsumer>(foreign, "vault");
+        }, out _);
+        var readiness = host.Services.GetRequiredService<SubscriptionReadiness>();
+        await host.StartAsync(token);
+
+        // Only the missing topic's subscription is left waiting, though its queue exists.
+        await WaitForHealthAsync(readiness, $"'{foreign}/vault' has not started receiving yet.");
+        await host.Services.GetRequiredKeyedService<Publisher<SendMailPayload, SendMail>>(MessageBrokerKeys.Publisher<SendMailPayload>(Queue))
+            .Publish(new SendMail(1)).SendAsync(token);
+        Assert.NotNull(await GetDeadLetteredAsync($"dead-letter.{Queue}"));
+
+        var factory = new ConnectionFactory { Uri = new Uri(_fixture.GetUri()) };
+        await using (var connection = await factory.CreateConnectionAsync(token))
+        await using (var channel = await connection.CreateChannelAsync(cancellationToken: token))
+        {
+            await channel.QueueDeclarePassiveAsync($"{foreign}.vault", token);
+            await channel.ExchangeDeclareAsync(foreign, ExchangeType.Topic, durable: true, cancellationToken: token);
+        }
+        await WaitForHealthAsync(readiness, null);
+        await host.StopAsync(token);
+    }
+
+    [Fact(Timeout = 90 * 1000)]
     public async Task ARefusedBindingStopsTheServiceOnEveryStart()
     {
         var token = TestContext.Current.CancellationToken;
@@ -240,6 +270,16 @@ public class RabbitProvisioningTests : IClassFixture<RabbitBehaviorTests.RabbitF
             Assert.Contains(
                 $"binding of queue '{foreign}.vault' to topic exchange '{foreign}' for '{MyItemPayload.WireName}' couldn't be made",
                 critical.Message);
+        }
+    }
+
+    private static async Task WaitForHealthAsync(SubscriptionReadiness readiness, string? description)
+    {
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(30);
+        while (readiness.Check().Description != description)
+        {
+            Assert.True(DateTime.UtcNow < deadline, $"Expected \"{description}\"; the check reports \"{readiness.Check().Description}\".");
+            await Task.Delay(20, TestContext.Current.CancellationToken);
         }
     }
 

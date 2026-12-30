@@ -65,6 +65,6 @@ public class ProvisioningDecisionTests
         await host.StartAsync(TestContext.Current.CancellationToken);
         await TopologyCheckTests.WaitForStopAsync(host);
 
-        Assert.False(host.Services.GetRequiredService<TopologyGate>().WaitAsync(CancellationToken.None).IsCompleted);
+        Assert.False(host.Services.GetRequiredService<TopologyGate>().WaitAsync("user.events/vault", CancellationToken.None).IsCompleted);
     }
 }

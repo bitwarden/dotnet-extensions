@@ -16,6 +16,12 @@ internal sealed record ExpectedTopology(
     IReadOnlyList<string> CommandQueues,
     IReadOnlyList<string> SentToQueues)
 {
+    /// <summary>
+    /// What its hosted consumers may read, by the name each waits on in <see cref="TopologyGate"/>.
+    /// </summary>
+    public IEnumerable<string> Sources =>
+        Subscriptions.Select(subscription => MessageBrokerKeys.Subscription(subscription.Topic, subscription.Subscription)).Concat(CommandQueues);
+
     public bool IsEmpty => Topics.Count == 0 && Subscriptions.Count == 0 && CommandQueues.Count == 0 && SentToQueues.Count == 0;
 
     public static ExpectedTopology From(IReadOnlyDictionary<string, IReadOnlyList<JsonObject>> requirements)

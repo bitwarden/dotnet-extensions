@@ -75,7 +75,8 @@ operator provisioned keeps its own settings, dead-lettering included:
 - its command queues, and on RabbitMQ their exchanges.
 
 It doesn't create the topics it subscribes to or the queues it sends to; their owners do, and a
-subscription whose topic doesn't exist yet waits for it. Its hosted consumers wait until it is done.
+subscription whose topic doesn't exist yet waits for it. Each hosted consumer starts once its own
+subscription or command queue is ready, so a missing topic holds back only the subscriptions on it.
 Bindings and rules are made again on every start, so when a release changes a subscription's family the
 new one reaches the existing subscription; the old binding or rule stays until someone removes it. One
 the service may not make on an object it didn't create is left, with a warning.

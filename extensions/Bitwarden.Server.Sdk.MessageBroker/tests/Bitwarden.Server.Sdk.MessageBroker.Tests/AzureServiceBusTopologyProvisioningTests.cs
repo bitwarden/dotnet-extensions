@@ -110,6 +110,22 @@ public class AzureServiceBusTopologyProvisioningTests
         Assert.Null(exitCode());
     }
 
+    [Fact(Timeout = 30 * 1000)]
+    public async Task AMissingTopicHoldsBackOnlyItsOwnSubscription()
+    {
+        using var host = Build(out _);
+        var gate = host.Services.GetRequiredService<TopologyGate>();
+        var subscription = gate.WaitAsync("user.events/vault", TestContext.Current.CancellationToken);
+        await host.StartAsync(TestContext.Current.CancellationToken);
+
+        await gate.WaitAsync("vault.commands", TestContext.Current.CancellationToken);
+        Assert.False(subscription.IsCompleted);
+
+        _namespace.Topics.Add("user.events");
+        await subscription;
+        await host.StopAsync(TestContext.Current.CancellationToken);
+    }
+
     private void AddAll(RuleFilter filter)
     {
         _namespace.Topics.UnionWith(["user.events", "vault.events"]);

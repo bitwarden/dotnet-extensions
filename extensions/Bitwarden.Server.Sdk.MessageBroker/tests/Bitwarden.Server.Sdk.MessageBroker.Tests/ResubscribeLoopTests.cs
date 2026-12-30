@@ -62,6 +62,23 @@ public class ResubscribeLoopTests
     }
 
     [Fact]
+    public async Task OpeningOneSource_ReleasesOnlyItsOwnConsumer()
+    {
+        using var stopping = new CancellationTokenSource();
+        var topology = ClosedGate();
+        var attempted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var other = topology.WaitAsync("topic/other", stopping.Token);
+        var loop = RunBehindAsync(topology, attempted, stopping.Token);
+
+        topology.Open("topic/subscription");
+        await attempted.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.False(other.IsCompleted);
+        await stopping.CancelAsync();
+        await loop.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
     public async Task AHostStoppingBehindAClosedTopologyGate_EndsTheLoopWithoutAnAttempt()
     {
         using var stopping = new CancellationTokenSource();
