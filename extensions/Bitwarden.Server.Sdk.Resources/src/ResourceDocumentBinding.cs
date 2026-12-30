@@ -163,6 +163,35 @@ internal static class ResourceDocumentBinding
     }
 
     /// <summary>
+    /// Reads every name and string in a value, at any depth.
+    /// </summary>
+    /// <exception cref="ArgumentException">An object repeats a name.</exception>
+    /// <exception cref="InvalidOperationException">One of them holds half a surrogate pair.</exception>
+    internal static void ReadText(JsonNode? node)
+    {
+        switch (node)
+        {
+            case JsonObject members:
+                foreach (var member in members)
+                {
+                    ReadText(member.Value);
+                }
+
+                break;
+            case JsonArray items:
+                foreach (var item in items)
+                {
+                    ReadText(item);
+                }
+
+                break;
+            case JsonValue text when text.GetValueKind() == JsonValueKind.String:
+                text.GetValue<string>();
+                break;
+        }
+    }
+
+    /// <summary>
     /// Checks the members of the resource object itself.
     /// </summary>
     private static List<Error> ValidateResource(JsonObject data, string expectedResourceType)
@@ -491,35 +520,6 @@ internal static class ResourceDocumentBinding
         || (value is JsonValue text
             && text.GetValueKind() == JsonValueKind.String
             && string.IsNullOrWhiteSpace(text.GetValue<string>()));
-
-    /// <summary>
-    /// Reads every name and string in a value, at any depth.
-    /// </summary>
-    /// <exception cref="ArgumentException">An object repeats a name.</exception>
-    /// <exception cref="InvalidOperationException">One of them holds half a surrogate pair.</exception>
-    internal static void ReadText(JsonNode? node)
-    {
-        switch (node)
-        {
-            case JsonObject members:
-                foreach (var member in members)
-                {
-                    ReadText(member.Value);
-                }
-
-                break;
-            case JsonArray items:
-                foreach (var item in items)
-                {
-                    ReadText(item);
-                }
-
-                break;
-            case JsonValue text when text.GetValueKind() == JsonValueKind.String:
-                text.GetValue<string>();
-                break;
-        }
-    }
 
     private static bool Missing(JsonObject container, string member) =>
         !container.TryGetPropertyValue(member, out var value) || IsAbsent(value);

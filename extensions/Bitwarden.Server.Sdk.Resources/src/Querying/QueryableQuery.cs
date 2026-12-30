@@ -50,6 +50,18 @@ public static class QueryableQuery
         return source.Where(Expression.Lambda<Func<TEntity, bool>>(Predicate(query.Root, row), parameter));
     }
 
+    /// <summary>
+    /// A date in UTC, read as UTC when it has no offset.
+    /// </summary>
+    internal static DateTimeOffset Instant(JsonElement literal)
+    {
+        var written = literal.Deserialize<DateTime>(JsonSerializerOptions.Web);
+
+        return written.Kind == DateTimeKind.Unspecified
+            ? new DateTimeOffset(written, TimeSpan.Zero)
+            : literal.Deserialize<DateTimeOffset>(JsonSerializerOptions.Web).ToUniversalTime();
+    }
+
     private static Expression Predicate(QueryTerm term, Row row) => term.Operator switch
     {
         QueryOperator.And => Combine(term, row, Expression.AndAlso),
@@ -259,18 +271,6 @@ public static class QueryableQuery
         {
             throw CannotHold();
         }
-    }
-
-    /// <summary>
-    /// A date in UTC, read as UTC when it has no offset.
-    /// </summary>
-    internal static DateTimeOffset Instant(JsonElement literal)
-    {
-        var written = literal.Deserialize<DateTime>(JsonSerializerOptions.Web);
-
-        return written.Kind == DateTimeKind.Unspecified
-            ? new DateTimeOffset(written, TimeSpan.Zero)
-            : literal.Deserialize<DateTimeOffset>(JsonSerializerOptions.Web).ToUniversalTime();
     }
 
     private static InvalidRequestException CannotHold() =>
