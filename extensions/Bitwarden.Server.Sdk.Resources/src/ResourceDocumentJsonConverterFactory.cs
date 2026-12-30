@@ -14,37 +14,28 @@ namespace Bitwarden.Server.Sdk.Resources;
 public sealed class ResourceDocumentJsonConverterFactory : JsonConverterFactory
 {
     /// <summary>
-    /// The generic documents whose resource is written enveloped.
+    /// The converter for each generic document whose resource is written enveloped.
     /// </summary>
-    private static readonly HashSet<Type> Enveloped =
-    [
-        typeof(ResourceDocument<>),
-        typeof(ResourceListDocument<>),
-        typeof(PagedResourceListDocument<>),
-        typeof(CursorPagedResourceListDocument<>),
-        typeof(BulkCreate<>),
-        typeof(BulkCreatedDocument<>),
-        typeof(BulkReplace<>),
-    ];
+    private static readonly Dictionary<Type, Type> Converters = new()
+    {
+        [typeof(ResourceDocument<>)] = typeof(ResourceDocumentJsonConverter<>),
+        [typeof(ResourceListDocument<>)] = typeof(ResourceListJsonConverter<>),
+        [typeof(PagedResourceListDocument<>)] = typeof(PagedResourceListJsonConverter<>),
+        [typeof(CursorPagedResourceListDocument<>)] = typeof(CursorPagedResourceListJsonConverter<>),
+        [typeof(BulkCreate<>)] = typeof(BulkCreateJsonConverter<>),
+        [typeof(BulkCreatedDocument<>)] = typeof(BulkCreatedJsonConverter<>),
+        [typeof(BulkReplace<>)] = typeof(BulkReplaceJsonConverter<>),
+    };
 
     /// <inheritdoc />
     public override bool CanConvert(Type typeToConvert)
-        => typeToConvert.IsGenericType && Enveloped.Contains(typeToConvert.GetGenericTypeDefinition());
+        => typeToConvert.IsGenericType && Converters.ContainsKey(typeToConvert.GetGenericTypeDefinition());
 
     /// <inheritdoc />
     public override JsonConverter CreateConverter(Type typeToConvert, JsonSerializerOptions options)
     {
+        var converter = Converters[typeToConvert.GetGenericTypeDefinition()];
         var resource = typeToConvert.GetGenericArguments()[0];
-
-        var definition = typeToConvert.GetGenericTypeDefinition();
-
-        var converter = definition == typeof(ResourceDocument<>) ? typeof(ResourceDocumentJsonConverter<>)
-            : definition == typeof(ResourceListDocument<>) ? typeof(ResourceListJsonConverter<>)
-            : definition == typeof(CursorPagedResourceListDocument<>) ? typeof(CursorPagedResourceListJsonConverter<>)
-            : definition == typeof(BulkCreate<>) ? typeof(BulkCreateJsonConverter<>)
-            : definition == typeof(BulkCreatedDocument<>) ? typeof(BulkCreatedJsonConverter<>)
-            : definition == typeof(BulkReplace<>) ? typeof(BulkReplaceJsonConverter<>)
-            : typeof(PagedResourceListJsonConverter<>);
 
         return (JsonConverter)Activator.CreateInstance(converter.MakeGenericType(resource))!;
     }
