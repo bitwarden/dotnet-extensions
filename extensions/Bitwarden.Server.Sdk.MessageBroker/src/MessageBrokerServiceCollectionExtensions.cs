@@ -108,13 +108,13 @@ public static class MessageBrokerServiceCollectionExtensions
             {
                 return new BrokerSubscriber<TPayload, TCeiling>(
                     new AzureServiceBusReceiver(sp.GetRequiredService<AzureServiceBusConnection>(), name, subscriptionName, options.MaxLockRenewalDuration),
-                    name, serializer, metrics);
+                    name, serializer, metrics, subscriptionKey, sp.GetRequiredService<TopologyGate>());
             }
             if (!string.IsNullOrEmpty(options.RabbitUri))
             {
                 return new BrokerSubscriber<TPayload, TCeiling>(
                     new RabbitQueueReceiver(sp.GetRequiredService<RabbitConnection>(), RabbitQueueReceiver.SubscriptionQueueName(name, subscriptionName), name),
-                    name, serializer, metrics);
+                    name, serializer, metrics, subscriptionKey, sp.GetRequiredService<TopologyGate>());
             }
             return new ChannelSubscriber<TPayload, TCeiling>(sp.GetRequiredKeyedService<ChannelTopic<TPayload, TCeiling>>(publisherKey).GetOrAddSubscription(subscriptionName).Reader, name, metrics);
         });

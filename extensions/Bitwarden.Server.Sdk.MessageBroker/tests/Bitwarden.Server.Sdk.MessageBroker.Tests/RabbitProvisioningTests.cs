@@ -335,6 +335,29 @@ public class RabbitProvisioningTests : IClassFixture<RabbitBehaviorTests.RabbitF
             warning.Message);
     }
 
+    [Fact(Timeout = 90 * 1000)]
+    public async Task ARawSubscriberWaitsForItsSubscription()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var host = TopologyCheckTests.Build(Config(), services =>
+        {
+            services.AddPublisher<MyItemPayload, MyItem>(Topic);
+            services.AddSubscriber<MyItemPayload, MyItem>(Topic, "vault");
+        }, out _);
+        await using var stream = host.Services.GetRequiredKeyedService<ISubscriber<MyItemPayload, MyItem>>($"{Topic}/vault")
+            .SubscribeAsync(token).GetAsyncEnumerator(token);
+        var received = stream.MoveNextAsync().AsTask();
+
+        await host.StartAsync(token);
+        await TopologyCheckTests.WaitForLogAsync(host, LogLevel.Information, "Created topology this service needs");
+        await host.Services.GetRequiredKeyedService<Publisher<MyItemPayload, MyItem>>(MessageBrokerKeys.Publisher<MyItemPayload>(Topic))
+            .Publish(new MyItem(1)).SendAsync(token);
+
+        Assert.True(await received);
+        await stream.Current.CompleteAsync(token);
+        await host.StopAsync(token);
+    }
+
     private void RegisterCommandConsumer(IServiceCollection services)
     {
         services.AddSingleton<RetryDelayTests.DeliveryClock>();

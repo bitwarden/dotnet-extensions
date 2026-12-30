@@ -5,7 +5,7 @@ using Microsoft.Extensions.Options;
 namespace Microsoft.Extensions.DependencyInjection;
 
 /// <summary>
-/// Holds each hosted consumer back until the service has provisioned the subscription or command queue it
+/// Holds each consumer back until the service has provisioned the subscription or command queue it
 /// reads. Open from the start when the service doesn't provision.
 /// </summary>
 internal sealed class TopologyGate

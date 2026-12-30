@@ -20,7 +20,7 @@ namespace Microsoft.Extensions.DependencyInjection;
 /// <remarks>
 /// <para>
 /// Provisioning creates what is missing and leaves what exists alone, whoever made it. It doesn't
-/// create the topics it subscribes to or the queues it sends to, which their owners create. Each hosted
+/// create the topics it subscribes to or the queues it sends to, which their owners create. Each
 /// consumer waits until its own subscription or command queue is ready.
 /// </para>
 /// <para>

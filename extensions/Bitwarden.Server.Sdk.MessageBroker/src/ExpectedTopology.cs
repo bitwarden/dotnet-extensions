@@ -17,7 +17,7 @@ internal sealed record ExpectedTopology(
     IReadOnlyList<string> SentToQueues)
 {
     /// <summary>
-    /// What its hosted consumers may read, by the name each waits on in <see cref="TopologyGate"/>.
+    /// What its consumers may read, by the name each waits on in <see cref="TopologyGate"/>.
     /// </summary>
     public IEnumerable<string> Sources =>
         Subscriptions.Select(subscription => MessageBrokerKeys.Subscription(subscription.Topic, subscription.Subscription)).Concat(CommandQueues);

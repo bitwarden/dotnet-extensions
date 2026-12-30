@@ -347,7 +347,8 @@ Register the subscription with `AddSubscriber<TPayload, TCeiling>("orders", subs
 If the handler needs scoped dependencies, inject `IServiceScopeFactory` and create a scope per
 message.
 
-This pattern is supported only on the RabbitMQ and Azure Service Bus backends.
+This pattern is supported only on the RabbitMQ and Azure Service Bus backends. In a service that
+creates its own topology, the stream waits until its subscription is ready.
 
 ### Envelope properties
 
