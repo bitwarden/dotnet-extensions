@@ -30,6 +30,11 @@ public static class CursorQueryable
     /// <param name="tieBreak">A unique, non-null field that orders rows sharing every sort value.</param>
     /// <returns>The query for the page and one row more.</returns>
     /// <exception cref="InvalidCursorException">The cursor is malformed, or was issued under a different sort.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// A sort field or the tie-break can be null or is a <see cref="float"/>, the sort names a field its resource
+    /// does not mark sortable or a property the entity does not have, or the page has a cursor and one of the
+    /// fields cannot be compared.
+    /// </exception>
     public static IQueryable<TEntity> Page<TEntity, TKey>(
         this IQueryable<TEntity> source,
         CursorPage page,
@@ -63,6 +68,10 @@ public static class CursorQueryable
     /// <param name="tieBreak">The tie-break given to <see cref="Page"/>.</param>
     /// <param name="map">Turns a row into what the page publishes.</param>
     /// <returns>The page, with a cursor when more follow.</returns>
+    /// <exception cref="InvalidOperationException">
+    /// More rows follow, and a sort field or the tie-break can be null or is a <see cref="float"/>, or the sort
+    /// names a field its resource does not mark sortable or a property the entity does not have.
+    /// </exception>
     public static CursorPaged<TResource> ToCursorPage<TEntity, TKey, TResource>(
         this IReadOnlyList<TEntity> rows,
         CursorPage page,
