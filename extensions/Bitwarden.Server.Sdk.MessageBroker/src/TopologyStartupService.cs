@@ -1,3 +1,4 @@
+using Azure;
 using Azure.Messaging.ServiceBus;
 using Azure.Messaging.ServiceBus.Administration;
 using Bitwarden.Server.Sdk.Environment;
@@ -318,7 +319,7 @@ internal sealed class TopologyStartupService(
                 arguments: new Dictionary<string, object?>
                 {
                     ["x-queue-type"] = "quorum",
-                    ["x-delivery-limit"] = Math.Max(0, value.MaxDeliveryCount - 1),
+                    ["x-delivery-limit"] = value.MaxDeliveryCount - 1,
                     ["x-dead-letter-exchange"] = $"dead-letter.{queue}",
                     ["x-dead-letter-strategy"] = "at-least-once",
                     ["x-overflow"] = "reject-publish",
@@ -493,6 +494,11 @@ internal sealed class TopologyStartupService(
             catch (UnauthorizedAccessException)
             {
                 problems.Add($"{label} couldn't be created: the service lacks the Manage right");
+            }
+            // The SDK reports a 400 as an ArgumentException, and a 403 as a full quota or an invalid operation.
+            catch (Exception ex) when (ex is ArgumentException || ex.InnerException is RequestFailedException { Status: 403 })
+            {
+                problems.Add($"{label} couldn't be created: {ex.Message}");
             }
         }
 

@@ -84,7 +84,7 @@ An event published before a subscriber has bound its queue or created its subscr
 and that is not an error. On an upgrade that adds a subscription, start its subscriber before the
 publishers. On a first install the subscriber waits for the publisher to create the topic, so provision
 the topology first if early events matter.
-`MaxDeliveryCount` (default 10) is the delivery limit of what it creates.
+`MaxDeliveryCount` (at least 1, default 10) is the delivery limit of what it creates.
 
 - **RabbitMQ:** the shapes below, with one difference: each queue's delivery limit and
   dead-lettering are queue arguments (`x-delivery-limit`, `x-dead-letter-exchange`,

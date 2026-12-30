@@ -41,7 +41,7 @@ public class MessagingOptions
     /// destination. The in-memory channel backend enforces it. On RabbitMQ and Azure Service
     /// Bus the broker enforces its own limit; a service that provisions its topology
     /// (<see cref="AutoProvisionTopology"/>) gives the queues and subscriptions it creates this one, and
-    /// leaves existing ones as they are. Default is 10.
+    /// leaves existing ones as they are. At least 1; default is 10.
     /// </summary>
     public int MaxDeliveryCount { get; set; } = 10;
 

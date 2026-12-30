@@ -76,7 +76,7 @@ public class AzureServiceBusTopologyProvisioningTests
     [Fact(Timeout = 30 * 1000)]
     public async Task AServiceWithoutTheManageRightStopsAndNamesWhatItCouldNotCreate()
     {
-        _namespace.Refuses = true;
+        _namespace.Failure = new UnauthorizedAccessException("Manage claim required.");
 
         using var host = Build(out var exitCode);
         await host.StartAsync(TestContext.Current.CancellationToken);
@@ -92,6 +92,34 @@ public class AzureServiceBusTopologyProvisioningTests
             "command queue 'vault.commands' couldn't be created: the service lacks the Manage right. " +
             "If the broker's topology is already provisioned, set AutoProvisionTopology to false; otherwise, give the service the rights to create it. Stopping.",
             critical.Message);
+    }
+
+    [Fact(Timeout = 30 * 1000)]
+    public Task ARequestAzureForbidsStopsTheService() => AssertStopsAsync(
+        new ServiceBusException("No room.", ServiceBusFailureReason.QuotaExceeded, innerException: new RequestFailedException(403, "No room.")));
+
+    [Fact(Timeout = 30 * 1000)]
+    public Task AnOperationAzureForbidsStopsTheService() => AssertStopsAsync(
+        new InvalidOperationException("Not on this tier.", new RequestFailedException(403, "Not on this tier.")));
+
+    [Fact(Timeout = 30 * 1000)]
+    public Task ARequestAzureFindsInvalidStopsTheService() => AssertStopsAsync(
+        new ArgumentException("Bad name.", new RequestFailedException(400, "Bad name.")));
+
+    [Fact(Timeout = 30 * 1000)]
+    public async Task ABusyNamespaceIsTriedAgain()
+    {
+        _namespace.Failure = new ServiceBusException("Busy.", ServiceBusFailureReason.ServiceBusy, innerException: new RequestFailedException(503, "Busy."));
+
+        using var host = Build(out var exitCode);
+        await host.StartAsync(TestContext.Current.CancellationToken);
+        await TopologyCheckTests.WaitForLogAsync(host, LogLevel.Warning, "Couldn't provision the message broker's topology yet; trying again in 00:00:01.");
+        AddAll(new TrueRuleFilter());
+        _namespace.Failure = null;
+        await TopologyCheckTests.WaitForLogAsync(host, LogLevel.Information, "already has the topology this service needs");
+        await host.StopAsync(TestContext.Current.CancellationToken);
+
+        Assert.Null(exitCode());
     }
 
     [Fact(Timeout = 30 * 1000)]
@@ -124,6 +152,26 @@ public class AzureServiceBusTopologyProvisioningTests
         _namespace.Topics.Add("user.events");
         await subscription;
         await host.StopAsync(TestContext.Current.CancellationToken);
+    }
+
+    private async Task AssertStopsAsync(Exception failure)
+    {
+        _namespace.Failure = failure;
+
+        using var host = Build(out var exitCode);
+        await host.StartAsync(TestContext.Current.CancellationToken);
+        await TopologyCheckTests.WaitForStopAsync(host);
+        await host.StopAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(1, exitCode());
+        var critical = Assert.Single(host.Services.GetFakeLogCollector().GetSnapshot(), record => record.Level == LogLevel.Critical);
+        Assert.Equal(
+            "The service couldn't create topology it needs on the message broker: " +
+            $"topic 'vault.events' couldn't be created: {failure.Message}; " +
+            $"{Subscription} couldn't be created: {failure.Message}; " +
+            $"command queue 'vault.commands' couldn't be created: {failure.Message}. " +
+            "If the broker's topology is already provisioned, set AutoProvisionTopology to false; otherwise, give the service the rights to create it. Stopping.",
+            critical.Message);
     }
 
     private void AddAll(RuleFilter filter)
@@ -178,7 +226,7 @@ public class AzureServiceBusTopologyProvisioningTests
         // Reported missing though it exists, as when another instance creates it after this one looked.
         public string? HiddenTopic { get; set; }
 
-        public bool Refuses { get; set; }
+        public Exception? Failure { get; set; }
 
         public override Task<Response<bool>> TopicExistsAsync(string name, CancellationToken cancellationToken = default) =>
             Answer(Topics.Contains(name) && name != HiddenTopic);
@@ -228,8 +276,8 @@ public class AzureServiceBusTopologyProvisioningTests
             return Answer<QueueProperties>(null!);
         }
 
-        private Task<Response<T>> Answer<T>(T value) => Refuses
-            ? throw new UnauthorizedAccessException("Manage claim required.")
-            : Task.FromResult(Response.FromValue(value, null!));
+        private Task<Response<T>> Answer<T>(T value) => Failure is null
+            ? Task.FromResult(Response.FromValue(value, null!))
+            : throw Failure;
     }
 }
