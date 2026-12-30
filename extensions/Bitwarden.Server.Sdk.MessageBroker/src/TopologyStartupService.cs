@@ -58,17 +58,12 @@ internal sealed class TopologyStartupService(
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        try
+        await RunAsync(stoppingToken);
+
+        // A host that is stopping cancels the consumers' wait instead.
+        if (!lifetime.ApplicationStopping.IsCancellationRequested)
         {
-            await RunAsync(stoppingToken);
-        }
-        finally
-        {
-            // A host that is stopping cancels the consumers' wait instead.
-            if (!lifetime.ApplicationStopping.IsCancellationRequested)
-            {
-                gate.Open();
-            }
+            gate.Open();
         }
     }
 

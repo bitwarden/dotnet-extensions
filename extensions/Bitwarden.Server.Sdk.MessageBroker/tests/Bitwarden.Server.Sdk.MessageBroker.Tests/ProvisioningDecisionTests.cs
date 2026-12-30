@@ -1,5 +1,6 @@
 using Bitwarden.Server.Sdk.Environment;
 using Bitwarden.Server.Sdk.Environment.Setup;
+using Bitwarden.Server.Sdk.Infrastructure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -48,5 +49,22 @@ public class ProvisioningDecisionTests
             .Build();
 
         Assert.True(host.Services.GetRequiredService<TopologyGate>().Provisions);
+    }
+
+    [Fact(Timeout = 30 * 1000)]
+    public async Task AnUnexpectedErrorStopsTheServiceWithoutReleasingItsConsumers()
+    {
+        using var host = TopologyCheckTests.Build(
+            new() { ["RabbitUri"] = "amqp://guest:guest@localhost:1/", ["AutoProvisionTopology"] = "true" },
+            services =>
+            {
+                services.AddPublisher<UserCreatedPayload, UserCreated>("user.events");
+                services.Configure<InfrastructureOptions>(_ => throw new InvalidOperationException("Unreadable requirements"));
+            },
+            out _);
+        await host.StartAsync(TestContext.Current.CancellationToken);
+        await TopologyCheckTests.WaitForStopAsync(host);
+
+        Assert.False(host.Services.GetRequiredService<TopologyGate>().WaitAsync(CancellationToken.None).IsCompleted);
     }
 }
