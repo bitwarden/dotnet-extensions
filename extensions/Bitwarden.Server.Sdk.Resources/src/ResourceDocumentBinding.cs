@@ -464,8 +464,9 @@ internal static class ResourceDocumentBinding
     /// <summary>
     /// Reads every name and string in a value, at any depth.
     /// </summary>
+    /// <exception cref="ArgumentException">An object repeats a name.</exception>
     /// <exception cref="InvalidOperationException">One of them holds half a surrogate pair.</exception>
-    private static void ReadText(JsonNode? node)
+    internal static void ReadText(JsonNode? node)
     {
         switch (node)
         {

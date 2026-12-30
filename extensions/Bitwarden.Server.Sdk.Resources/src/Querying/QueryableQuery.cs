@@ -264,7 +264,7 @@ public static class QueryableQuery
     /// <summary>
     /// A date in UTC, read as UTC when it has no offset.
     /// </summary>
-    private static DateTimeOffset Instant(JsonElement literal)
+    internal static DateTimeOffset Instant(JsonElement literal)
     {
         var written = literal.Deserialize<DateTime>(JsonSerializerOptions.Web);
 

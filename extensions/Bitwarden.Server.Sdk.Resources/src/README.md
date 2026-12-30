@@ -28,6 +28,9 @@ Bitwarden.Server.Sdk.Errors.
   (`ErrorResponseExceptionHandler.cs`).
 - The error document is written with the host's `JsonOptions` (`StatusCodeErrorWriter.cs`,
   `ErrorResponseExceptionHandler.cs`), so by default it carries `null` members such as `"id": null`.
+- A cursor a caller writes by hand can hold a value of the right type that the column cannot take, such as a date
+  without `Z` for a PostgreSQL `timestamp with time zone`. The query then fails with a `500`
+  (`Querying/CursorQueryable.cs`). A cursor the operation issued never does.
 
 ## Testing
 
