@@ -361,6 +361,18 @@ public sealed class CursorQueryableTests
 
             Add(new TheoryDataRow<string>(
                 """
+                {"s":"Name"}
+                """)
+            { TestDisplayName = "Keys are missing" });
+
+            Add(new TheoryDataRow<string>(
+                """
+                {"s":"Name","k":null}
+                """)
+            { TestDisplayName = "Keys are null" });
+
+            Add(new TheoryDataRow<string>(
+                """
                 {"s":"Name","k":["a"]}
                 """)
             { TestDisplayName = "A key is missing" });
