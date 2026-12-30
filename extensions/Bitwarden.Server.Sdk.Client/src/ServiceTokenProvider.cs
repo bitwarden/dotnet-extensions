@@ -304,7 +304,7 @@ internal sealed class ServiceTokenProvider : IServiceTokenProvider, IDisposable
     /// </summary>
     /// <param name="fields">The form.</param>
     /// <param name="what">What is asked for, completing "could not obtain …".</param>
-    /// <param name="refused">Why Identity might refuse it, for the one who reads the log.</param>
+    /// <param name="refused">Why Identity might refuse it, for the one who reads the log when its answer doesn't say.</param>
     /// <param name="cancellationToken">The call's own, bounded by its client's deadline.</param>
     /// <exception cref="ServiceUnavailableException">
     /// Identity could not be reached, did not answer within <see cref="RequestTimeout"/>, answered <c>408</c>,
@@ -339,8 +339,9 @@ internal sealed class ServiceTokenProvider : IServiceTokenProvider, IDisposable
 
             if (!response.IsSuccessStatusCode)
             {
+                var reason = await ErrorAsync(response, cancellationToken) is { } error ? $"Its error is '{error}'." : refused;
                 var message = $"internal.{_options.CallerName} could not obtain {what} for {_options.Audience} from "
-                    + $"{_options.IdentityUri}, which answered {(int)response.StatusCode}. {refused}";
+                    + $"{_options.IdentityUri}, which answered {(int)response.StatusCode}. {reason}";
 
                 throw new ServiceCallException(
                     HttpStatusCode.InternalServerError,
@@ -391,6 +392,22 @@ internal sealed class ServiceTokenProvider : IServiceTokenProvider, IDisposable
                     System.Globalization.CultureInfo.InvariantCulture,
                     $"did not issue {what} for calls to {_options.Audience} within {http.Timeout.TotalSeconds:0.###} seconds"),
                 exception);
+        }
+    }
+
+    /// <summary>
+    /// The <c>error</c> code of a refused token request (RFC 6749, section 5.2), or null when the answer has none.
+    /// </summary>
+    private static async Task<string?> ErrorAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var refusal = await response.Content.ReadFromJsonAsync(ServiceClientJsonContext.Default.TokenRefusal, cancellationToken);
+            return string.IsNullOrEmpty(refusal?.Error) ? null : refusal.Error;
+        }
+        catch (JsonException)
+        {
+            return null;
         }
     }
 

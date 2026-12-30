@@ -14,4 +14,5 @@ namespace Bitwarden.Server.Sdk.Client;
 [JsonSerializable(typeof(IssuedToken))]
 [JsonSerializable(typeof(ErrorResponse))]
 [JsonSerializable(typeof(IssuerDocument))]
+[JsonSerializable(typeof(TokenRefusal))]
 internal sealed partial class ServiceClientJsonContext : JsonSerializerContext;
