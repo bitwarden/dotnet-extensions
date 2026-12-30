@@ -126,12 +126,40 @@ public sealed class BulkCreateJsonConverterTests
             JsonSerializer.Serialize(request, Options));
     }
 
+    [Fact]
+    public void Read_ItemWithoutARequiredAttribute_RefusedAtTheAttribute()
+    {
+        var actual = Assert.Throws<ResourceContractException>(() => JsonSerializer.Deserialize<BulkCreate<Sprocket>>(
+            """{"data":[{"type":"sprocket","attributes":{"name":"a"}},{"type":"sprocket","attributes":{"note":"b"}}]}""",
+            Options));
+
+        Assert.Equal("/data/1/attributes/name", actual.Pointer);
+        Assert.Equal("The 'name' field is required.", actual.Message);
+    }
+
+    [Fact]
+    public void Read_ItemHoldingAValueOfTheWrongType_RefusedAtTheAttribute()
+    {
+        var actual = Assert.Throws<ResourceContractException>(() => JsonSerializer.Deserialize<BulkCreate<Sprocket>>(
+            """{"data":[{"type":"sprocket","attributes":{"name":"a"}},{"type":"sprocket","attributes":{"name":7}}]}""",
+            Options));
+
+        Assert.Equal("/data/1/attributes/name", actual.Pointer);
+    }
+
     private static BulkCreate<Widget> Read(string json) =>
         JsonSerializer.Deserialize<BulkCreate<Widget>>(json, Options)!;
 
     public sealed record Widget : Resource
     {
         public string? Name { get; init; }
+
+        public string? Note { get; init; }
+    }
+
+    public sealed record Sprocket : Resource
+    {
+        public required string Name { get; init; }
 
         public string? Note { get; init; }
     }

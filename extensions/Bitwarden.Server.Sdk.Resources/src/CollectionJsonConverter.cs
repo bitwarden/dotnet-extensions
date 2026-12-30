@@ -46,7 +46,10 @@ internal abstract class CollectionJsonConverter<TDocument, T> : JsonConverter<TD
 
                     if (resource is not null && element[ResourceEnvelope.Attributes] is JsonObject attributes)
                     {
-                        ResourceDocumentBinding.CleanAttributes(attributes, resource);
+                        ResourceDocumentBinding.RequireAttributes(
+                            attributes,
+                            resource,
+                            $"/{ResourceEnvelope.Data}/{i}/{ResourceEnvelope.Attributes}");
                     }
                 }
             }
@@ -60,7 +63,8 @@ internal abstract class CollectionJsonConverter<TDocument, T> : JsonConverter<TD
 
     /// <summary>
     /// Whether each resource read is checked and cleaned as a request's: one without <c>attributes</c> refused,
-    /// read-only, unknown and blank attributes dropped, and strings trimmed.
+    /// read-only, unknown and blank attributes dropped, strings trimmed, and an attribute that is missing or of
+    /// the wrong type refused.
     /// </summary>
     protected virtual bool CleansResources => false;
 

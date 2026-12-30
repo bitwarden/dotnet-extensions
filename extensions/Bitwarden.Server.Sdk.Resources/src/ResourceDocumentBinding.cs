@@ -95,6 +95,21 @@ internal static class ResourceDocumentBinding
     }
 
     /// <summary>
+    /// Cleans one resource's attributes and refuses the first that is missing, of the wrong type or not permitted.
+    /// </summary>
+    /// <param name="attributes">A resource's <c>attributes</c>, changed in place.</param>
+    /// <param name="resource">The resource type's serializer metadata.</param>
+    /// <param name="at">A JSON Pointer to <paramref name="attributes"/> in the document.</param>
+    /// <exception cref="ResourceContractException">An attribute breaks the resource's contract.</exception>
+    internal static void RequireAttributes(JsonObject attributes, JsonTypeInfo resource, string at)
+    {
+        if (ValidateAttributes(attributes, resource, at) is [var first, ..])
+        {
+            throw new ResourceContractException(first.Detail ?? first.Title ?? string.Empty, first.Source?.Pointer ?? at);
+        }
+    }
+
+    /// <summary>
     /// Drops the attributes a caller may not set or left blank, and trims the rest.
     /// </summary>
     /// <param name="attributes">A resource's <c>attributes</c>, changed in place.</param>
@@ -238,7 +253,10 @@ internal static class ResourceDocumentBinding
     /// <summary>
     /// Checks each attribute, dropping the ones a caller may not set.
     /// </summary>
-    private static List<Error> ValidateAttributes(JsonObject attributes, JsonTypeInfo resource)
+    private static List<Error> ValidateAttributes(
+        JsonObject attributes,
+        JsonTypeInfo resource,
+        string at = $"/{ResourceEnvelope.Data}/{ResourceEnvelope.Attributes}")
     {
         var errors = new List<Error>();
 
@@ -254,12 +272,12 @@ internal static class ResourceDocumentBinding
 
             if (!acceptable)
             {
-                errors.Add(WrongType(member.Key, expected, $"/data/attributes/{member.Key}"));
+                errors.Add(WrongType(member.Key, expected, $"{at}/{member.Key}"));
                 continue;
             }
 
             // The deserializer throws for an unrecognized value, so it is caught here, inside a list too.
-            foreach (var (permitted, at) in UnrecognizedValues(property.PropertyType, attributes[member.Key]))
+            foreach (var (permitted, within) in UnrecognizedValues(property.PropertyType, attributes[member.Key]))
             {
                 errors.Add(new Error
                 {
@@ -267,12 +285,12 @@ internal static class ResourceDocumentBinding
                     Code = ErrorCodes.InvalidValue,
                     Title = ErrorTitles.InvalidValue,
                     Detail = ErrorDetails.NotAPermittedValue(member.Key, permitted),
-                    Source = new ErrorSource { Pointer = $"/data/attributes/{member.Key}{at}" },
+                    Source = new ErrorSource { Pointer = $"{at}/{member.Key}{within}" },
                 });
             }
 
             // The deserializer throws for a missing required member, so it is caught here.
-            errors.AddRange(MissingRequired(property.PropertyType, attributes[member.Key], resource.Options, $"/data/attributes/{member.Key}"));
+            errors.AddRange(MissingRequired(property.PropertyType, attributes[member.Key], resource.Options, $"{at}/{member.Key}"));
         }
 
         foreach (var property in resource.Properties)
@@ -284,7 +302,7 @@ internal static class ResourceDocumentBinding
                 && property.Name != ResourceEnvelope.Type
                 && !attributes.ContainsKey(property.Name))
             {
-                errors.Add(Required(property.Name, $"/data/attributes/{property.Name}"));
+                errors.Add(Required(property.Name, $"{at}/{property.Name}"));
             }
         }
 
