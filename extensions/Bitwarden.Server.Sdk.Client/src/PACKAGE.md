@@ -71,8 +71,8 @@ The request memo adds these (`RequestMemo` in Bitwarden.Server.Sdk.Context):
 - **The caller's own credential, for one callee.** The caller signs in to the authorization server with client
   credentials as `internal.{CallerName}`, for the scopes the client package declares and the one service it calls
   (`audience`), and presents the token on every call. The first call obtains one. The first call past `RefreshAt` of its
-  life starts replacing it in the background, and calls use the old one until the new one arrives or it is 30 seconds
-  from expiring. Each token names the one service it is for, so a token leaked at one callee is refused at every other.
+  life starts replacing it in the background, and calls use the old one until the new one arrives or it is about to
+  expire. Each token names the one service it is for, so a token leaked at one callee is refused at every other.
   Tokens, keys and assertions are never logged.
 - **One deadline per call.** `Timeout` covers the tokens the call obtains, every retry and every wait.
 - **Whose word each header is.** The owner headers and `Bitwarden-Context` are this service's word;

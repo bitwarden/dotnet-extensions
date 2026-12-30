@@ -83,7 +83,7 @@ internal sealed class ServiceTokenProvider : IServiceTokenProvider, IDisposable
 
     /// <summary>
     /// How long before it expires a held token stops being used, for a clock that differs from the callee's and the
-    /// time the call takes to reach it.
+    /// time the call takes to reach it. At most a tenth of the token's lifetime.
     /// </summary>
     internal static readonly TimeSpan ExpiryMargin = TimeSpan.FromSeconds(30);
 
@@ -201,10 +201,11 @@ internal sealed class ServiceTokenProvider : IServiceTokenProvider, IDisposable
             "The credential, the scopes or callees it may request, or the identity address is wrong.",
             cancellationToken);
 
-        _held = new HeldToken(
-            issued.AccessToken,
-            asked + Renewal(issued.ExpiresIn),
-            asked + TimeSpan.FromSeconds(issued.ExpiresIn) - ExpiryMargin);
+        var lifetime = TimeSpan.FromSeconds(issued.ExpiresIn);
+        var margin = lifetime / 10 < ExpiryMargin ? lifetime / 10 : ExpiryMargin;
+        var usableUntil = asked + lifetime - margin;
+        var renewAt = asked + Renewal(issued.ExpiresIn);
+        _held = new HeldToken(issued.AccessToken, renewAt < usableUntil ? renewAt : usableUntil, usableUntil);
 
         _logger.LogInformation(
             "Obtained a token for internal.{Caller}, valid for {Seconds}s.",
