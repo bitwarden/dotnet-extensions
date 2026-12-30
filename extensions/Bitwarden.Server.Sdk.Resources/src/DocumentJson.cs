@@ -31,10 +31,9 @@ internal static class DocumentJson
             throw new JsonException($"{document} must not repeat a member's name or hold text that is not valid Unicode.");
         }
 
-        // A case-insensitive deserializer would read "Data" instead of the "data" the converter checks.
         foreach (var member in members.Select(member => member.Key).ToArray())
         {
-            if (member != ResourceEnvelope.Data && string.Equals(member, ResourceEnvelope.Data, StringComparison.OrdinalIgnoreCase))
+            if (ResourceEnvelope.IsDataInAnotherCasing(member))
             {
                 members.Remove(member);
             }

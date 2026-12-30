@@ -53,13 +53,9 @@ internal static class ResourceDocumentBinding
             return Unprocessable([Error(ErrorCodes.InvalidShape, ErrorTitles.InvalidShape, ErrorDetails.NotAnObject, "/")]);
         }
 
-        // A case-insensitive deserializer would read "Data" instead of the "data" checked here.
         foreach (var member in rootObject.Select(member => member.Key).ToArray())
         {
-            var anotherData = member != ResourceEnvelope.Data
-                && string.Equals(member, ResourceEnvelope.Data, StringComparison.OrdinalIgnoreCase);
-
-            if (anotherData || readOnlyDocumentMembers.Contains(member, StringComparer.OrdinalIgnoreCase))
+            if (ResourceEnvelope.IsDataInAnotherCasing(member) || readOnlyDocumentMembers.Contains(member, StringComparer.OrdinalIgnoreCase))
             {
                 rootObject.Remove(member);
             }
