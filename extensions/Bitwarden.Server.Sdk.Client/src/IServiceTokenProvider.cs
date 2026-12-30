@@ -27,13 +27,8 @@ public interface IServiceTokenProvider
     /// </param>
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The encoded token, or null when this provider issues none.</returns>
-    /// <remarks>
-    /// None by default, so a test's stand-in, which issues no context token, needs nothing more; a
-    /// callee then sees the call carry none.
-    /// </remarks>
     Task<string?> GetContextTokenAsync(
         Bitwarden.Server.Sdk.Context.ContextAssertion assertion,
         string? subjectToken,
-        CancellationToken cancellationToken = default) =>
-        Task.FromResult<string?>(null);
+        CancellationToken cancellationToken = default);
 }
