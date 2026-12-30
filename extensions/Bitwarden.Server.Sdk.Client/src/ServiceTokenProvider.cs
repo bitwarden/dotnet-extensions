@@ -18,15 +18,13 @@ namespace Bitwarden.Server.Sdk.Client;
 /// <para>
 /// One per configured client, so two clients calling different services with different scopes do
 /// not share a token, and each token names the one service it is for
-/// (<see cref="BitwardenClientOptions.Audience"/>). The first call fetches one; a timer replaces it thereafter, so no later
-/// call pays for the round trip.
+/// (<see cref="BitwardenClientOptions.Audience"/>).
 /// </para>
 /// <para>
-/// The timer is the fast path, not the guarantee. It runs on the process's monotonic clock, while
-/// the authorization server expires the token by the wall clock, and a timer can fire late or not
-/// at all (a container paused with its VM, a timer that stalled). So a token is held only until
-/// its renewal time by the wall clock: a call after that fetches a new one itself, rather than
-/// sending one the callee refuses.
+/// The first call past the renewal time starts a renewal and, like every call until the new token arrives, is given
+/// the held one. A renewal that fails is tried again <see cref="RetryAfter"/> later. A call waits for Identity only
+/// when no token is held, or the held one is within <see cref="ExpiryMargin"/> of expiring by the wall clock. Calls
+/// that wait share one request, which none of them cancels by giving up.
 /// </para>
 /// <para>
 /// A failure to obtain a token is raised, not swallowed. Sending the call anyway produces a 401
@@ -40,11 +38,15 @@ internal sealed class ServiceTokenProvider : IServiceTokenProvider, IDisposable
     private readonly BitwardenClientOptions _options;
     private readonly ILogger<ServiceTokenProvider> _logger;
     private readonly TimeProvider _time;
-    private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly Lock _sync = new();
+    private readonly CancellationTokenSource _stopping = new();
 
-    // The token and its renewal time, replaced together so a reader never pairs one token with another's time.
+    // The token and its times, replaced together so a reader never pairs one token with another's times.
     private volatile HeldToken? _held;
-    private Timer? _refresh;
+
+    // These three are read and written under _sync.
+    private Task<string>? _renewal;
+    private DateTimeOffset _retryAt;
     private bool _disposed;
 
     /// <summary>
@@ -80,6 +82,17 @@ internal sealed class ServiceTokenProvider : IServiceTokenProvider, IDisposable
     public const string TokenClientName = "bitwarden-service-token";
 
     /// <summary>
+    /// How long before it expires a held token stops being used, for a clock that differs from the callee's and the
+    /// time the call takes to reach it.
+    /// </summary>
+    internal static readonly TimeSpan ExpiryMargin = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// How long after one background renewal starts the next may, when the first failed.
+    /// </summary>
+    internal static readonly TimeSpan RetryAfter = TimeSpan.FromSeconds(5);
+
+    /// <summary>
     /// How long one request to the token endpoint may take: the bound on a renewal no call waits for, in place of
     /// .NET's default 100 seconds. A call waiting for a token is bounded too by its client's
     /// <see cref="BitwardenClientOptions.Timeout"/>, whichever passes first; the two are the same by default, so a call
@@ -98,30 +111,80 @@ internal sealed class ServiceTokenProvider : IServiceTokenProvider, IDisposable
     /// <exception cref="ServiceCallException">Identity refused this service's credential.</exception>
     public async Task<string> GetAsync(CancellationToken cancellationToken = default)
     {
-        if (Current() is { } current)
+        var now = _time.GetUtcNow();
+
+        if (_held is not { } held || now >= held.UsableUntil)
         {
-            return current;
+            return await RenewAsync().WaitAsync(cancellationToken);
         }
 
-        await _gate.WaitAsync(cancellationToken);
+        if (now >= held.RenewAt)
+        {
+            RenewInBackground();
+        }
 
-        try
-        {
-            return Current() ?? await AcquireAsync(cancellationToken);
-        }
-        finally
-        {
-            _gate.Release();
-        }
+        return held.Token;
     }
 
     /// <summary>
-    /// The token held, until its renewal time by the wall clock; then none.
+    /// The renewal under way, or a new one.
     /// </summary>
-    private string? Current() => _held is { } held && _time.GetUtcNow() < held.RenewAt ? held.Token : null;
+    private Task<string> RenewAsync()
+    {
+        lock (_sync)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+
+            // Another call's renewal may have finished since the caller looked.
+            if (_held is { } held && _time.GetUtcNow() < held.RenewAt)
+            {
+                return Task.FromResult(held.Token);
+            }
+
+            return _renewal is { IsCompleted: false } ? _renewal : StartRenewal();
+        }
+    }
+
+    private void RenewInBackground()
+    {
+        lock (_sync)
+        {
+            var now = _time.GetUtcNow();
+
+            if (_disposed || _renewal is { IsCompleted: false } || now < _retryAt || now < _held?.RenewAt)
+            {
+                return;
+            }
+
+            _retryAt = now + RetryAfter;
+            _ = ReportFailureAsync(StartRenewal());
+        }
+    }
+
+    private Task<string> StartRenewal()
+    {
+        var stopping = _stopping.Token;
+        return _renewal = Task.Run(() => AcquireAsync(stopping), CancellationToken.None);
+    }
+
+    private async Task ReportFailureAsync(Task<string> renewal)
+    {
+        try
+        {
+            await renewal;
+        }
+        catch (Exception exception)
+        {
+            if (!_stopping.IsCancellationRequested)
+            {
+                _logger.LogWarning(exception, "Could not renew the token for internal.{Caller}; using the one held.", _options.CallerName);
+            }
+        }
+    }
 
     private async Task<string> AcquireAsync(CancellationToken cancellationToken)
     {
+        var asked = _time.GetUtcNow();
         var fields = new List<KeyValuePair<string, string>>
         {
             new("grant_type", "client_credentials"),
@@ -138,8 +201,10 @@ internal sealed class ServiceTokenProvider : IServiceTokenProvider, IDisposable
             "The credential, the scopes or callees it may request, or the identity address is wrong.",
             cancellationToken);
 
-        _held = new HeldToken(issued.AccessToken, _time.GetUtcNow() + Renewal(issued.ExpiresIn));
-        Schedule(issued.ExpiresIn);
+        _held = new HeldToken(
+            issued.AccessToken,
+            asked + Renewal(issued.ExpiresIn),
+            asked + TimeSpan.FromSeconds(issued.ExpiresIn) - ExpiryMargin);
 
         _logger.LogInformation(
             "Obtained a token for internal.{Caller}, valid for {Seconds}s.",
@@ -459,60 +524,27 @@ internal sealed class ServiceTokenProvider : IServiceTokenProvider, IDisposable
         }
     }
 
-    /// <remarks>
-    /// The timer both replaces the token and reschedules itself from the new lifetime, so a
-    /// change in what the authorization server issues is followed rather than assumed.
-    /// </remarks>
-    private void Schedule(int lifetimeSeconds)
-    {
-        if (_disposed)
-        {
-            return;
-        }
-
-        var due = Renewal(lifetimeSeconds);
-
-        _refresh ??= new Timer(async _ => await RenewAsync(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
-        _refresh.Change(due, Timeout.InfiniteTimeSpan);
-    }
-
     /// <summary>
     /// When, after it is issued, a token is replaced: <see cref="BitwardenClientOptions.RefreshAt"/> of its lifetime.
     /// </summary>
     private TimeSpan Renewal(int lifetimeSeconds) => TimeSpan.FromSeconds(Math.Max(1, lifetimeSeconds * _options.RefreshAt));
 
-    private async Task RenewAsync()
-    {
-        try
-        {
-            await _gate.WaitAsync();
-
-            try
-            {
-                _held = null;
-                await AcquireAsync(CancellationToken.None);
-            }
-            finally
-            {
-                _gate.Release();
-            }
-        }
-        catch (Exception exception)
-        {
-            // The next call obtains a token itself. A renewal failure is worth reporting but not
-            // worth taking the process down for.
-            _logger.LogError(exception, "Could not renew the token for internal.{Caller}.", _options.CallerName);
-        }
-    }
-
     /// <inheritdoc />
     public void Dispose()
     {
-        _disposed = true;
-        _refresh?.Dispose();
-        _gate.Dispose();
+        lock (_sync)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+        }
+
+        _stopping.Cancel();
         _assertion?.Dispose();
     }
 
-    private sealed record HeldToken(string Token, DateTimeOffset RenewAt);
+    private sealed record HeldToken(string Token, DateTimeOffset RenewAt, DateTimeOffset UsableUntil);
 }
