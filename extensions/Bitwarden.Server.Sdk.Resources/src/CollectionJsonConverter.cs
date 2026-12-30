@@ -18,8 +18,32 @@ internal abstract class CollectionJsonConverter<TDocument, T> : JsonConverter<TD
     /// </summary>
     protected const string DocumentName = "A resource collection document";
 
+    /// <summary>
+    /// Whether each resource read is checked and cleaned as a request's: one without <c>attributes</c> refused,
+    /// read-only, unknown and blank attributes dropped, strings trimmed, and an attribute that is missing or of
+    /// the wrong type refused.
+    /// </summary>
+    protected virtual bool CleansResources => false;
+
     public override TDocument Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
         Read(DocumentJson.Read(ref reader, DocumentName), options);
+
+    public override void Write(Utf8JsonWriter writer, TDocument value, JsonSerializerOptions options)
+    {
+        var document = JsonSerializer.SerializeToNode(value, typeof(TDocument), FlattenedOptions.For(options))
+            as JsonObject
+            ?? throw new JsonException($"{DocumentName} must serialize to a JSON object.");
+
+        if (document[ResourceEnvelope.Data] is JsonArray data)
+        {
+            var fields = (value as ISparseDocument)?.Fields;
+            var enveloped = Map(data, resource => ResourceEnvelope.Sparse(ResourceEnvelope.Envelope(resource), fields));
+            Decorate(enveloped, value);
+            document[ResourceEnvelope.Data] = enveloped;
+        }
+
+        document.WriteTo(writer, options);
+    }
 
     /// <summary>
     /// Reads a document already parsed, flattening each resource in its <c>data</c>.
@@ -59,30 +83,6 @@ internal abstract class CollectionJsonConverter<TDocument, T> : JsonConverter<TD
 
         return document.Deserialize<TDocument>(FlattenedOptions.For(options))
             ?? throw new JsonException($"{DocumentName} must not be null.");
-    }
-
-    /// <summary>
-    /// Whether each resource read is checked and cleaned as a request's: one without <c>attributes</c> refused,
-    /// read-only, unknown and blank attributes dropped, strings trimmed, and an attribute that is missing or of
-    /// the wrong type refused.
-    /// </summary>
-    protected virtual bool CleansResources => false;
-
-    public override void Write(Utf8JsonWriter writer, TDocument value, JsonSerializerOptions options)
-    {
-        var document = JsonSerializer.SerializeToNode(value, typeof(TDocument), FlattenedOptions.For(options))
-            as JsonObject
-            ?? throw new JsonException($"{DocumentName} must serialize to a JSON object.");
-
-        if (document[ResourceEnvelope.Data] is JsonArray data)
-        {
-            var fields = (value as ISparseDocument)?.Fields;
-            var enveloped = Map(data, resource => ResourceEnvelope.Sparse(ResourceEnvelope.Envelope(resource), fields));
-            Decorate(enveloped, value);
-            document[ResourceEnvelope.Data] = enveloped;
-        }
-
-        document.WriteTo(writer, options);
     }
 
     /// <summary>
