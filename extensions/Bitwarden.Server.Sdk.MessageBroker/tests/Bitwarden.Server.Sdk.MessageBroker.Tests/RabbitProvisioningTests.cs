@@ -204,7 +204,9 @@ public class RabbitProvisioningTests : IClassFixture<RabbitBehaviorTests.RabbitF
         {
             await channel.ExchangeDeclareAsync(foreign, ExchangeType.Topic, durable: true, cancellationToken: token);
         }
-        await TopologyCheckTests.WaitForLogAsync(host, LogLevel.Information, "already has the topology this service needs");
+        await TopologyCheckTests.WaitForLogAsync(host, LogLevel.Information,
+            "Created topology this service needs on the message broker: " +
+            $"dead-letter exchange 'dead-letter.{foreign}.vault'; dead-letter queue 'dead-letter.{foreign}.vault'; subscription queue '{foreign}.vault'.");
         await host.StopAsync(token);
 
         Assert.Null(exitCode());
@@ -374,6 +376,26 @@ public class RabbitProvisioningTests : IClassFixture<RabbitBehaviorTests.RabbitF
             "This service sends to command queues that aren't ready on the message broker: " +
             $"exchange of the command queue '{Queue}' doesn't exist. A send to one fails until its owner creates it and this service has the right to send to it.",
             logged.Message);
+    }
+
+    [Fact(Timeout = 90 * 1000)]
+    public async Task WhatWasCreatedBeforeStoppingIsLogged()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var user = $"k{_prefix}";
+        await _fixture.AddUserAsync(user, "password", $"^{Topic.Replace(".", "\\.")}$", ".*", ".*");
+
+        using var host = TopologyCheckTests.Build(Config(_fixture.GetUri(user, "password")), services =>
+        {
+            services.AddPublisher<MyItemPayload, MyItem>(Topic);
+            services.AddSubscriber<MyItemPayload, MyItem>(Topic, "vault");
+        }, out _);
+        await host.StartAsync(token);
+        await TopologyCheckTests.WaitForStopAsync(host);
+        await host.StopAsync(token);
+
+        Assert.Single(host.Services.GetFakeLogCollector().GetSnapshot(), record =>
+            record.Message == $"Created topology this service needs on the message broker before stopping: topic exchange '{Topic}'.");
     }
 
     private void RegisterCommandConsumer(IServiceCollection services)

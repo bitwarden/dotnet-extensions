@@ -112,10 +112,12 @@ internal sealed class TopologyStartupService(
         }
 
         var expected = ExpectedTopology.From(infrastructure.Value.Requirements);
+        // Kept across attempts, so a retry doesn't report what an earlier one created as already there.
+        var created = new List<string>();
         Func<CancellationToken, Task<StepResult>>? step = (provision, value.UsesAzureServiceBus) switch
         {
-            (true, true) => token => ProvisionAzureServiceBusAsync(expected, value, token),
-            (true, false) => token => ProvisionRabbitAsync(expected, value, token),
+            (true, true) => token => ProvisionAzureServiceBusAsync(expected, value, created, token),
+            (true, false) => token => ProvisionRabbitAsync(expected, value, created, token),
             (false, true) => token => CheckAzureServiceBusAsync(expected, token),
             (false, false) when !string.IsNullOrEmpty(value.RabbitUri) => token => CheckRabbitAsync(expected, token),
             _ => null,
@@ -168,12 +170,18 @@ internal sealed class TopologyStartupService(
 
             if (result.Problems.Count == 0)
             {
-                LogSuccess(provision, result);
+                LogSuccess(provision, result, created);
                 return;
             }
 
             if (provision)
             {
+                if (created.Count > 0)
+                {
+                    logger.LogInformation("Created topology this service needs on the message broker before stopping: {Created}.",
+                        string.Join("; ", created));
+                }
+
                 logger.LogCritical(
                     "The service couldn't create topology it needs on the message broker: {Problems}. " +
                     "If the broker's topology is already provisioned, set AutoProvisionTopology to false; otherwise, give the service the rights to create it. Stopping.",
@@ -205,7 +213,7 @@ internal sealed class TopologyStartupService(
         }
     }
 
-    private void LogSuccess(bool provision, StepResult result)
+    private void LogSuccess(bool provision, StepResult result, List<string> created)
     {
         if (provision)
         {
@@ -222,10 +230,10 @@ internal sealed class TopologyStartupService(
                     string.Join("; ", result.SentToProblems));
             }
 
-            if (result.Created.Count > 0)
+            if (created.Count > 0)
             {
-                logger.LogInformation("Created topology this service needs on the message broker: {Created} ({Checked} objects in all).",
-                    string.Join("; ", result.Created), result.Checked);
+                logger.LogInformation("Created topology this service needs on the message broker: {Created}.",
+                    string.Join("; ", created));
             }
             else if (result.SentToProblems.Count == 0)
             {
@@ -291,7 +299,7 @@ internal sealed class TopologyStartupService(
         objects.AddRange(expected.CommandQueues.Select(queue => ("command queue", queue, true)));
         objects.AddRange(expected.SentToQueues.Select(SentToExchange));
 
-        return new StepResult(objects.Count, [], [], await FindRabbitProblemsAsync(connection, objects, cancellationToken));
+        return new StepResult(objects.Count, [], await FindRabbitProblemsAsync(connection, objects, cancellationToken));
     }
 
     private static (string Label, string Name, bool IsQueue) SentToExchange(string queue) => ("exchange of the command queue", queue, false);
@@ -317,10 +325,9 @@ internal sealed class TopologyStartupService(
         return problems;
     }
 
-    private async Task<StepResult> ProvisionRabbitAsync(ExpectedTopology expected, MessagingOptions value, CancellationToken cancellationToken)
+    private async Task<StepResult> ProvisionRabbitAsync(ExpectedTopology expected, MessagingOptions value, List<string> created, CancellationToken cancellationToken)
     {
         var connection = await services.GetRequiredService<RabbitConnection>().GetConnectionAsync(cancellationToken);
-        var created = new List<string>();
         var problems = new List<string>();
         var notes = new List<string>();
         var waiting = new List<(string Source, string Reason)>();
@@ -474,13 +481,13 @@ internal sealed class TopologyStartupService(
 
         if (problems.Count > 0)
         {
-            return new StepResult(count, [], created, problems);
+            return new StepResult(count, [], problems);
         }
 
         // The exchange of a queue it also consumes was provisioned above.
         var sentTo = expected.SentToQueues.Except(expected.CommandQueues).Select(SentToExchange).ToList();
         var sentToProblems = await FindRabbitProblemsAsync(connection, sentTo, cancellationToken);
-        return new StepResult(count + sentTo.Count, [], created, []) { Notes = notes, SentToProblems = sentToProblems };
+        return new StepResult(count + sentTo.Count, [], []) { Notes = notes, SentToProblems = sentToProblems };
     }
 
     private async Task<StepResult> CheckAzureServiceBusAsync(ExpectedTopology expected, CancellationToken cancellationToken)
@@ -523,13 +530,12 @@ internal sealed class TopologyStartupService(
             .. expected.Topics.Select(topic => $"topic '{topic}'"),
             .. expected.SentToQueues.Select(queue => $"command queue '{queue}' (sent to)"),
         ];
-        return new StepResult(entities.Count, notChecked, [], problems);
+        return new StepResult(entities.Count, notChecked, problems);
     }
 
-    private async Task<StepResult> ProvisionAzureServiceBusAsync(ExpectedTopology expected, MessagingOptions value, CancellationToken cancellationToken)
+    private async Task<StepResult> ProvisionAzureServiceBusAsync(ExpectedTopology expected, MessagingOptions value, List<string> created, CancellationToken cancellationToken)
     {
         var admin = services.GetRequiredService<AzureServiceBusConnection>().Administration;
-        var created = new List<string>();
         var problems = new List<string>();
         var waiting = new List<(string Source, string Reason)>();
         var count = 0;
@@ -624,7 +630,7 @@ internal sealed class TopologyStartupService(
 
         if (problems.Count > 0)
         {
-            return new StepResult(count, [], created, problems);
+            return new StepResult(count, [], problems);
         }
 
         var sentToProblems = new List<string>();
@@ -644,7 +650,7 @@ internal sealed class TopologyStartupService(
             }
         }
 
-        return new StepResult(count, [], created, []) { SentToProblems = sentToProblems };
+        return new StepResult(count, [], []) { SentToProblems = sentToProblems };
     }
 
     // The SDK reports a 400 as an ArgumentException, and a 403 as a full quota or an invalid operation.
@@ -652,9 +658,8 @@ internal sealed class TopologyStartupService(
 
     /// <param name="Checked">How many objects were checked or provisioned.</param>
     /// <param name="Unchecked">The objects this broker can't check.</param>
-    /// <param name="Created">The objects provisioning created.</param>
     /// <param name="Problems">Each object that is missing, may not be used, or couldn't be created.</param>
-    private sealed record StepResult(int Checked, IReadOnlyList<string> Unchecked, IReadOnlyList<string> Created, IReadOnlyList<string> Problems)
+    private sealed record StepResult(int Checked, IReadOnlyList<string> Unchecked, IReadOnlyList<string> Problems)
     {
         /// <summary>
         /// What provisioning couldn't change on objects that already exist, left to whoever made them.

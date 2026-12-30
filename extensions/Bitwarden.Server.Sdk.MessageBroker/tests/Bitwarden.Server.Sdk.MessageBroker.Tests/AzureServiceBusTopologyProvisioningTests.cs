@@ -24,7 +24,7 @@ public class AzureServiceBusTopologyProvisioningTests
         Assert.Null(exitCode);
         Assert.Equal(
             $"Created topology this service needs on the message broker: topic 'vault.events'; {Subscription}; " +
-            "command queue 'vault.commands' (3 objects in all).",
+            "command queue 'vault.commands'.",
             log);
         Assert.Contains("vault.events", _namespace.Topics);
         Assert.Contains("vault.commands", _namespace.Queues);
@@ -54,7 +54,7 @@ public class AzureServiceBusTopologyProvisioningTests
 
         Assert.Null(exitCode);
         Assert.Equal(
-            $"Created topology this service needs on the message broker: rule '{UserDeletedPayload.WireName}' on {Subscription} (3 objects in all).",
+            $"Created topology this service needs on the message broker: rule '{UserDeletedPayload.WireName}' on {Subscription}.",
             log);
         Assert.Equal(
             [TopologyStartupService.FamilyFilter("user.other"), TopologyStartupService.FamilyFilter(UserDeletedPayload.WireName)],
@@ -132,7 +132,8 @@ public class AzureServiceBusTopologyProvisioningTests
         Assert.DoesNotContain("user.events", _namespace.Topics);
 
         _namespace.Topics.Add("user.events");
-        await TopologyCheckTests.WaitForLogAsync(host, LogLevel.Information, $"Created topology this service needs on the message broker: {Subscription} (3 objects in all).");
+        await TopologyCheckTests.WaitForLogAsync(host, LogLevel.Information,
+            $"Created topology this service needs on the message broker: topic 'vault.events'; command queue 'vault.commands'; {Subscription}.");
         await host.StopAsync(TestContext.Current.CancellationToken);
 
         Assert.Null(exitCode());
