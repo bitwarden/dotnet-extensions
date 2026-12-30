@@ -46,7 +46,7 @@ internal sealed class RetryHandler(int retries, TimeSpan delay, TimeProvider tim
             {
                 response = await base.SendAsync(request, cancellationToken);
             }
-            catch (HttpRequestException failure) when (attempt < retries && (repeatable ? Transient.Is(failure) : Transient.NeverSent(failure)))
+            catch (HttpRequestException failure) when (attempt < retries && MaySendAgain(failure, repeatable))
             {
                 await WaitAsync(attempt, cancellationToken);
                 continue;
@@ -69,6 +69,9 @@ internal sealed class RetryHandler(int retries, TimeSpan delay, TimeProvider tim
         request.Method == HttpMethod.Get
         || request.Method == HttpMethod.Head
         || request.Headers.Contains(IdempotencyKeys.Header);
+
+    private static bool MaySendAgain(HttpRequestException failure, bool repeatable) =>
+        repeatable ? Transient.Is(failure) : Transient.NeverSent(failure);
 
     /// <summary>
     /// The longest <c>Retry-After</c> waited for.
