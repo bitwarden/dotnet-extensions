@@ -25,6 +25,15 @@ public sealed class FieldsBindingTests
     }
 
     [Fact]
+    public void Bind_AnotherCase_IsThePublishedName()
+    {
+        var actual = (Fields<Widget>)FieldsBinding.Bind(typeof(Fields<Widget>), Query("NAME"));
+
+        Assert.Equal(["name"], actual.Names!);
+        Assert.True(actual.Includes("name"));
+    }
+
+    [Fact]
     public void Bind_SentTwice_TakesTheLast()
     {
         var actual = (Fields<Widget>)FieldsBinding.Bind(typeof(Fields<Widget>), Query("name", "notes"));

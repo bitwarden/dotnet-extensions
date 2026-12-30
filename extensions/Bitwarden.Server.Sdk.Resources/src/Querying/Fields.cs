@@ -17,17 +17,18 @@ public readonly record struct Fields<T> where T : Resource
     /// <summary>
     /// A fieldset naming these attributes.
     /// </summary>
-    /// <param name="names">The attributes, by the names a caller sends.</param>
+    /// <param name="names">The attributes, by the names a caller sends, in any case.</param>
     /// <exception cref="InvalidFieldsException">A name is not one of the resource's attributes.</exception>
     public Fields(IEnumerable<string> names)
     {
         ArgumentNullException.ThrowIfNull(names);
 
-        var named = names.ToHashSet(StringComparer.Ordinal);
+        var named = new HashSet<string>(StringComparer.Ordinal);
 
-        if (named.FirstOrDefault(name => !Attributes.Contains(name)) is { } unknown)
+        foreach (var name in names)
         {
-            throw new InvalidFieldsException(Parameter, unknown);
+            named.Add(Attributes.FirstOrDefault(attribute => string.Equals(attribute, name, StringComparison.OrdinalIgnoreCase))
+                ?? throw new InvalidFieldsException(Parameter, name));
         }
 
         Names = named;
