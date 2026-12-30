@@ -66,8 +66,7 @@ public sealed class QueryableQueryTests
     }
 
     [Theory]
-    [InlineData("""{ ">": [{ "var": "name" }, "a"] }""", "name")]
-    [InlineData("""{ "<=": [{ "var": "active" }, true] }""", "active")]
+    [ClassData(typeof(FieldsWithNoOrder))]
     public void Matching_OrderingAFieldThatHasNoOrder_IsRefused(string filter, string field)
     {
         var actual = Assert.Throws<InvalidRequestException>(() => Rows.Matching(Checked(filter)).ToList());
@@ -77,9 +76,7 @@ public sealed class QueryableQueryTests
     }
 
     [Theory]
-    [InlineData("""{ "in": [{ "var": "count" }, [null]] }""")]
-    [InlineData("""{ "in": [{ "var": "count" }, [1, null]] }""")]
-    [InlineData("""{ "==": [{ "var": "count" }, null] }""")]
+    [ClassData(typeof(NullsTheFieldCannotHold))]
     public void Matching_NullAgainstAFieldThatCannotBeNull_IsRefused(string filter)
     {
         var actual = Assert.Throws<InvalidRequestException>(() => Rows.Matching(Checked(filter)).ToList());
@@ -97,8 +94,7 @@ public sealed class QueryableQueryTests
 
     // A substring is looked for only in text: a string literal does not make a number one.
     [Theory]
-    [InlineData("""{ "in": [{ "var": "name" }, 5] }""")]
-    [InlineData("""{ "in": [{ "var": "count" }, "1"] }""")]
+    [ClassData(typeof(SubstringsThatAreNotText))]
     public void Matching_SubstringOfOrInSomethingThatIsNotText_IsRefused(string filter)
     {
         var actual = Assert.Throws<InvalidRequestException>(() => Rows.Matching(Checked(filter)).ToList());
@@ -109,10 +105,7 @@ public sealed class QueryableQueryTests
 
     // Half a surrogate pair is valid JSON but no text: refused as the caller's, not failed as ours.
     [Theory]
-    [InlineData("""{ "==": [{ "var": "name" }, "\uD800"] }""")]
-    [InlineData("""{ "in": [{ "var": "name" }, "\uD800"] }""")]
-    [InlineData("""{ "in": [{ "var": "name" }, ["\uD800"]] }""")]
-    [InlineData("""{ "==": [{ "var": "shade" }, "\uD800"] }""")]
+    [ClassData(typeof(HalfSurrogatePairs))]
     public void Matching_TextThatIsNotUtf16_IsRefused(string filter)
     {
         var actual = Assert.Throws<InvalidRequestException>(() => Rows.Matching(Checked(filter)).ToList());
@@ -122,9 +115,7 @@ public sealed class QueryableQueryTests
     }
 
     [Theory]
-    [InlineData("""{ "==": [{ "var": "name" }, "\u0000"] }""")]
-    [InlineData("""{ "in": [{ "var": "name" }, "\u0000"] }""")]
-    [InlineData("""{ "in": [{ "var": "name" }, ["\u0000"]] }""")]
+    [ClassData(typeof(TextWithANul))]
     public void Matching_TextWithANul_IsRefused(string filter)
     {
         var actual = Assert.Throws<InvalidRequestException>(() => Rows.Matching(Checked(filter)).ToList());
@@ -190,12 +181,7 @@ public sealed class QueryableQueryTests
     // Each literal travels as a captured value, as a provider parameterizes it, not inlined in
     // the query: one plan whatever the caller asks for, and nothing of theirs in the SQL text.
     [Theory]
-    [InlineData("""{ "==": [{ "var": "count" }, 2] }""")]
-    [InlineData("""{ "<": [2, { "var": "count" }] }""")]
-    [InlineData("""{ "==": [{ "var": "score" }, null] }""")]
-    [InlineData("""{ "==": [{ "var": "shade" }, "DARK_BLUE"] }""")]
-    [InlineData("""{ "in": [{ "var": "count" }, [1, 2]] }""")]
-    [InlineData("""{ "in": [{ "var": "name" }, "b"] }""")]
+    [ClassData(typeof(EachKindOfLiteral))]
     public void Matching_Literal_IsCapturedNotInlined(string filter)
     {
         var constants = new Constants();
@@ -214,16 +200,7 @@ public sealed class QueryableQueryTests
     // The literal may come first or second, and each ordering reads as written: '2 < count' is
     // the rows whose count is above 2, not below it.
     [Theory]
-    [InlineData("""{ "<": [{ "var": "count" }, 2] }""", new[] { "a" })]
-    [InlineData("""{ "<": [2, { "var": "count" }] }""", new[] { "c" })]
-    [InlineData("""{ "<=": [{ "var": "count" }, 2] }""", new[] { "a", "b" })]
-    [InlineData("""{ "<=": [2, { "var": "count" }] }""", new[] { "b", "c" })]
-    [InlineData("""{ ">": [{ "var": "count" }, 2] }""", new[] { "c" })]
-    [InlineData("""{ ">": [2, { "var": "count" }] }""", new[] { "a" })]
-    [InlineData("""{ ">=": [{ "var": "count" }, 2] }""", new[] { "b", "c" })]
-    [InlineData("""{ ">=": [2, { "var": "count" }] }""", new[] { "a", "b" })]
-    [InlineData("""{ "==": [2, { "var": "count" }] }""", new[] { "b" })]
-    [InlineData("""{ "!=": [2, { "var": "count" }] }""", new[] { "a", "c" })]
+    [ClassData(typeof(EachOrder))]
     public void Matching_OrderingWithTheLiteralFirstOrSecond_ReadsAsWritten(string filter, string[] expected)
     {
         var rows = new[]
@@ -243,14 +220,7 @@ public sealed class QueryableQueryTests
     }
 
     [Theory]
-    [InlineData("""{ "==": [{ "var": "shade" }, "DarkBlue"] }""")]
-    [InlineData("""{ "==": [{ "var": "count" }, "x"] }""")]
-    [InlineData("""{ "in": [{ "var": "count" }, ["x"]] }""")]
-    [InlineData("""{ "==": [{ "var": "shade" }, 1] }""")]
-    [InlineData("""{ "==": [{ "var": "shade" }, true] }""")]
-    [InlineData("""{ "in": [{ "var": "shade" }, [1]] }""")]
-    // A field whose type no converter reads is the service's choice, but no literal can match it.
-    [InlineData("""{ "==": [{ "var": "handle" }, 1] }""")]
+    [ClassData(typeof(LiteralsTheFieldCannotHold))]
     public void Matching_LiteralTheFieldCannotHold_IsRefused(string filter)
     {
         var actual = Assert.Throws<InvalidRequestException>(() => Rows.Matching(Checked(filter)).ToList());
@@ -552,6 +522,260 @@ public sealed class QueryableQueryTests
                 """,
                 "A comparison must be between one field and one value.")
             { TestDisplayName = "Two values" });
+        }
+    }
+
+    public sealed class FieldsWithNoOrder : TheoryData<string, string>
+    {
+        public FieldsWithNoOrder()
+        {
+            Add(new TheoryDataRow<string, string>(
+                """
+                { ">": [{ "var": "name" }, "a"] }
+                """,
+                "name")
+            { TestDisplayName = "Text" });
+            Add(new TheoryDataRow<string, string>(
+                """
+                { "<=": [{ "var": "active" }, true] }
+                """,
+                "active")
+            { TestDisplayName = "A bool" });
+        }
+    }
+
+    public sealed class NullsTheFieldCannotHold : TheoryData<string>
+    {
+        public NullsTheFieldCannotHold()
+        {
+            Add(new TheoryDataRow<string>(
+                """
+                { "in": [{ "var": "count" }, [null]] }
+                """)
+            { TestDisplayName = "A list holding only null" });
+            Add(new TheoryDataRow<string>(
+                """
+                { "in": [{ "var": "count" }, [1, null]] }
+                """)
+            { TestDisplayName = "A list holding null among values" });
+            Add(new TheoryDataRow<string>(
+                """
+                { "==": [{ "var": "count" }, null] }
+                """)
+            { TestDisplayName = "Null alone" });
+        }
+    }
+
+    public sealed class SubstringsThatAreNotText : TheoryData<string>
+    {
+        public SubstringsThatAreNotText()
+        {
+            Add(new TheoryDataRow<string>(
+                """
+                { "in": [{ "var": "name" }, 5] }
+                """)
+            { TestDisplayName = "A number looked for in text" });
+            Add(new TheoryDataRow<string>(
+                """
+                { "in": [{ "var": "count" }, "1"] }
+                """)
+            { TestDisplayName = "Text looked for in a number" });
+        }
+    }
+
+    public sealed class HalfSurrogatePairs : TheoryData<string>
+    {
+        public HalfSurrogatePairs()
+        {
+            Add(new TheoryDataRow<string>(
+                """
+                { "==": [{ "var": "name" }, "\uD800"] }
+                """)
+            { TestDisplayName = "Equal to text" });
+            Add(new TheoryDataRow<string>(
+                """
+                { "in": [{ "var": "name" }, "\uD800"] }
+                """)
+            { TestDisplayName = "In text" });
+            Add(new TheoryDataRow<string>(
+                """
+                { "in": [{ "var": "name" }, ["\uD800"]] }
+                """)
+            { TestDisplayName = "In a list" });
+            Add(new TheoryDataRow<string>(
+                """
+                { "==": [{ "var": "shade" }, "\uD800"] }
+                """)
+            { TestDisplayName = "Equal to an enumeration" });
+        }
+    }
+
+    public sealed class TextWithANul : TheoryData<string>
+    {
+        public TextWithANul()
+        {
+            Add(new TheoryDataRow<string>(
+                """
+                { "==": [{ "var": "name" }, "\u0000"] }
+                """)
+            { TestDisplayName = "Equal" });
+            Add(new TheoryDataRow<string>(
+                """
+                { "in": [{ "var": "name" }, "\u0000"] }
+                """)
+            { TestDisplayName = "In text" });
+            Add(new TheoryDataRow<string>(
+                """
+                { "in": [{ "var": "name" }, ["\u0000"]] }
+                """)
+            { TestDisplayName = "In a list" });
+        }
+    }
+
+    public sealed class EachKindOfLiteral : TheoryData<string>
+    {
+        public EachKindOfLiteral()
+        {
+            Add(new TheoryDataRow<string>(
+                """
+                { "==": [{ "var": "count" }, 2] }
+                """)
+            { TestDisplayName = "A number" });
+            Add(new TheoryDataRow<string>(
+                """
+                { "<": [2, { "var": "count" }] }
+                """)
+            { TestDisplayName = "A number written first" });
+            Add(new TheoryDataRow<string>(
+                """
+                { "==": [{ "var": "score" }, null] }
+                """)
+            { TestDisplayName = "Null" });
+            Add(new TheoryDataRow<string>(
+                """
+                { "==": [{ "var": "shade" }, "DARK_BLUE"] }
+                """)
+            { TestDisplayName = "An enumeration" });
+            Add(new TheoryDataRow<string>(
+                """
+                { "in": [{ "var": "count" }, [1, 2]] }
+                """)
+            { TestDisplayName = "A list" });
+            Add(new TheoryDataRow<string>(
+                """
+                { "in": [{ "var": "name" }, "b"] }
+                """)
+            { TestDisplayName = "Text" });
+        }
+    }
+
+    public sealed class EachOrder : TheoryData<string, string[]>
+    {
+        public EachOrder()
+        {
+            Add(new TheoryDataRow<string, string[]>(
+                """
+                { "<": [{ "var": "count" }, 2] }
+                """,
+                ["a"])
+            { TestDisplayName = "Less than, field first" });
+            Add(new TheoryDataRow<string, string[]>(
+                """
+                { "<": [2, { "var": "count" }] }
+                """,
+                ["c"])
+            { TestDisplayName = "Less than, value first" });
+            Add(new TheoryDataRow<string, string[]>(
+                """
+                { "<=": [{ "var": "count" }, 2] }
+                """,
+                ["a", "b"])
+            { TestDisplayName = "Less than or equal, field first" });
+            Add(new TheoryDataRow<string, string[]>(
+                """
+                { "<=": [2, { "var": "count" }] }
+                """,
+                ["b", "c"])
+            { TestDisplayName = "Less than or equal, value first" });
+            Add(new TheoryDataRow<string, string[]>(
+                """
+                { ">": [{ "var": "count" }, 2] }
+                """,
+                ["c"])
+            { TestDisplayName = "Greater than, field first" });
+            Add(new TheoryDataRow<string, string[]>(
+                """
+                { ">": [2, { "var": "count" }] }
+                """,
+                ["a"])
+            { TestDisplayName = "Greater than, value first" });
+            Add(new TheoryDataRow<string, string[]>(
+                """
+                { ">=": [{ "var": "count" }, 2] }
+                """,
+                ["b", "c"])
+            { TestDisplayName = "Greater than or equal, field first" });
+            Add(new TheoryDataRow<string, string[]>(
+                """
+                { ">=": [2, { "var": "count" }] }
+                """,
+                ["a", "b"])
+            { TestDisplayName = "Greater than or equal, value first" });
+            Add(new TheoryDataRow<string, string[]>(
+                """
+                { "==": [2, { "var": "count" }] }
+                """,
+                ["b"])
+            { TestDisplayName = "Equal, value first" });
+            Add(new TheoryDataRow<string, string[]>(
+                """
+                { "!=": [2, { "var": "count" }] }
+                """,
+                ["a", "c"])
+            { TestDisplayName = "Not equal, value first" });
+        }
+    }
+
+    public sealed class LiteralsTheFieldCannotHold : TheoryData<string>
+    {
+        public LiteralsTheFieldCannotHold()
+        {
+            Add(new TheoryDataRow<string>(
+                """
+                { "==": [{ "var": "shade" }, "DarkBlue"] }
+                """)
+            { TestDisplayName = "An enumeration's C# name" });
+            Add(new TheoryDataRow<string>(
+                """
+                { "==": [{ "var": "count" }, "x"] }
+                """)
+            { TestDisplayName = "Text for a number" });
+            Add(new TheoryDataRow<string>(
+                """
+                { "in": [{ "var": "count" }, ["x"]] }
+                """)
+            { TestDisplayName = "A list of text for a number" });
+            Add(new TheoryDataRow<string>(
+                """
+                { "==": [{ "var": "shade" }, 1] }
+                """)
+            { TestDisplayName = "A number for an enumeration" });
+            Add(new TheoryDataRow<string>(
+                """
+                { "==": [{ "var": "shade" }, true] }
+                """)
+            { TestDisplayName = "A bool for an enumeration" });
+            Add(new TheoryDataRow<string>(
+                """
+                { "in": [{ "var": "shade" }, [1]] }
+                """)
+            { TestDisplayName = "A list of numbers for an enumeration" });
+            // A field whose type no converter reads is the service's choice, but no literal can match it.
+            Add(new TheoryDataRow<string>(
+                """
+                { "==": [{ "var": "handle" }, 1] }
+                """)
+            { TestDisplayName = "A field no converter reads" });
         }
     }
 }
