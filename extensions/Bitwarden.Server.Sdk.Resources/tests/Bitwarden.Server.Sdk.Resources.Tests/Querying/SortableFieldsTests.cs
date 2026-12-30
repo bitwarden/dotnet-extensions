@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using Bitwarden.Server.Sdk.Resources.Querying;
+using Microsoft.AspNetCore.Mvc;
 
 namespace Bitwarden.Server.Sdk.Resources.Tests.Querying;
 
@@ -45,6 +46,8 @@ public sealed class SortableFieldsTests
     [InlineData(typeof(ResourceDocument<Item>))]
     [InlineData(typeof(Task<PagedResourceListDocument<Item>>))]
     [InlineData(typeof(ValueTask<ResourceListDocument<Item>>))]
+    [InlineData(typeof(ActionResult<ResourceListDocument<Item>>))]
+    [InlineData(typeof(Task<ActionResult<ResourceListDocument<Item>>>))]
     public void ResourceOf_ADocument_IsItsResource(Type returnType)
     {
         Assert.Equal(typeof(Item), SortableFields.ResourceOf(returnType));

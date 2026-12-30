@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Reflection;
+using Bitwarden.Server.Sdk.Resources.Endpoints;
 
 namespace Bitwarden.Server.Sdk.Resources.Querying;
 
@@ -33,22 +34,13 @@ internal static class SortableFields
     }
 
     /// <summary>
-    /// The resource an action returns, unwrapping the task and the document around it.
+    /// The resource an action returns, unwrapping the task, the action result and the document around it.
     /// </summary>
     /// <param name="returnType">The action's declared return type.</param>
     /// <returns>The resource, or null if the return type does not carry one.</returns>
     public static Type? ResourceOf(Type returnType)
     {
-        var type = returnType;
-
-        if (type.IsGenericType
-            && (type.GetGenericTypeDefinition() == typeof(Task<>)
-                || type.GetGenericTypeDefinition() == typeof(ValueTask<>)))
-        {
-            type = type.GetGenericArguments()[0];
-        }
-
-        if (!type.IsGenericType)
+        if (StandardOperationShape.UnwrapReturnType(returnType) is not { IsGenericType: true } type)
         {
             return null;
         }
