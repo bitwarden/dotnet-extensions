@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
@@ -6,6 +5,7 @@ using System.Text.Json;
 using Bitwarden.Server.Sdk.Context;
 using Bitwarden.Server.Sdk.CryptoPrimitives;
 using Bitwarden.Server.Sdk.Errors;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
 
 namespace Bitwarden.Server.Sdk.Client;
@@ -217,10 +217,9 @@ internal sealed class ServiceTokenProvider : IServiceTokenProvider, IDisposable
 
     /// <summary>
     /// Context tokens held, by the subject, callee and context they were issued for, until their
-    /// renewal time. Bounded: past <see cref="MaximumContextTokens"/> the expired go, and if that is
-    /// not enough, all of them.
+    /// renewal time. Past <see cref="MaximumContextTokens"/>, the least recently used go first.
     /// </summary>
-    private readonly ConcurrentDictionary<CacheKey, (string Token, DateTimeOffset RenewAt)> _contextTokens = new();
+    private readonly MemoryCache _contextTokens = new(new MemoryCacheOptions { SizeLimit = MaximumContextTokens });
 
     /// <summary>
     /// How many context tokens one client holds at most.
@@ -255,13 +254,19 @@ internal sealed class ServiceTokenProvider : IServiceTokenProvider, IDisposable
 
         var key = ContextKey(assertion, subjectToken);
 
-        if (_contextTokens.TryGetValue(key, out var held) && _time.GetUtcNow() < held.RenewAt)
+        if (UsableContextToken(key) is { } held)
         {
-            return held.Token;
+            return held;
         }
 
         return await ExchangeAsync(key, assertion, subjectToken).WaitAsync(cancellationToken);
     }
+
+    /// <summary>
+    /// The held context token, or null when there is none or its renewal time has passed.
+    /// </summary>
+    private string? UsableContextToken(CacheKey key) =>
+        _contextTokens.TryGetValue(key, out HeldContextToken? held) && _time.GetUtcNow() < held?.RenewAt ? held.Token : null;
 
     /// <summary>
     /// The exchange under way for this context token, or a new one.
@@ -273,9 +278,9 @@ internal sealed class ServiceTokenProvider : IServiceTokenProvider, IDisposable
             ObjectDisposedException.ThrowIf(_disposed, this);
 
             // Another call's exchange may have finished since the caller looked.
-            if (_contextTokens.TryGetValue(key, out var held) && _time.GetUtcNow() < held.RenewAt)
+            if (UsableContextToken(key) is { } held)
             {
-                return Task.FromResult(held.Token);
+                return Task.FromResult(held);
             }
 
             if (!_exchanges.TryGetValue(key, out var exchange))
@@ -329,22 +334,11 @@ internal sealed class ServiceTokenProvider : IServiceTokenProvider, IDisposable
                 "The subject or the asserted context was refused, or the credential is wrong.",
                 cancellationToken);
 
-            if (_contextTokens.Count >= MaximumContextTokens)
-            {
-                var now = _time.GetUtcNow();
-
-                foreach (var expired in _contextTokens.Where(entry => entry.Value.RenewAt <= now).Select(entry => entry.Key).ToList())
-                {
-                    _contextTokens.TryRemove(expired, out _);
-                }
-
-                if (_contextTokens.Count >= MaximumContextTokens)
-                {
-                    _contextTokens.Clear();
-                }
-            }
-
-            _contextTokens[key] = (issued.AccessToken, _time.GetUtcNow() + Renewal(issued.ExpiresIn));
+            var renewal = Renewal(issued.ExpiresIn);
+            _contextTokens.Set(
+                key,
+                new HeldContextToken(issued.AccessToken, _time.GetUtcNow() + renewal),
+                new MemoryCacheEntryOptions { AbsoluteExpirationRelativeToNow = renewal, Size = 1 });
             return issued.AccessToken;
         }
         finally
@@ -590,7 +584,10 @@ internal sealed class ServiceTokenProvider : IServiceTokenProvider, IDisposable
 
         _stopping.Cancel();
         _assertion?.Dispose();
+        _contextTokens.Dispose();
     }
+
+    private sealed record HeldContextToken(string Token, DateTimeOffset RenewAt);
 
     private sealed record HeldToken(string Token, DateTimeOffset RenewAt, DateTimeOffset UsableUntil);
 }
