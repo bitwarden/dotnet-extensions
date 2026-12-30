@@ -51,11 +51,19 @@ public class AzureServiceBusProvisioningTests
     }
 
     [Fact]
-    public void ACorrelationFilterOnMoreThanTheFamilyDoesNotCount()
+    public void ACorrelationFilterOnAnotherPropertyTooDoesNotCount()
+    {
+        var filter = TopologyStartupService.FamilyFilter("user.created");
+        filter.ApplicationProperties["other"] = "value";
+
+        Assert.Equal(["user.created"], TopologyStartupService.MissingFamilies([filter], ["user.created"]));
+    }
+
+    [Fact]
+    public void ACorrelationFilterThatAlsoMatchesTheSubjectDoesNotCount()
     {
         var filter = TopologyStartupService.FamilyFilter("user.created");
         filter.Subject = "something";
-        filter.ApplicationProperties["other"] = "value";
 
         Assert.Equal(["user.created"], TopologyStartupService.MissingFamilies([filter], ["user.created"]));
     }

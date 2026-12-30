@@ -580,7 +580,7 @@ internal sealed class TopologyStartupService(
 
     /// <summary>
     /// The families no rule admits: one with no filter of its own ($Default unchanged) admits every family,
-    /// and a correlation filter on the family property alone admits that family.
+    /// and a correlation filter on the family property and nothing else admits that family.
     /// </summary>
     internal static IEnumerable<string> MissingFamilies(IEnumerable<RuleFilter> filters, IEnumerable<string> families)
     {
@@ -590,12 +590,7 @@ internal sealed class TopologyStartupService(
             return [];
         }
 
-        var admitted = list.OfType<CorrelationRuleFilter>()
-            .Where(filter => filter.ApplicationProperties.Count == 1
-                && filter.ApplicationProperties.TryGetValue(BrokerProperties.PayloadFamily, out var family) && family is string)
-            .Select(filter => (string)filter.ApplicationProperties[BrokerProperties.PayloadFamily])
-            .ToHashSet(StringComparer.Ordinal);
-        return families.Where(family => !admitted.Contains(family));
+        return families.Where(family => !list.Contains(FamilyFilter(family)));
     }
 
     // The settings infra/messaging/message-broker.bicep gives each entity in the cloud.
