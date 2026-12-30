@@ -307,8 +307,8 @@ internal sealed class ServiceTokenProvider : IServiceTokenProvider, IDisposable
     /// <param name="refused">Why Identity might refuse it, for the one who reads the log.</param>
     /// <param name="cancellationToken">The call's own, bounded by its client's deadline.</param>
     /// <exception cref="ServiceUnavailableException">
-    /// Identity could not be reached, did not answer within <see cref="RequestTimeout"/>, answered <c>502</c>,
-    /// <c>503</c> or <c>504</c>, or answered a success whose body is not JSON.
+    /// Identity could not be reached, did not answer within <see cref="RequestTimeout"/>, answered <c>408</c>,
+    /// <c>429</c> or any <c>5xx</c>, or answered a success whose body is not JSON.
     /// </exception>
     /// <exception cref="ServiceCallException">
     /// Identity refused, answered anything else unsuccessful, or answered with no access token. Its <see cref="ServiceCallException.Status"/> is
@@ -330,7 +330,7 @@ internal sealed class ServiceTokenProvider : IServiceTokenProvider, IDisposable
                 new FormUrlEncodedContent(fields),
                 cancellationToken);
 
-            if (response.StatusCode is HttpStatusCode.BadGateway or HttpStatusCode.ServiceUnavailable or HttpStatusCode.GatewayTimeout)
+            if (response.StatusCode is >= HttpStatusCode.InternalServerError or HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests)
             {
                 throw new ServiceUnavailableException(
                     Issuer,
