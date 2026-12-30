@@ -375,6 +375,22 @@ public sealed class ResourceDocumentBindingTests
         Assert.Null(failure);
     }
 
+    [Theory]
+    [InlineData("\"a\\u0000\"", "/data/attributes/node")]
+    [InlineData("\"\\u0000\"", "/data/attributes/node")]
+    [InlineData("[\"a\",\"b\\u0000\"]", "/data/attributes/node/1")]
+    [InlineData("[\"\\u0000\",\"\\u0000\"]", "/data/attributes/node/0")]
+    [InlineData("{\"inner\":[{\"note\":\"\\u0000a\"}]}", "/data/attributes/node/inner/0/note")]
+    [InlineData("{\"a/b~c\":\"\\u0000\"}", "/data/attributes/node/a~1b~0c")]
+    public void TryBind_ANullCharacterInAString_RefusedAtTheFirst(string value, string pointer)
+    {
+        var actual = BindFreeForm($$"""{ "data": { "type": "gadget", "attributes": { "node": {{value}} } } }""");
+
+        AssertError(
+            Assert.Single(actual!.Errors), "422", "invalid-value", "A field has an invalid value.",
+            "The 'node' field must not contain a null character.", pointer);
+    }
+
     // A member an object's type requires, left out, is refused at its own pointer, at any depth and inside a list, rather
     // than left to the deserializer, which throws; sent as null, it is the model's validation to judge.
     [Theory]

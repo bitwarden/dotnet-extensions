@@ -172,6 +172,16 @@ public sealed class BulkCreateJsonConverterTests
     }
 
     [Fact]
+    public void Read_ItemHoldingANullCharacter_RefusedAtTheAttribute()
+    {
+        var actual = Assert.Throws<ResourceContractException>(() => Read(
+            """{"data":[{"type":"widget","attributes":{"name":"a"}},{"type":"widget","attributes":{"name":"b\u0000"}}]}"""));
+
+        Assert.Equal("/data/1/attributes/name", actual.Pointer);
+        Assert.Equal("The 'name' field must not contain a null character.", actual.Message);
+    }
+
+    [Fact]
     public void Read_ItemWithManyUnknownAttributes_CleanedInLinearTime()
     {
         var unknown = string.Join(",", Enumerable.Range(0, 200_000).Select(number => $"\"u{number}\":1"));

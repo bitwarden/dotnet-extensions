@@ -31,6 +31,9 @@ Bitwarden.Server.Sdk.Errors.
 - A cursor a caller writes by hand can hold a value of the right type that the column cannot take, such as a date
   without `Z` for a PostgreSQL `timestamp with time zone`. The query then fails with a `500`
   (`Querying/CursorQueryable.cs`). A cursor the operation issued never does.
+- A list paged by cursor stops at a row whose sort field holds a null character: `ToCursorPage` issues a cursor that
+  `Page` refuses (`Querying/CursorQueryable.cs`). A resource document cannot store one, but a row written another way
+  can hold one.
 
 ## Testing
 

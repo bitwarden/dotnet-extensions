@@ -314,6 +314,13 @@ internal static class ResourceDocumentBinding
                 continue;
             }
 
+            // PostgreSQL cannot store a null character.
+            if (FirstNullCharacter(attributes[member.Key]) is { } nullCharacterAt)
+            {
+                errors.Add(Error(
+                    ErrorCodes.InvalidValue, ErrorTitles.InvalidValue, HoldsNullCharacter(member.Key), $"{at}/{member.Key}{nullCharacterAt}"));
+            }
+
             // The deserializer throws for an unrecognized value, so it is caught here, inside a list too.
             foreach (var (permitted, within) in UnrecognizedValues(property.PropertyType, attributes[member.Key]))
             {
@@ -346,6 +353,43 @@ internal static class ResourceDocumentBinding
 
         return errors;
     }
+
+    /// <summary>
+    /// A pointer suffix to the first string in a value that holds a null character: empty for the value itself, or null
+    /// when none does.
+    /// </summary>
+    private static string? FirstNullCharacter(JsonNode? value)
+    {
+        switch (value)
+        {
+            case JsonObject members:
+                foreach (var member in members)
+                {
+                    if (FirstNullCharacter(member.Value) is { } within)
+                    {
+                        return $"/{EscapeForPointer(member.Key)}{within}";
+                    }
+                }
+
+                return null;
+            case JsonArray items:
+                for (var itemIndex = 0; itemIndex < items.Count; itemIndex++)
+                {
+                    if (FirstNullCharacter(items[itemIndex]) is { } within)
+                    {
+                        return $"/{itemIndex}{within}";
+                    }
+                }
+
+                return null;
+            case JsonValue text when text.GetValueKind() == JsonValueKind.String && text.GetValue<string>().Contains('\0'):
+                return string.Empty;
+            default:
+                return null;
+        }
+    }
+
+    private static string EscapeForPointer(string name) => name.Replace("~", "~0").Replace("/", "~1");
 
     /// <summary>
     /// Every unrecognized enumerated value under a member, each with a pointer suffix: empty for a single value,
@@ -578,6 +622,8 @@ internal static class ResourceDocumentBinding
     /// Detail for a value of the right JSON kind that the member's type cannot hold.
     /// </summary>
     private static string UnreadableValue(string field) => $"The '{field}' field has an invalid value.";
+
+    private static string HoldsNullCharacter(string field) => $"The '{field}' field must not contain a null character.";
 
     private static DocumentFailure Malformed(string detail) =>
         new(StatusCodes.Status400BadRequest,
