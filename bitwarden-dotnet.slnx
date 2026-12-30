@@ -142,6 +142,7 @@
     <Project Path="extensions/Bitwarden.Server.Sdk.Resources/src/Bitwarden.Server.Sdk.Resources.csproj" />
   </Folder>
   <Folder Name="/extensions/Bitwarden.Server.Sdk.Resources/tests/">
+    <Project Path="extensions/Bitwarden.Server.Sdk.Resources/tests/Bitwarden.Server.Sdk.Resources.IntegrationTests/Bitwarden.Server.Sdk.Resources.IntegrationTests.csproj" />
     <Project Path="extensions/Bitwarden.Server.Sdk.Resources/tests/Bitwarden.Server.Sdk.Resources.Tests/Bitwarden.Server.Sdk.Resources.Tests.csproj" />
   </Folder>
   <Folder Name="/extensions/Bitwarden.Server.Sdk.Resources.Caching.Abstractions/">
