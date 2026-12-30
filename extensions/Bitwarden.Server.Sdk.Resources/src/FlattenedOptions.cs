@@ -19,11 +19,11 @@ internal static class FlattenedOptions
         {
             var flattened = new JsonSerializerOptions(source);
 
-            for (var i = flattened.Converters.Count - 1; i >= 0; i--)
+            for (var converterIndex = flattened.Converters.Count - 1; converterIndex >= 0; converterIndex--)
             {
-                if (flattened.Converters[i] is ResourceDocumentJsonConverterFactory)
+                if (flattened.Converters[converterIndex] is ResourceDocumentJsonConverterFactory)
                 {
-                    flattened.Converters.RemoveAt(i);
+                    flattened.Converters.RemoveAt(converterIndex);
                 }
             }
 

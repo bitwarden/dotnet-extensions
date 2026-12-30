@@ -176,14 +176,16 @@ public static class CursorQueryable
     {
         Expression? any = null;
 
-        for (var i = 0; i < keys.Count; i++)
+        for (var keyIndex = 0; keyIndex < keys.Count; keyIndex++)
         {
-            Expression all = Beyond(keys[i].Selector.Body, CapturedValue.Of(values[i], keys[i].Type), keys[i].Descending);
+            var key = keys[keyIndex];
+            Expression all = Beyond(key.Selector.Body, CapturedValue.Of(values[keyIndex], key.Type), key.Descending);
 
-            for (var j = i - 1; j >= 0; j--)
+            for (var earlierIndex = keyIndex - 1; earlierIndex >= 0; earlierIndex--)
             {
+                var earlier = keys[earlierIndex];
                 all = Expression.AndAlso(
-                    Expression.Equal(keys[j].Selector.Body, CapturedValue.Of(values[j], keys[j].Type)),
+                    Expression.Equal(earlier.Selector.Body, CapturedValue.Of(values[earlierIndex], earlier.Type)),
                     all);
             }
 
@@ -272,11 +274,11 @@ public static class CursorQueryable
 
         var typed = new object?[keys.Count];
 
-        for (var i = 0; i < keys.Count; i++)
+        for (var keyIndex = 0; keyIndex < keys.Count; keyIndex++)
         {
             try
             {
-                typed[i] = Read(values[i], keys[i].Type)
+                typed[keyIndex] = Read(values[keyIndex], keys[keyIndex].Type)
                     ?? throw new InvalidCursorException(cursor, "it was not issued by this operation.");
             }
             // NotSupportedException: the key's type has no converter.

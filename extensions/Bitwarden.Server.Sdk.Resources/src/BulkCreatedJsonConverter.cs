@@ -16,9 +16,9 @@ internal sealed class BulkCreatedJsonConverter<T>
             return;
         }
 
-        for (var i = 0; i < resources.Count && i < localIds.Count; i++)
+        for (var itemIndex = 0; itemIndex < resources.Count && itemIndex < localIds.Count; itemIndex++)
         {
-            if (localIds[i] is not { } localId || resources[i] is not JsonObject resource)
+            if (localIds[itemIndex] is not { } localId || resources[itemIndex] is not JsonObject resource)
             {
                 continue;
             }
@@ -38,7 +38,7 @@ internal sealed class BulkCreatedJsonConverter<T>
                 rebuilt[member.Key] = member.Value;
             }
 
-            resources[i] = rebuilt;
+            resources[itemIndex] = rebuilt;
         }
     }
 }

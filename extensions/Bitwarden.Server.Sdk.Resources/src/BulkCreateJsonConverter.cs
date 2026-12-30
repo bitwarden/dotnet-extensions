@@ -22,11 +22,11 @@ internal sealed class BulkCreateJsonConverter<T>
         {
             var seen = new HashSet<string>(StringComparer.Ordinal);
 
-            for (var i = 0; i < data.Count; i++)
+            for (var itemIndex = 0; itemIndex < data.Count; itemIndex++)
             {
-                if (data[i] is JsonObject element)
+                if (data[itemIndex] is JsonObject element)
                 {
-                    localIds.Add(TakeLocalId(element, $"/{ResourceEnvelope.Data}/{i}", seen));
+                    localIds.Add(TakeLocalId(element, $"/{ResourceEnvelope.Data}/{itemIndex}", seen));
                 }
             }
         }

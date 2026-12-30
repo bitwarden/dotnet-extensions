@@ -38,18 +38,18 @@ internal abstract class CollectionJsonConverter<TDocument, T> : JsonConverter<TD
             var expected = ResourceTypes.For(typeof(T));
             var resource = CleansResources ? FlattenedOptions.For(options).GetTypeInfo(typeof(T)) : null;
 
-            for (var i = 0; i < data.Count; i++)
+            for (var itemIndex = 0; itemIndex < data.Count; itemIndex++)
             {
-                if (data[i] is JsonObject element)
+                if (data[itemIndex] is JsonObject element)
                 {
-                    ResourceEnvelope.RequireType(element, expected, $"/{ResourceEnvelope.Data}/{i}");
+                    ResourceEnvelope.RequireType(element, expected, $"/{ResourceEnvelope.Data}/{itemIndex}");
 
                     if (resource is not null && element[ResourceEnvelope.Attributes] is JsonObject attributes)
                     {
                         ResourceDocumentBinding.RequireAttributes(
                             attributes,
                             resource,
-                            $"/{ResourceEnvelope.Data}/{i}/{ResourceEnvelope.Attributes}");
+                            $"/{ResourceEnvelope.Data}/{itemIndex}/{ResourceEnvelope.Attributes}");
                     }
                 }
             }
@@ -104,18 +104,18 @@ internal abstract class CollectionJsonConverter<TDocument, T> : JsonConverter<TD
             throw new ResourceContractException("\"data\" must be a list of resources.", $"/{ResourceEnvelope.Data}");
         }
 
-        for (var i = 0; i < data.Count; i++)
+        for (var itemIndex = 0; itemIndex < data.Count; itemIndex++)
         {
-            if (data[i] is not JsonObject resource)
+            if (data[itemIndex] is not JsonObject resource)
             {
-                throw new ResourceContractException("A resource must be an object.", $"/{ResourceEnvelope.Data}/{i}");
+                throw new ResourceContractException("A resource must be an object.", $"/{ResourceEnvelope.Data}/{itemIndex}");
             }
 
             if (resource[ResourceEnvelope.Attributes] is not JsonObject)
             {
                 throw new ResourceContractException(
                     "A resource must carry its fields in an \"attributes\" object.",
-                    $"/{ResourceEnvelope.Data}/{i}/{ResourceEnvelope.Attributes}");
+                    $"/{ResourceEnvelope.Data}/{itemIndex}/{ResourceEnvelope.Attributes}");
             }
         }
     }
