@@ -70,7 +70,9 @@ Cached reads add these:
   its life, and a call after that time, should the timer be late or the renewal fail, obtains one itself. Each token
   names the one service it is for, so a token leaked at one callee is refused at every other. Tokens, keys and
   assertions are never logged.
-- **One deadline per call.** `Timeout` covers the tokens the call obtains, every retry and every wait.
+- **One deadline per call.** `Timeout` covers the tokens the call obtains, every retry and every wait, until the answer
+  starts. It is also the longest the callee may then pause partway through a successful answer, so a large download can
+  take longer than `Timeout` as long as it keeps arriving.
 - **Whose word each header is.** The owner headers and `Bitwarden-Context` are this service's word;
   `Bitwarden-Delegation` is the authorization server's. The client removes any of these a call site set, and leaves out
   a value of a shape the callee would refuse rather than send it.

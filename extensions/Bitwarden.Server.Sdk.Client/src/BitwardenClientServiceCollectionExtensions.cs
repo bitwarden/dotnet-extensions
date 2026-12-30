@@ -120,15 +120,20 @@ public static class BitwardenClientServiceCollectionExtensions
             .TrustInternalAuthorities()
             // In this order, outermost first (IHttpClientFactory runs handlers in the order they are added):
             //
-            // 1. The fault handler: the call's one deadline, around everything below, and the translation of every
+            // 1. The limit on each pause in a successful answer's body, which arrives after the call's deadline has ended.
+            // 2. The fault handler: the call's one deadline, around everything below, and the translation of every
             //    failure into the exception it means.
-            // 2. The idempotency key, once, before any attempt, so every attempt of a write carries the same one. Inside
+            // 3. The idempotency key, once, before any attempt, so every attempt of a write carries the same one. Inside
             //    an operation it is derived from whom the call concerns, as the context handler writes it.
             //    Then the write reported to the operation running now, once per key (ServiceWriteHandler).
-            // 3. The retries, within the deadline.
-            // 4. and 5. The token and the context token, obtained from Identity for each attempt (held between them).
-            // 6. The circuit breaker, innermost, so it counts attempts at the callee itself and never Identity's
+            // 4. The retries, within the deadline.
+            // 5. and 6. The token and the context token, obtained from Identity for each attempt (held between them).
+            // 7. The circuit breaker, innermost, so it counts attempts at the callee itself and never Identity's
             //    failures.
+            .AddHttpMessageHandler(provider => new AnswerPauseHandler(
+                serviceName,
+                provider.GetRequiredService<IOptionsMonitor<BitwardenClientOptions>>().Get(serviceName).Timeout,
+                provider.GetService<TimeProvider>() ?? TimeProvider.System))
             .AddHttpMessageHandler(provider => new ServiceFaultHandler(
                 serviceName,
                 provider.GetRequiredService<IOptionsMonitor<BitwardenClientOptions>>().Get(serviceName).Timeout))
