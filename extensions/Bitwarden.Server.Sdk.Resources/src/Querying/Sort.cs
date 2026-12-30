@@ -33,6 +33,10 @@ public sealed class Sort
     /// <summary>
     /// Builds a sort from fields.
     /// </summary>
+    /// <remarks>
+    /// Each field is the name of a property of the entity being sorted, not a resource's published name:
+    /// <see cref="SortableAttribute.MappedTo"/> and a JSON name are not applied.
+    /// </remarks>
     /// <param name="fields">The fields to order by, in order of precedence.</param>
     /// <exception cref="ArgumentException">No fields were given.</exception>
     public static Sort By(params SortBy[] fields)
