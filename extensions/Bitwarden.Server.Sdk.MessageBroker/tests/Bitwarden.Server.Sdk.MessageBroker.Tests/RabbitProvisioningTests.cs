@@ -143,6 +143,11 @@ public class RabbitProvisioningTests : IClassFixture<RabbitBehaviorTests.RabbitF
 
         Assert.Null(exitCode());
         Assert.DoesNotContain(host.Services.GetFakeLogCollector().GetSnapshot(), record => record.Level == LogLevel.Critical);
+        var warning = Assert.Single(host.Services.GetFakeLogCollector().GetSnapshot(), record => record.Level == LogLevel.Warning);
+        Assert.Equal(
+            "Provisioning left these as they are, since the service may not see or change them: " +
+            $"binding of queue '{Topic}.vault' to topic exchange '{Topic}' for '{MyItemPayload.WireName}'.",
+            warning.Message);
     }
 
     // Exactly the rights BROKER-TOPOLOGY.md lists for a service that creates its own topology.
@@ -185,6 +190,39 @@ public class RabbitProvisioningTests : IClassFixture<RabbitBehaviorTests.RabbitF
         await host.StopAsync(token);
 
         Assert.Null(exitCode());
+    }
+
+    [Fact(Timeout = 90 * 1000)]
+    public async Task ARefusedBindingStopsTheServiceOnEveryStart()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var foreign = $"{_prefix}.other.events";
+        var factory = new ConnectionFactory { Uri = new Uri(_fixture.GetUri()) };
+        await using (var connection = await factory.CreateConnectionAsync(token))
+        await using (var channel = await connection.CreateChannelAsync(cancellationToken: token))
+        {
+            await channel.ExchangeDeclareAsync(foreign, ExchangeType.Topic, durable: true, cancellationToken: token);
+        }
+        // Every right on its own queue and dead-letter objects, but no read on the topic it binds to.
+        var user = $"b{_prefix}";
+        var queue = $"{foreign}.vault".Replace(".", "\\.");
+        var own = $"^({queue}|dead-letter\\.{queue})$";
+        await _fixture.AddUserAsync(user, "password", own, own, own);
+
+        for (var start = 1; start <= 2; start++)
+        {
+            using var host = TopologyCheckTests.Build(Config(_fixture.GetUri(user, "password")),
+                services => services.AddSubscriber<MyItemPayload, MyItem>(foreign, "vault"), out var exitCode);
+            await host.StartAsync(token);
+            await TopologyCheckTests.WaitForStopAsync(host);
+            await host.StopAsync(token);
+
+            Assert.Equal(1, exitCode());
+            var critical = Assert.Single(host.Services.GetFakeLogCollector().GetSnapshot(), record => record.Level == LogLevel.Critical);
+            Assert.Contains(
+                $"binding of queue '{foreign}.vault' to topic exchange '{foreign}' for '{MyItemPayload.WireName}' couldn't be made",
+                critical.Message);
+        }
     }
 
     private async Task<BasicGetResult?> GetDeadLetteredAsync(string queue)

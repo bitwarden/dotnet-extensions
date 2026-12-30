@@ -312,11 +312,23 @@ internal sealed class TopologyStartupService(
                 channel.ExchangeDeclareAsync(name, type, durable: true, cancellationToken: cancellationToken));
         }
 
+        // Arguments rather than policies, which a service can't set over AMQP.
+        Task DeclareQueueAsync(IChannel channel, string queue) =>
+            channel.QueueDeclareAsync(queue, durable: true, exclusive: false, autoDelete: false,
+                arguments: new Dictionary<string, object?>
+                {
+                    ["x-queue-type"] = "quorum",
+                    ["x-delivery-limit"] = Math.Max(0, value.MaxDeliveryCount - 1),
+                    ["x-dead-letter-exchange"] = $"dead-letter.{queue}",
+                    ["x-dead-letter-strategy"] = "at-least-once",
+                    ["x-overflow"] = "reject-publish",
+                },
+                cancellationToken: cancellationToken);
+
         Task<ushort?> BindAsync(string queue, string exchange, string routingKey) =>
             TryAsync(connection, channel => channel.QueueBindAsync(queue, exchange, routingKey, cancellationToken: cancellationToken), cancellationToken);
 
-        // Arguments rather than policies, which a service can't set over AMQP. True when created now, false
-        // when it was there, null when it can't be used.
+        // True when created now, false when it was there, null when it can't be used.
         async Task<bool?> EnsureQueueAsync(string label, string queue)
         {
             count++;
@@ -350,24 +362,15 @@ internal sealed class TopologyStartupService(
                 }
             }
             var before = created.Count;
-            var usable = await CreateAsync(label, queue, passive, channel =>
-                channel.QueueDeclareAsync(queue, durable: true, exclusive: false, autoDelete: false,
-                    arguments: new Dictionary<string, object?>
-                    {
-                        ["x-queue-type"] = "quorum",
-                        ["x-delivery-limit"] = Math.Max(0, value.MaxDeliveryCount - 1),
-                        ["x-dead-letter-exchange"] = deadLetter,
-                        ["x-dead-letter-strategy"] = "at-least-once",
-                        ["x-overflow"] = "reject-publish",
-                    },
-                    cancellationToken: cancellationToken));
+            var usable = await CreateAsync(label, queue, passive, channel => DeclareQueueAsync(channel, queue));
             return usable ? created.Count > before : null;
         }
 
-        // A queue that existed is bound again in case a release added a family; a refusal there is only a note.
-        void Refused(bool queueCreated, string what)
+        // A refused binding is only a note on a queue someone else made. A queue that can be declared with this
+        // service's settings is its own, perhaps left unbound by an earlier start.
+        async Task RefusedAsync(bool queueCreated, string queue, string what)
         {
-            if (queueCreated)
+            if (queueCreated || await TryAsync(connection, channel => DeclareQueueAsync(channel, queue), cancellationToken) is null)
             {
                 problems.Add($"{what} couldn't be made");
             }
@@ -402,7 +405,7 @@ internal sealed class TopologyStartupService(
                 }
                 if (refused is not null)
                 {
-                    Refused(queueCreated, $"binding of queue '{queue}' to topic exchange '{topic}' for '{family}'");
+                    await RefusedAsync(queueCreated, queue, $"binding of queue '{queue}' to topic exchange '{topic}' for '{family}'");
                 }
             }
         }
@@ -416,7 +419,7 @@ internal sealed class TopologyStartupService(
 
             if (await BindAsync(queue, queue, queue) is not null)
             {
-                Refused(queueCreated, $"binding of command queue '{queue}' to its exchange");
+                await RefusedAsync(queueCreated, queue, $"binding of command queue '{queue}' to its exchange");
             }
         }
 
