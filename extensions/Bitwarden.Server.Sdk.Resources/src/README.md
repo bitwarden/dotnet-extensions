@@ -22,8 +22,8 @@ Bitwarden.Server.Sdk.Errors.
 
 ## Known limitations
 
-- Nothing enforces `[ReadOnly]`, `[SelfHostedOnly]` or `[NotSelfHostedOnly]` (`ReadOnlyAttribute.cs`,
-  `SelfHostedOnlyAttribute.cs`, `NotSelfHostedOnlyAttribute.cs`): they only mark a member or an operation.
+- Nothing enforces `[SelfHostedOnly]` or `[NotSelfHostedOnly]` (`SelfHostedOnlyAttribute.cs`,
+  `NotSelfHostedOnlyAttribute.cs`): they only mark an operation.
 - `InvalidRequestException` always has the title "A field has an invalid value." whatever its code
   (`ErrorResponseExceptionHandler.cs`).
 - The error document is written with the host's `JsonOptions` (`StatusCodeErrorWriter.cs`,

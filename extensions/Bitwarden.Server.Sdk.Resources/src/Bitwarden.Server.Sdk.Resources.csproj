@@ -36,6 +36,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Bitwarden.Server.Sdk.Resources.IntegrationTests" />
     <InternalsVisibleTo Include="Bitwarden.Server.Sdk.Resources.Tests" />
     <InternalsVisibleTo Include="Bitwarden.Server.Sdk.Service.Tests" />
     <InternalsVisibleTo Include="Bitwarden.Server.Sdk.Service.MinimalApi.Tests" />

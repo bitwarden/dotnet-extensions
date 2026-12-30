@@ -21,6 +21,11 @@ public sealed record Query
     public const int MaxTerms = 500;
 
     /// <summary>
+    /// The most values an expression's <c>in</c> lists may hold between them.
+    /// </summary>
+    public const int MaxListValues = 1000;
+
+    /// <summary>
     /// The operators the standards permit, by their JSON Logic spelling.
     /// </summary>
     internal static readonly IReadOnlyDictionary<string, QueryOperator> Operators =
@@ -67,7 +72,8 @@ public sealed record Query
     /// <returns>The expression.</returns>
     /// <exception cref="InvalidRequestException">
     /// The expression uses an operator outside the permitted set, is malformed, is not a condition
-    /// where one belongs, or holds more than <see cref="MaxTerms"/> terms.
+    /// where one belongs, or holds more than <see cref="MaxTerms"/> terms or
+    /// <see cref="MaxListValues"/> list values.
     /// </exception>
     /// <remarks>
     /// The expression is taken as a caller's: it is matched against rows only once it has been checked against the
@@ -76,23 +82,30 @@ public sealed record Query
     public static Query Parse(JsonElement element, string pointer = "/filter")
     {
         var terms = 0;
-        return new() { Root = Term(element, pointer, pointer, ref terms, condition: true), ReadFromText = true };
+        var listValues = 0;
+        return new() { Root = Term(element, pointer, pointer, ref terms, ref listValues, condition: true), ReadFromText = true };
     }
 
     /// <param name="element">The term.</param>
     /// <param name="pointer">Where it sits.</param>
     /// <param name="root">Where the expression sits, for a refusal of the whole of it.</param>
     /// <param name="terms">How many terms have been read so far.</param>
+    /// <param name="listValues">How many list values have been read so far.</param>
     /// <param name="condition">
     /// Whether the term must hold or not of a row: the root, and each operand of <c>and</c>,
     /// <c>or</c> and <c>!</c>. A literal or a bare field there has no meaning as a filter.
     /// </param>
-    private static QueryTerm Term(JsonElement element, string pointer, string root, ref int terms, bool condition)
+    private static QueryTerm Term(JsonElement element, string pointer, string root, ref int terms, ref int listValues, bool condition)
     {
         // Counted before anything is built, so an expression that is too large costs only its parse.
         if (++terms > MaxTerms)
         {
             throw Invalid(root, $"An expression may hold at most {MaxTerms} terms, counting every operator, field and literal.");
+        }
+
+        if (element.ValueKind == JsonValueKind.Array && (listValues += element.GetArrayLength()) > MaxListValues)
+        {
+            throw Invalid(root, $"An expression's 'in' lists may hold at most {MaxListValues} values between them.");
         }
 
         if (element.ValueKind != JsonValueKind.Object)
@@ -149,7 +162,7 @@ public sealed record Query
         var operands = new QueryTerm[arguments.Length];
         for (var index = 0; index < arguments.Length; index++)
         {
-            operands[index] = Term(arguments[index], $"{pointer}/{name}/{index}", root, ref terms, condition: combines);
+            operands[index] = Term(arguments[index], $"{pointer}/{name}/{index}", root, ref terms, ref listValues, condition: combines);
         }
 
         return new QueryTerm
