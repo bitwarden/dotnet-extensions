@@ -79,6 +79,10 @@ subscription whose topic doesn't exist yet waits for it. Its hosted consumers wa
 Bindings and rules are made again on every start, so when a release changes a subscription's family the
 new one reaches the existing subscription; the old binding or rule stays until someone removes it. One
 the service may not make on an object it didn't create is left, with a warning.
+An event published before a subscriber has bound its queue or created its subscription reaches no one,
+and that is not an error. On an upgrade that adds a subscription, start its subscriber before the
+publishers. On a first install the subscriber waits for the publisher to create the topic, so provision
+the topology first if early events matter.
 `MaxDeliveryCount` (default 10) is the delivery limit of what it creates.
 
 - **RabbitMQ:** the shapes below, with one difference: each queue's delivery limit and
