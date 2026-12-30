@@ -73,19 +73,19 @@ public sealed class QueryableQueryDatabaseTests(GadgetDatabases databases)
             AddForEachDatabase(
                 "Text in text",
                 """
-                { "in": [{ "var": "name" }, "olt"] }
+                { "in": ["olt", { "var": "name" }] }
                 """,
                 [1, 3]);
             AddForEachDatabase(
                 "A percent sign in text",
                 """
-                { "in": [{ "var": "name" }, "%"] }
+                { "in": ["%", { "var": "name" }] }
                 """,
                 [3]);
             AddForEachDatabase(
                 "An underscore in text",
                 """
-                { "in": [{ "var": "name" }, "_"] }
+                { "in": ["_", { "var": "name" }] }
                 """,
                 [3]);
             AddForEachDatabase(
@@ -271,7 +271,7 @@ public sealed class QueryableQueryDatabaseTests(GadgetDatabases databases)
             AddForEachDatabase(
                 "Not",
                 """
-                { "!": { "in": [{ "var": "name" }, "olt"] } }
+                { "!": { "in": ["olt", { "var": "name" }] } }
                 """,
                 [2]);
         }

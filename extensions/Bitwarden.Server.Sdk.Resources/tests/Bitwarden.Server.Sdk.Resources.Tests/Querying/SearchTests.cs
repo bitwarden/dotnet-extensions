@@ -9,7 +9,7 @@ public sealed class SearchTests
     public void Read_Filter_IsAnExpressionReadFromText()
     {
         var actual = JsonSerializer.Deserialize<Search<Widget>>(
-            """{ "filter": { "in": [{ "var": "name" }, "a"] } }""", JsonSerializerOptions.Web)!;
+            """{ "filter": { "in": ["a", { "var": "name" }] } }""", JsonSerializerOptions.Web)!;
 
         Assert.Equal(QueryOperator.In, actual.Filter.Root.Operator);
         Assert.True(actual.Filter.ReadFromText);

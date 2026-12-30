@@ -19,7 +19,7 @@ public sealed class QueryableQueryTests
     [Fact]
     public void Matching_ExpressionReadFromARequestButNeverChecked_IsRefused()
     {
-        var query = Read("""{ "in": [{ "var": "secret" }, "s"] }""");
+        var query = Read("""{ "in": ["s", { "var": "secret" }] }""");
 
         var actual = Assert.Throws<InvalidOperationException>(() => Rows.Matching(query).ToList());
 
@@ -100,6 +100,26 @@ public sealed class QueryableQueryTests
         var actual = Assert.Throws<InvalidRequestException>(() => Rows.Matching(Checked(filter)).ToList());
 
         Assert.Equal("'in' looks for text in a text field, or for a field's value in a list.", actual.Message);
+        Assert.Equal("/filter", actual.Pointer);
+    }
+
+    [Fact]
+    public void Matching_TextInAField_IsTheRowsWhoseFieldHoldsIt()
+    {
+        var rows = new[] { new Row { Name = "abc" }, new Row { Name = "b" }, new Row { Name = "x" } }.AsQueryable();
+
+        var actual = rows.Matching(Checked("""{ "in": ["b", { "var": "name" }] }""")).Select(row => row.Name);
+
+        Assert.Equal(["abc", "b"], actual);
+    }
+
+    [Fact]
+    public void Matching_AFieldInText_IsRefused()
+    {
+        var actual = Assert.Throws<InvalidRequestException>(
+            () => Rows.Matching(Checked("""{ "in": [{ "var": "name" }, "b"] }""")).ToList());
+
+        Assert.Equal("""'in' takes the text to look for first, then the field: { "in": ["text", { "var": "field" }] }.""", actual.Message);
         Assert.Equal("/filter", actual.Pointer);
     }
 
@@ -463,7 +483,7 @@ public sealed class QueryableQueryTests
             { TestDisplayName = "In a list" });
             Add(new TheoryDataRow<string, string[]>(
                 """
-                { "in": [{ "var": "name" }, "b"] }
+                { "in": ["b", { "var": "name" }] }
                 """,
                 ["b"])
             { TestDisplayName = "In text" });
@@ -577,7 +597,7 @@ public sealed class QueryableQueryTests
             { TestDisplayName = "A number looked for in text" });
             Add(new TheoryDataRow<string>(
                 """
-                { "in": [{ "var": "count" }, "1"] }
+                { "in": ["1", { "var": "count" }] }
                 """)
             { TestDisplayName = "Text looked for in a number" });
         }
@@ -594,7 +614,7 @@ public sealed class QueryableQueryTests
             { TestDisplayName = "Equal to text" });
             Add(new TheoryDataRow<string>(
                 """
-                { "in": [{ "var": "name" }, "\uD800"] }
+                { "in": ["\uD800", { "var": "name" }] }
                 """)
             { TestDisplayName = "In text" });
             Add(new TheoryDataRow<string>(
@@ -621,7 +641,7 @@ public sealed class QueryableQueryTests
             { TestDisplayName = "Equal" });
             Add(new TheoryDataRow<string>(
                 """
-                { "in": [{ "var": "name" }, "\u0000"] }
+                { "in": ["\u0000", { "var": "name" }] }
                 """)
             { TestDisplayName = "In text" });
             Add(new TheoryDataRow<string>(
@@ -663,7 +683,7 @@ public sealed class QueryableQueryTests
             { TestDisplayName = "A list" });
             Add(new TheoryDataRow<string>(
                 """
-                { "in": [{ "var": "name" }, "b"] }
+                { "in": ["b", { "var": "name" }] }
                 """)
             { TestDisplayName = "Text" });
         }

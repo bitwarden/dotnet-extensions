@@ -23,8 +23,8 @@ public static class QueryableQuery
     /// </exception>
     /// <exception cref="InvalidRequestException">
     /// The expression compares a field in a way its type does not allow: orders one that has no
-    /// order, asks for null where it cannot be null, or looks for a substring in something other
-    /// than text.
+    /// order, asks for null where it cannot be null, looks for a substring in something other than
+    /// text, or looks for one with the field written before the text.
     /// </exception>
     public static IQueryable<TEntity> Matching<TEntity>(this IQueryable<TEntity> source, Query query)
     {
@@ -127,7 +127,7 @@ public static class QueryableQuery
     /// </summary>
     private static Expression Contains(QueryTerm term, Row row)
     {
-        var (field, literal, _) = Pair(term, row);
+        var (field, literal, literalFirst) = Pair(term, row);
 
         if (literal.ValueKind == JsonValueKind.Array)
         {
@@ -151,6 +151,13 @@ public static class QueryableQuery
         {
             throw new InvalidRequestException(
                 "'in' looks for text in a text field, or for a field's value in a list.", "/filter");
+        }
+
+        if (!literalFirst)
+        {
+            throw new InvalidRequestException(
+                "'in' takes the text to look for first, then the field: { \"in\": [\"text\", { \"var\": \"field\" }] }.",
+                "/filter");
         }
 
         return Expression.Call(
