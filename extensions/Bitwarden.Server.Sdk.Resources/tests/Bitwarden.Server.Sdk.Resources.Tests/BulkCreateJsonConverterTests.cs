@@ -146,6 +146,29 @@ public sealed class BulkCreateJsonConverterTests
             Options));
 
         Assert.Equal("/data/1/attributes/name", actual.Pointer);
+        Assert.Equal("The 'name' field must be a string.", actual.Message);
+    }
+
+    [Fact]
+    public void Read_ItemHoldingAnUnrecognizedValue_RefusedAtTheValue()
+    {
+        var actual = Assert.Throws<ResourceContractException>(() => JsonSerializer.Deserialize<BulkCreate<Sprocket>>(
+            """{"data":[{"type":"sprocket","attributes":{"name":"a"}},{"type":"sprocket","attributes":{"name":"b","finishes":["MATTE","SHINY"]}}]}""",
+            Options));
+
+        Assert.Equal("/data/1/attributes/finishes/1", actual.Pointer);
+        Assert.Equal("The 'finishes' field must be one of: MATTE, GLOSS.", actual.Message);
+    }
+
+    [Fact]
+    public void Read_ItemWhoseNestedObjectLacksARequiredMember_RefusedAtTheMember()
+    {
+        var actual = Assert.Throws<ResourceContractException>(() => JsonSerializer.Deserialize<BulkCreate<Sprocket>>(
+            """{"data":[{"type":"sprocket","attributes":{"name":"a"}},{"type":"sprocket","attributes":{"name":"b","fitting":{}}}]}""",
+            Options));
+
+        Assert.Equal("/data/1/attributes/fitting/size", actual.Pointer);
+        Assert.Equal("The 'size' field is required.", actual.Message);
     }
 
     [Fact]
@@ -195,6 +218,22 @@ public sealed class BulkCreateJsonConverterTests
         public required string Name { get; init; }
 
         public string? Note { get; init; }
+
+        public IReadOnlyList<Finish>? Finishes { get; init; }
+
+        public Fitting? Fitting { get; init; }
+    }
+
+    public sealed record Fitting
+    {
+        public required string Size { get; init; }
+    }
+
+    [JsonConverter(typeof(JsonStringEnumConverter<Finish>))]
+    public enum Finish
+    {
+        Matte,
+        Gloss,
     }
 
     public sealed record Gadget : Resource
