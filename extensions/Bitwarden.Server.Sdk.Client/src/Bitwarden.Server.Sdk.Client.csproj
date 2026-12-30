@@ -21,8 +21,6 @@
     <PackageReference Include="Microsoft.Extensions.Http" Version="10.0.14" />
     <!-- Creates and signs client assertions. -->
     <PackageReference Include="Microsoft.IdentityModel.JsonWebTokens" Version="8.23.0" />
-    <!-- Reads a cached answer into the generated client's type, which NSwag generates for Newtonsoft. -->
-    <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
   </ItemGroup>
 
   <ItemGroup>
