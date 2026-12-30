@@ -35,6 +35,7 @@ the host at startup, naming the keys that would have supplied it, for example
 | `CallerName`     | `Services:{Name}:CallerName`, `Bitwarden:ServiceName`, else the entry assembly's name, lower case: its second part when it has more than one |
 | `Audience`       | `Services:{Name}:Audience`, else `{Name}`                                                                                                    |
 | `IdentityUri`    | `Services:{Name}:IdentityUri`, `Authentication:Schemes:Bearer:Authority`                                                                     |
+| `IdentityIssuer` | `Services:{Name}:IdentityIssuer`, else `IdentityUri`                                                                                         |
 | `CallerSecret`   | `Services:{Name}:CallerSecret`                                                                                                               |
 | `CallerKey`      | `Services:{Name}:CallerKey`, `Bitwarden:ClientKey`: a PKCS #8 private key, base64, P-256 or RSA of 2048 bits or more                         |
 | `RequireHttps`   | `Tls:RequireHttps`: `BaseAddress` and `IdentityUri` must then be `https://`                                                                  |
@@ -122,9 +123,10 @@ keys. Embed it in the client implementation's project with
 
 With a `CallerKey`, every token request carries a client assertion (RFC 7523's `private_key_jwt`) in place of the
 secret: a JWT of type `client-authentication+jwt`, signed ES256 or RS256, naming the client as `iss` and `sub` and the
-authorization server's issuer, read once from `{IdentityUri}/.well-known/openid-configuration`, as `aud`. Register the
-client at the authorization server with `ClientAssertion.FromPrivateKey(key).PublicKey()`, the base64
-SubjectPublicKeyInfo of the key's public half.
+authorization server's issuer (`IdentityIssuer`) as `aud`. Set `IdentityIssuer` where the server's issuer isn't the
+address in `IdentityUri`, for example when it leaves out the port; a wrong one is refused. Register the client at the
+authorization server with `ClientAssertion.FromPrivateKey(key).PublicKey()`, the base64 SubjectPublicKeyInfo of the
+key's public half.
 
 ### Catch what the callee refused
 

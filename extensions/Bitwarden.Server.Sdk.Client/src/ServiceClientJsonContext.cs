@@ -13,6 +13,5 @@ namespace Bitwarden.Server.Sdk.Client;
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(IssuedToken))]
 [JsonSerializable(typeof(ErrorResponse))]
-[JsonSerializable(typeof(IssuerDocument))]
 [JsonSerializable(typeof(TokenRefusal))]
 internal sealed partial class ServiceClientJsonContext : JsonSerializerContext;

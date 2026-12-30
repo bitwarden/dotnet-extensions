@@ -55,11 +55,6 @@ internal sealed class ServiceTokenProvider : IServiceTokenProvider, IDisposable
     /// </summary>
     private readonly ClientAssertion? _assertion;
 
-    /// <summary>
-    /// Identity's issuer, read from its discovery document once and kept: an assertion's audience.
-    /// </summary>
-    private string? _issuer;
-
     /// <param name="clients">Used to obtain a client for the token endpoint itself.</param>
     /// <param name="options">The credential and where to present it.</param>
     /// <param name="logger">Records renewals and failures.</param>
@@ -367,8 +362,7 @@ internal sealed class ServiceTokenProvider : IServiceTokenProvider, IDisposable
     /// Identity's issuer; otherwise its secret (<c>client_secret_post</c>). Never both: a request authenticated twice is
     /// refused.
     /// </summary>
-    /// <exception cref="ServiceUnavailableException">Identity's issuer couldn't be read.</exception>
-    private async Task<IReadOnlyList<KeyValuePair<string, string>>> AuthenticationAsync(CancellationToken cancellationToken)
+    private IReadOnlyList<KeyValuePair<string, string>> Authentication()
     {
         var clientId = $"internal.{_options.CallerName}";
 
@@ -377,7 +371,7 @@ internal sealed class ServiceTokenProvider : IServiceTokenProvider, IDisposable
             return [new("client_id", clientId), new("client_secret", _options.CallerSecret)];
         }
 
-        var issuer = _issuer ??= await IssuerAsync(cancellationToken);
+        var issuer = string.IsNullOrWhiteSpace(_options.IdentityIssuer) ? _options.IdentityUri.TrimEnd('/') : _options.IdentityIssuer;
 
         return
         [
@@ -385,34 +379,6 @@ internal sealed class ServiceTokenProvider : IServiceTokenProvider, IDisposable
             new("client_assertion_type", ClientAssertion.Type),
             new("client_assertion", _assertion.Create(clientId, issuer, _time.GetUtcNow())),
         ];
-    }
-
-    /// <summary>
-    /// Identity's issuer, from its discovery document at <see cref="BitwardenClientOptions.IdentityUri"/>: the name it
-    /// signs as, which may differ from the address this service reaches it at (its public address, say).
-    /// </summary>
-    private async Task<string> IssuerAsync(CancellationToken cancellationToken)
-    {
-        var http = _clients.CreateClient(TokenClientName);
-
-        try
-        {
-            using var response = await http.GetAsync(
-                $"{_options.IdentityUri.TrimEnd('/')}/.well-known/openid-configuration", cancellationToken);
-            response.EnsureSuccessStatusCode();
-
-            var document = await response.Content.ReadFromJsonAsync(ServiceClientJsonContext.Default.IssuerDocument, cancellationToken);
-
-            return document?.Issuer is { Length: > 0 } issuer
-                ? issuer
-                : throw new ServiceUnavailableException(Issuer, "published no issuer in its discovery document");
-        }
-        catch (Exception exception) when (exception is HttpRequestException or JsonException
-            || (exception is OperationCanceledException && !cancellationToken.IsCancellationRequested))
-        {
-            throw new ServiceUnavailableException(
-                Issuer, $"could not be asked for its issuer for calls to {_options.Audience}", exception);
-        }
     }
 
     /// <summary>
@@ -519,7 +485,7 @@ internal sealed class ServiceTokenProvider : IServiceTokenProvider, IDisposable
     {
         for (var retried = false; ; retried = true)
         {
-            using var form = new FormUrlEncodedContent([.. fields, .. await AuthenticationAsync(cancellationToken)]);
+            using var form = new FormUrlEncodedContent([.. fields, .. Authentication()]);
 
             try
             {

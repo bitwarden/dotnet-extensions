@@ -46,6 +46,12 @@ public sealed class BitwardenClientOptions
     public string IdentityUri { get; set; } = string.Empty;
 
     /// <summary>
+    /// The authorization server's issuer, which a <see cref="ClientAssertion"/> names as its audience.
+    /// <see cref="IdentityUri"/> when empty.
+    /// </summary>
+    public string IdentityIssuer { get; set; } = string.Empty;
+
+    /// <summary>
     /// The secret this service authenticates with, when it has no <see cref="CallerKey"/>.
     /// </summary>
     public string CallerSecret { get; set; } = string.Empty;
