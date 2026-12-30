@@ -232,6 +232,40 @@ public sealed class CursorQueryableTests
         Assert.Equal(kind, stored.Kind);
     }
 
+    [Fact]
+    public void Page_SortByAPropertyTheEntityLacks_IsAWiringError()
+    {
+        var actual = Assert.Throws<InvalidOperationException>(() =>
+            Collection.AsQueryable().Page(new CursorPage { Size = 2 }, Sort.By(SortBy.Ascending("Nope")), row => row.Id));
+
+        Assert.Equal(
+            "'Row' has no property 'Nope' to page by. A sort built by hand names the entity's own properties.",
+            actual.Message);
+    }
+
+    [Fact]
+    public void Page_SortForAResource_FieldTheResourceDoesNotSortBy_IsAWiringError()
+    {
+        var sort = Sort.For(typeof(Unsortable), [SortBy.Ascending("name")]);
+
+        var actual = Assert.Throws<InvalidOperationException>(() =>
+            Collection.AsQueryable().Page(new CursorPage { Size = 2 }, sort, row => row.Id));
+
+        Assert.Equal("'name' is not a sortable field of the resource this sort was made for.", actual.Message);
+    }
+
+    // The comparison is built only when a cursor is given, so the first page of such a sort is not refused.
+    [Fact]
+    public void Page_CursorOverAFieldThatCannotBeCompared_IsAWiringError()
+    {
+        var page = new CursorPage { Size = 2, After = Encode("""{"s":"Link","k":["https://example.com/",1]}""") };
+
+        var actual = Assert.Throws<InvalidOperationException>(() =>
+            Collection.AsQueryable().Page(page, Sort.By(SortBy.Ascending("Link")), row => row.Id));
+
+        Assert.Equal("Uri cannot be compared, so it cannot be paged by.", actual.Message);
+    }
+
     private static List<Row> Next(string cursor) =>
         Collection.AsQueryable().Page(new CursorPage { Size = 2, After = cursor }, ByName, row => row.Id).ToList();
 
@@ -268,6 +302,13 @@ public sealed class CursorQueryableTests
         public DateTimeOffset Seen { get; init; }
 
         public DateTime Stored { get; init; }
+
+        public Uri Link { get; init; } = new("https://example.com/");
+    }
+
+    private sealed record Unsortable : Resource
+    {
+        public string? Name { get; init; }
     }
 
     private sealed class Constants : ExpressionVisitor
