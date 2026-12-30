@@ -20,8 +20,9 @@ namespace Microsoft.Extensions.DependencyInjection;
 /// <remarks>
 /// <para>
 /// Provisioning creates what is missing and leaves what exists alone, whoever made it. It doesn't
-/// create the topics it subscribes to or the queues it sends to, which their owners create. Each
-/// consumer waits until its own subscription or command queue is ready.
+/// create the topics it subscribes to or the queues it sends to, which their owners create; it logs a
+/// warning naming each queue it sends to that isn't there. Each consumer waits until its own subscription
+/// or command queue is ready.
 /// </para>
 /// <para>
 /// On RabbitMQ, the check does a passive declare of each exchange and queue, which only needs the read or
@@ -214,14 +215,21 @@ internal sealed class TopologyStartupService(
                     string.Join("; ", result.Notes));
             }
 
-            if (result.Created.Count == 0)
+            if (result.SentToProblems.Count > 0)
             {
-                logger.LogInformation("The message broker already has the topology this service needs ({Checked} objects).", result.Checked);
+                logger.LogWarning("This service sends to command queues that aren't ready on the message broker: {Queues}. " +
+                    "A send to one fails until its owner creates it and this service has the right to send to it.",
+                    string.Join("; ", result.SentToProblems));
             }
-            else
+
+            if (result.Created.Count > 0)
             {
                 logger.LogInformation("Created topology this service needs on the message broker: {Created} ({Checked} objects in all).",
                     string.Join("; ", result.Created), result.Checked);
+            }
+            else if (result.SentToProblems.Count == 0)
+            {
+                logger.LogInformation("The message broker already has the topology this service needs ({Checked} objects).", result.Checked);
             }
 
             return;
@@ -281,8 +289,16 @@ internal sealed class TopologyStartupService(
         objects.AddRange(expected.Topics.Select(topic => ("topic exchange", topic, false)));
         objects.AddRange(expected.Subscriptions.Select(subscription => ("subscription queue", RabbitQueueReceiver.SubscriptionQueueName(subscription.Topic, subscription.Subscription), true)));
         objects.AddRange(expected.CommandQueues.Select(queue => ("command queue", queue, true)));
-        objects.AddRange(expected.SentToQueues.Select(queue => ("exchange of the command queue", queue, false)));
+        objects.AddRange(expected.SentToQueues.Select(SentToExchange));
 
+        return new StepResult(objects.Count, [], [], await FindRabbitProblemsAsync(connection, objects, cancellationToken));
+    }
+
+    private static (string Label, string Name, bool IsQueue) SentToExchange(string queue) => ("exchange of the command queue", queue, false);
+
+    private static async Task<List<string>> FindRabbitProblemsAsync(
+        IConnection connection, IEnumerable<(string Label, string Name, bool IsQueue)> objects, CancellationToken cancellationToken)
+    {
         var problems = new List<string>();
         foreach (var (label, name, isQueue) in objects)
         {
@@ -298,7 +314,7 @@ internal sealed class TopologyStartupService(
                 problems.Add($"{label} '{name}' is missing or the service may not use it");
             }
         }
-        return new StepResult(objects.Count, [], [], problems);
+        return problems;
     }
 
     private async Task<StepResult> ProvisionRabbitAsync(ExpectedTopology expected, MessagingOptions value, CancellationToken cancellationToken)
@@ -456,7 +472,15 @@ internal sealed class TopologyStartupService(
             throw new TopologyNotReadyException(waiting);
         }
 
-        return new StepResult(count, [], created, problems) { Notes = notes };
+        if (problems.Count > 0)
+        {
+            return new StepResult(count, [], created, problems);
+        }
+
+        // The exchange of a queue it also consumes was provisioned above.
+        var sentTo = expected.SentToQueues.Except(expected.CommandQueues).Select(SentToExchange).ToList();
+        var sentToProblems = await FindRabbitProblemsAsync(connection, sentTo, cancellationToken);
+        return new StepResult(count + sentTo.Count, [], created, []) { Notes = notes, SentToProblems = sentToProblems };
     }
 
     private async Task<StepResult> CheckAzureServiceBusAsync(ExpectedTopology expected, CancellationToken cancellationToken)
@@ -525,8 +549,7 @@ internal sealed class TopologyStartupService(
             {
                 problems.Add($"{label} couldn't be created: the service lacks the Manage right");
             }
-            // The SDK reports a 400 as an ArgumentException, and a 403 as a full quota or an invalid operation.
-            catch (Exception ex) when (ex is ArgumentException || ex.InnerException is RequestFailedException { Status: 403 })
+            catch (Exception ex) when (IsRefusal(ex))
             {
                 problems.Add($"{label} couldn't be created: {ex.Message}");
             }
@@ -599,8 +622,33 @@ internal sealed class TopologyStartupService(
             throw new TopologyNotReadyException(waiting);
         }
 
-        return new StepResult(count, [], created, problems);
+        if (problems.Count > 0)
+        {
+            return new StepResult(count, [], created, problems);
+        }
+
+        var sentToProblems = new List<string>();
+        foreach (var queue in expected.SentToQueues.Except(expected.CommandQueues))
+        {
+            count++;
+            try
+            {
+                if (!(await admin.QueueExistsAsync(queue, cancellationToken)).Value)
+                {
+                    sentToProblems.Add($"command queue '{queue}' doesn't exist");
+                }
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException || IsRefusal(ex))
+            {
+                sentToProblems.Add($"command queue '{queue}' couldn't be checked: {ex.Message.TrimEnd('.')}");
+            }
+        }
+
+        return new StepResult(count, [], created, []) { SentToProblems = sentToProblems };
     }
+
+    // The SDK reports a 400 as an ArgumentException, and a 403 as a full quota or an invalid operation.
+    private static bool IsRefusal(Exception ex) => ex is ArgumentException || ex.InnerException is RequestFailedException { Status: 403 };
 
     /// <param name="Checked">How many objects were checked or provisioned.</param>
     /// <param name="Unchecked">The objects this broker can't check.</param>
@@ -612,6 +660,11 @@ internal sealed class TopologyStartupService(
         /// What provisioning couldn't change on objects that already exist, left to whoever made them.
         /// </summary>
         public IReadOnlyList<string> Notes { get; init; } = [];
+
+        /// <summary>
+        /// Each command queue provisioning found the service can't send to, which its owner creates.
+        /// </summary>
+        public IReadOnlyList<string> SentToProblems { get; init; } = [];
     }
 
     /// <summary>

@@ -358,6 +358,24 @@ public class RabbitProvisioningTests : IClassFixture<RabbitBehaviorTests.RabbitF
         await host.StopAsync(token);
     }
 
+    [Fact(Timeout = 90 * 1000)]
+    public async Task MissingQueueTheServiceSendsToIsWarnedAbout()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var host = TopologyCheckTests.Build(Config(),
+            services => services.AddCommandSender<SendMailPayload, SendMail>(Queue), out var exitCode);
+        await host.StartAsync(token);
+        await TopologyCheckTests.WaitForLogAsync(host, LogLevel.Warning, "This service sends to");
+        await host.StopAsync(token);
+
+        Assert.Null(exitCode());
+        var logged = Assert.Single(host.Services.GetFakeLogCollector().GetSnapshot(), record => record.Category == typeof(TopologyStartupService).FullName);
+        Assert.Equal(
+            "This service sends to command queues that aren't ready on the message broker: " +
+            $"exchange of the command queue '{Queue}' doesn't exist. A send to one fails until its owner creates it and this service has the right to send to it.",
+            logged.Message);
+    }
+
     private void RegisterCommandConsumer(IServiceCollection services)
     {
         services.AddSingleton<RetryDelayTests.DeliveryClock>();

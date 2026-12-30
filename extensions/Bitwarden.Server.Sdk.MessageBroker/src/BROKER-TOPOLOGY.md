@@ -78,6 +78,8 @@ It doesn't create the topics it subscribes to or the queues it sends to; their o
 subscription whose topic doesn't exist yet waits for it. Each consumer, a raw `ISubscriber` included,
 starts once its own subscription or command queue is ready, so a missing topic holds back only the
 subscriptions on it.
+A queue it sends to that isn't there holds nothing back: the service logs a warning naming it, and sends
+to it fail until its owner creates it.
 Bindings and rules are made again on every start, so when a release changes a subscription's family the
 new one reaches the existing subscription; the old binding or rule stays until someone removes it. One
 the service may not make on an object it didn't create is left, with a warning.

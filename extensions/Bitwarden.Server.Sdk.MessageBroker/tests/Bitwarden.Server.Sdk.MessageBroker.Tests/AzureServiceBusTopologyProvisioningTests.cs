@@ -166,6 +166,37 @@ public class AzureServiceBusTopologyProvisioningTests
         Assert.IsType<SqlRuleFilter>(Assert.Single(_namespace.Rules).Filter);
     }
 
+    [Fact(Timeout = 30 * 1000)]
+    public Task MissingQueueTheServiceSendsToIsWarnedAbout() => AssertWarnsAboutSentToQueueAsync(null, "doesn't exist");
+
+    [Fact(Timeout = 30 * 1000)]
+    public Task QueueTheServiceSendsToButMayNotManageIsWarnedAbout() => AssertWarnsAboutSentToQueueAsync(
+        new UnauthorizedAccessException("Manage claim required."), "couldn't be checked: Manage claim required");
+
+    [Fact(Timeout = 30 * 1000)]
+    public Task QueueTheServiceSendsToWithAnInvalidNameIsWarnedAbout() => AssertWarnsAboutSentToQueueAsync(
+        new ArgumentException("Bad name."), "couldn't be checked: Bad name");
+
+    private async Task AssertWarnsAboutSentToQueueAsync(Exception? failure, string reason)
+    {
+        AddAll(new TrueRuleFilter());
+        _namespace.SentToQueueFailure = failure;
+
+        using var host = Build(out var exitCode, services => services.AddCommandSender<SendMailPayload, SendMail>(StandInNamespace.SentToQueue));
+        await host.StartAsync(TestContext.Current.CancellationToken);
+        await host.Services.GetRequiredService<TopologyGate>().WaitAsync("user.events/vault", TestContext.Current.CancellationToken)
+            .WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await host.StopAsync(TestContext.Current.CancellationToken);
+
+        Assert.Null(exitCode());
+        var logged = Assert.Single(host.Services.GetFakeLogCollector().GetSnapshot(), record => record.Category == typeof(TopologyStartupService).FullName);
+        Assert.Equal(LogLevel.Warning, logged.Level);
+        Assert.Equal(
+            $"This service sends to command queues that aren't ready on the message broker: command queue '{StandInNamespace.SentToQueue}' {reason}. " +
+            "A send to one fails until its owner creates it and this service has the right to send to it.",
+            logged.Message);
+    }
+
     private async Task AssertStopsAsync(Exception failure)
     {
         _namespace.Failure = failure;
@@ -194,7 +225,7 @@ public class AzureServiceBusTopologyProvisioningTests
         _namespace.Rules.Add(ServiceBusModelFactory.RuleProperties(rule, filter));
     }
 
-    private IHost Build(out Func<int?> exitCode) => TopologyCheckTests.Build(
+    private IHost Build(out Func<int?> exitCode, Action<IServiceCollection>? configure = null) => TopologyCheckTests.Build(
         new()
         {
             ["AzureServiceBusConnectionString"] = "Endpoint=sb://unused/;SharedAccessKeyName=n;SharedAccessKey=k",
@@ -206,6 +237,7 @@ public class AzureServiceBusTopologyProvisioningTests
             services.AddPublisher<UserCreatedPayload, UserCreated>("vault.events");
             services.AddSubscriber<UserDeletedPayload, UserDeleted>("user.events", "vault");
             MessagingRequirements.DeclareCommandConsumer(services, "vault.commands", SendPushPayload.WireName);
+            configure?.Invoke(services);
         },
         out exitCode);
 
@@ -227,6 +259,8 @@ public class AzureServiceBusTopologyProvisioningTests
 
     private sealed class StandInNamespace : ServiceBusAdministrationClient
     {
+        public const string SentToQueue = "mail.commands";
+
         public HashSet<string> Topics { get; } = [];
 
         public HashSet<string> Queues { get; } = [];
@@ -237,6 +271,8 @@ public class AzureServiceBusTopologyProvisioningTests
 
         // Reported missing though it exists, as when another instance creates it after this one looked.
         public string? HiddenTopic { get; set; }
+
+        public Exception? SentToQueueFailure { get; set; }
 
         public Exception? Failure { get; set; }
 
@@ -285,7 +321,7 @@ public class AzureServiceBusTopologyProvisioningTests
         }
 
         public override Task<Response<bool>> QueueExistsAsync(string name, CancellationToken cancellationToken = default) =>
-            Answer(Queues.Contains(name));
+            name == SentToQueue && SentToQueueFailure is not null ? throw SentToQueueFailure : Answer(Queues.Contains(name));
 
         public override Task<Response<QueueProperties>> CreateQueueAsync(CreateQueueOptions options, CancellationToken cancellationToken = default)
         {
