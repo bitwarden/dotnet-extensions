@@ -264,7 +264,7 @@ public static class CursorQueryable
             throw new InvalidCursorException(cursor, "it was not issued by this operation.");
         }
 
-        if (decoded?.S is not { } issuedFor)
+        if (decoded?.Sort is not { } issuedFor)
         {
             throw new InvalidCursorException(cursor, "it was not issued by this operation.");
         }
@@ -276,7 +276,7 @@ public static class CursorQueryable
                 "it was issued for a different sort. A cursor continues the order it was issued in.");
         }
 
-        if (decoded.K is not { } values || values.Length != keys.Count)
+        if (decoded.Keys is not { } values || values.Length != keys.Count)
         {
             throw new InvalidCursorException(cursor, "it was not issued by this operation.");
         }
@@ -331,9 +331,9 @@ public static class CursorQueryable
     private sealed class Issued
     {
         [JsonPropertyName("s")]
-        public string? S { get; init; }
+        public string? Sort { get; init; }
 
         [JsonPropertyName("k")]
-        public JsonElement[]? K { get; init; }
+        public JsonElement[]? Keys { get; init; }
     }
 }
