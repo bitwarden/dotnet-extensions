@@ -108,7 +108,11 @@ rights:
 - **RabbitMQ:** `configure` lets it delete and recreate the objects it is granted it on,
   losing their messages. Anchor the grants to its own names, as below, and it can delete only its own
   objects. Deleting its own topic exchange also removes every other service's binding to it, so their
-  subscriptions receive nothing until they next start.
+  subscriptions receive nothing until they next start. `write` on its subscription queue and `read` on
+  the topic also let it bind that queue to any routing key, `#` included, and so receive every family
+  on a topic it subscribes to, not only the one it declared. A topic permission limits the keys it can
+  bind: `rabbitmqctl set_topic_permissions -p / vault user-events '^$' '^user\.created$'` lets the user
+  `vault` bind `user.created` alone.
 - **Azure Service Bus:** the Manage right lets it read, send to and delete every entity in the
   namespace.
 
