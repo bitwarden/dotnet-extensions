@@ -24,7 +24,7 @@ internal static class ResourceFields
                 throw new InvalidRequestException(
                     filterable.Count == 0
                         ? "This resource declares no fields an expression may name, so it cannot be filtered this way."
-                        : $"'{named}' is not a field this resource may be filtered on. The fields available are "
+                        : "The filter names a field this resource may not be filtered on. The fields available are "
                           + $"{string.Join(", ", filterable.Keys.Order().Select(field => $"'{field}'"))}.",
                     "/filter");
             }

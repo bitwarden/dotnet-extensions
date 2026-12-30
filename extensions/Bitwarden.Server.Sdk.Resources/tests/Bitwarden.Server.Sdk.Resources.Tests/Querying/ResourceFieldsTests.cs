@@ -30,7 +30,7 @@ public sealed class ResourceFieldsTests
         var actual = Assert.Throws<InvalidRequestException>(() => ResourceFields.Require(query, typeof(Item)));
 
         Assert.Equal("/filter", actual.Pointer);
-        Assert.Equal("'secret' is not a field this resource may be filtered on. The fields available are 'count', 'owner'.", actual.Message);
+        Assert.Equal("The filter names a field this resource may not be filtered on. The fields available are 'count', 'owner'.", actual.Message);
         Assert.Null(query.Resource);
     }
 
@@ -41,7 +41,7 @@ public sealed class ResourceFieldsTests
 
         var actual = Assert.Throws<InvalidRequestException>(() => ResourceFields.Require(query, typeof(Item)));
 
-        Assert.Equal("'secret' is not a field this resource may be filtered on. The fields available are 'count', 'owner'.", actual.Message);
+        Assert.Equal("The filter names a field this resource may not be filtered on. The fields available are 'count', 'owner'.", actual.Message);
     }
 
     [Fact]
