@@ -65,44 +65,10 @@ internal static class SortableFields
 
     private static IReadOnlyList<SortableField> Read(Type resource)
     {
-        var properties = resource
-            .GetProperties(BindingFlags.Public | BindingFlags.Instance)
-            .ToDictionary(property => property.Name, StringComparer.Ordinal);
-
-        var fields = new List<SortableField>();
-
-        foreach (var property in properties.Values)
-        {
-            foreach (var declared in property.GetCustomAttributes<SortableAttribute>())
-            {
-                if (declared.Field is not null)
-                {
-                    throw new InvalidOperationException(
-                        $"'{resource.Name}.{property.Name}' is marked [Sortable(\"{declared.Field}\")]. "
-                        + "A property marks itself sortable; only the resource may name a field.");
-                }
-
-                fields.Add(Field(resource, property, declared));
-            }
-        }
-
-        foreach (var declared in resource.GetCustomAttributes<SortableAttribute>())
-        {
-            if (declared.Field is null)
-            {
-                throw new InvalidOperationException(
-                    $"'{resource.Name}' is marked [Sortable] without naming a field. On a resource "
-                    + "the attribute names an inherited property, as in [Sortable(nameof(CreatedAt))].");
-            }
-
-            if (!properties.TryGetValue(declared.Field, out var property))
-            {
-                throw new InvalidOperationException(
-                    $"'{resource.Name}' is marked [Sortable(\"{declared.Field}\")], but has no such property.");
-            }
-
-            fields.Add(Field(resource, property, declared));
-        }
+        var fields = StoredFields
+            .Declared<SortableAttribute>(resource, "sortable", declared => declared.Field)
+            .Select(declared => Field(declared.Property, declared.Attribute))
+            .ToList();
 
         if (fields.Count == 0)
         {
@@ -110,7 +76,7 @@ internal static class SortableFields
         }
 
         var duplicated = fields
-            .GroupBy(field => field.Name, StringComparer.Ordinal)
+            .GroupBy(field => field.Name, StringComparer.OrdinalIgnoreCase)
             .FirstOrDefault(group => group.Count() > 1);
 
         if (duplicated is not null)
@@ -132,15 +98,11 @@ internal static class SortableFields
         return [.. fields.OrderBy(field => field.Name, StringComparer.Ordinal)];
     }
 
-    private static SortableField Field(Type resource, PropertyInfo property, SortableAttribute declared)
-    {
-        StoredFields.RequirePublished(resource, property, "sortable");
-
-        return new SortableField(
+    private static SortableField Field(PropertyInfo property, SortableAttribute declared) =>
+        new(
             StoredFields.Published(property),
             property,
             declared.Default,
             declared.Descending ? SortDirection.Descending : SortDirection.Ascending,
             declared.MappedTo ?? property.Name);
-    }
 }

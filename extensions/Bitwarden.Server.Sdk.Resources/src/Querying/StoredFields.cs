@@ -101,13 +101,75 @@ internal static class StoredFields
     /// <param name="property">The property it declares.</param>
     /// <param name="kind">What it is declared as: <c>sortable</c> or <c>filterable</c>.</param>
     /// <exception cref="InvalidOperationException">The property is not published.</exception>
-    public static void RequirePublished(Type resource, PropertyInfo property, string kind)
+    private static void RequirePublished(Type resource, PropertyInfo property, string kind)
     {
         if (!IsPublished(property))
         {
             throw new InvalidOperationException(
                 $"'{resource.Name}' declares '{property.Name}' {kind}, but [JsonIgnore] keeps it out of the resource.");
         }
+    }
+
+    /// <summary>
+    /// Each property a resource declares sortable or filterable, with the attribute that declares it.
+    /// </summary>
+    /// <typeparam name="TAttribute">The attribute: <see cref="SortableAttribute"/> or <see cref="FilterableAttribute"/>.</typeparam>
+    /// <param name="resource">The resource.</param>
+    /// <param name="kind">What the attribute declares: <c>sortable</c> or <c>filterable</c>.</param>
+    /// <param name="named">Reads the property an attribute names, or null when it names none.</param>
+    /// <returns>The properties marked themselves, then those the resource names.</returns>
+    /// <exception cref="InvalidOperationException">
+    /// A property names a field, the resource names none or one it does not have, or a declared property is
+    /// not published.
+    /// </exception>
+    public static IReadOnlyList<(PropertyInfo Property, TAttribute Attribute)> Declared<TAttribute>(
+        Type resource,
+        string kind,
+        Func<TAttribute, string?> named)
+        where TAttribute : Attribute
+    {
+        var attribute = char.ToUpperInvariant(kind[0]) + kind[1..];
+        var properties = resource
+            .GetProperties(BindingFlags.Public | BindingFlags.Instance)
+            .ToDictionary(property => property.Name, StringComparer.Ordinal);
+        var declarations = new List<(PropertyInfo, TAttribute)>();
+
+        foreach (var property in properties.Values)
+        {
+            foreach (var declared in property.GetCustomAttributes<TAttribute>())
+            {
+                if (named(declared) is { } field)
+                {
+                    throw new InvalidOperationException(
+                        $"'{resource.Name}.{property.Name}' is marked [{attribute}(\"{field}\")]. "
+                        + $"A property marks itself {kind}; only the resource may name a field.");
+                }
+
+                RequirePublished(resource, property, kind);
+                declarations.Add((property, declared));
+            }
+        }
+
+        foreach (var declared in resource.GetCustomAttributes<TAttribute>())
+        {
+            if (named(declared) is not { } field)
+            {
+                throw new InvalidOperationException(
+                    $"'{resource.Name}' is marked [{attribute}] without naming a field. On a resource "
+                    + $"the attribute names an inherited property, as in [{attribute}(nameof(CreatedAt))].");
+            }
+
+            if (!properties.TryGetValue(field, out var property))
+            {
+                throw new InvalidOperationException(
+                    $"'{resource.Name}' is marked [{attribute}(\"{field}\")], but has no such property.");
+            }
+
+            RequirePublished(resource, property, kind);
+            declarations.Add((property, declared));
+        }
+
+        return declarations;
     }
 
     private static Dictionary<string, PropertyInfo> Resolve(
@@ -154,49 +216,17 @@ internal static class StoredFields
 
     private static IReadOnlyDictionary<string, string> ReadFilterable(Type resource)
     {
-        var properties = resource
-            .GetProperties(BindingFlags.Public | BindingFlags.Instance)
-            .ToDictionary(property => property.Name, StringComparer.Ordinal);
         var fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
-        foreach (var property in properties.Values)
+        foreach (var (property, declared) in Declared<FilterableAttribute>(resource, "filterable", declared => declared.Field))
         {
-            foreach (var declared in property.GetCustomAttributes<FilterableAttribute>())
-            {
-                if (declared.Field is not null)
-                {
-                    throw new InvalidOperationException(
-                        $"'{resource.Name}.{property.Name}' is marked [Filterable(\"{declared.Field}\")]. "
-                        + "A property marks itself filterable; only the resource may name a field.");
-                }
-
-                Add(resource, fields, property, declared);
-            }
-        }
-
-        foreach (var declared in resource.GetCustomAttributes<FilterableAttribute>())
-        {
-            if (declared.Field is null || !properties.TryGetValue(declared.Field, out var property))
+            if (!fields.TryAdd(Published(property), declared.MappedTo ?? property.Name))
             {
                 throw new InvalidOperationException(
-                    $"'{resource.Name}' is marked [Filterable] without naming one of its properties. On a "
-                    + "resource the attribute names an inherited property, as in [Filterable(nameof(CreatedAt))].");
+                    $"'{resource.Name}' declares '{Published(property)}' filterable more than once.");
             }
-
-            Add(resource, fields, property, declared);
         }
 
         return fields;
-    }
-
-    private static void Add(Type resource, Dictionary<string, string> fields, PropertyInfo property, FilterableAttribute declared)
-    {
-        RequirePublished(resource, property, "filterable");
-
-        if (!fields.TryAdd(Published(property), declared.MappedTo ?? property.Name))
-        {
-            throw new InvalidOperationException(
-                $"'{resource.Name}' declares '{Published(property)}' filterable more than once.");
-        }
     }
 }

@@ -92,6 +92,10 @@ public sealed class SortableFieldsTests
                 "'DeclaredTwice' declares 'name' sortable more than once.")
             { TestDisplayName = "A field declared sortable twice" });
             Add(new TheoryDataRow<Type, string>(
+                typeof(DeclaredInTwoCases),
+                "'DeclaredInTwoCases' declares 'name' sortable more than once.")
+            { TestDisplayName = "Two fields whose names differ only in case" });
+            Add(new TheoryDataRow<Type, string>(
                 typeof(NoDefault),
                 "'NoDefault' marks 0 of its sortable fields [Sortable(Default = true)]; exactly one must be. A collection is returned in some order whether the caller chose it or not, and a page is only meaningful against an order the caller knows.")
             { TestDisplayName = "No default sort" });
@@ -103,6 +107,10 @@ public sealed class SortableFieldsTests
                 typeof(IgnoredField),
                 "'IgnoredField' declares 'Name' sortable, but [JsonIgnore] keeps it out of the resource.")
             { TestDisplayName = "A property the serializer ignores" });
+            Add(new TheoryDataRow<Type, string>(
+                typeof(NamingAnIgnoredField),
+                "'NamingAnIgnoredField' declares 'Name' sortable, but [JsonIgnore] keeps it out of the resource.")
+            { TestDisplayName = "A resource naming a property the serializer ignores" });
         }
     }
 
@@ -151,9 +159,26 @@ public sealed class SortableFieldsTests
         public string? Name { get; init; }
     }
 
+    private sealed record DeclaredInTwoCases : Resource
+    {
+        [Sortable(Default = true)]
+        public string? Name { get; init; }
+
+        [Sortable]
+        [JsonPropertyName("NAME")]
+        public string? Label { get; init; }
+    }
+
     private sealed record IgnoredField : Resource
     {
         [Sortable(Default = true)]
+        [JsonIgnore]
+        public string? Name { get; init; }
+    }
+
+    [Sortable(nameof(Name), Default = true)]
+    private sealed record NamingAnIgnoredField : Resource
+    {
         [JsonIgnore]
         public string? Name { get; init; }
     }

@@ -81,11 +81,11 @@ public sealed class StoredFieldsTests
             { TestDisplayName = "A property naming a field" });
             Add(new TheoryDataRow<Type, string>(
                 typeof(ResourceNamingNoField),
-                "'ResourceNamingNoField' is marked [Filterable] without naming one of its properties. On a resource the attribute names an inherited property, as in [Filterable(nameof(CreatedAt))].")
+                "'ResourceNamingNoField' is marked [Filterable] without naming a field. On a resource the attribute names an inherited property, as in [Filterable(nameof(CreatedAt))].")
             { TestDisplayName = "A resource naming no field" });
             Add(new TheoryDataRow<Type, string>(
                 typeof(ResourceNamingNoSuchProperty),
-                "'ResourceNamingNoSuchProperty' is marked [Filterable] without naming one of its properties. On a resource the attribute names an inherited property, as in [Filterable(nameof(CreatedAt))].")
+                "'ResourceNamingNoSuchProperty' is marked [Filterable(\"Nope\")], but has no such property.")
             { TestDisplayName = "A resource naming a property it does not have" });
             Add(new TheoryDataRow<Type, string>(
                 typeof(FilterableTwice),
