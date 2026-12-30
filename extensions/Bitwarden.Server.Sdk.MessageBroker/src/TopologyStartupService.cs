@@ -57,6 +57,39 @@ internal sealed class TopologyStartupService(
         (options.UsesAzureServiceBus || !string.IsNullOrEmpty(options.RabbitUri))
         && (options.AutoProvisionTopology ?? environment().SelfHosted);
 
+    /// <summary>
+    /// Whether any rule admits the family: one with no filter of its own ($Default unchanged), or a
+    /// correlation filter on the family property and nothing else.
+    /// </summary>
+    internal static bool Admits(IReadOnlyCollection<RuleFilter> filters, string family) =>
+        filters.Any(filter => filter is TrueRuleFilter) || filters.Contains(FamilyFilter(family));
+
+    internal static CreateTopicOptions TopicOptions(string topic) => new(topic)
+    {
+        RequiresDuplicateDetection = true,
+        DuplicateDetectionHistoryTimeWindow = DuplicateDetectionWindow,
+    };
+
+    internal static CreateSubscriptionOptions SubscriptionOptions(string topic, string subscription, int maxDeliveryCount) => new(topic, subscription)
+    {
+        MaxDeliveryCount = maxDeliveryCount,
+        LockDuration = LockDuration,
+        DeadLetteringOnMessageExpiration = true,
+        EnableDeadLetteringOnFilterEvaluationExceptions = true,
+    };
+
+    internal static CreateQueueOptions QueueOptions(string queue, int maxDeliveryCount) => new(queue)
+    {
+        MaxDeliveryCount = maxDeliveryCount,
+        LockDuration = LockDuration,
+        DeadLetteringOnMessageExpiration = true,
+        RequiresDuplicateDetection = true,
+        DuplicateDetectionHistoryTimeWindow = DuplicateDetectionWindow,
+    };
+
+    internal static CorrelationRuleFilter FamilyFilter(string family) =>
+        new() { ApplicationProperties = { [BrokerProperties.PayloadFamily] = family } };
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         await RunAsync(stoppingToken);
@@ -122,7 +155,6 @@ internal sealed class TopologyStartupService(
             }
             catch (Exception ex)
             {
-                // Treat any other failure as the broker being down, and try again. What was already made is left alone.
                 logger.LogWarning(ex, "Couldn't {Action} the message broker's topology yet; trying again in {Delay}.", action, delay);
                 if (!await DelayAsync(delay, stoppingToken))
                 {
@@ -243,7 +275,6 @@ internal sealed class TopologyStartupService(
 
     private async Task<StepResult> CheckRabbitAsync(ExpectedTopology expected, CancellationToken cancellationToken)
     {
-        // Throws while the broker can't be reached, which the caller treats as an outage.
         var connection = await services.GetRequiredService<RabbitConnection>().GetConnectionAsync(cancellationToken);
 
         var objects = new List<(string Label, string Name, bool IsQueue)>();
@@ -283,8 +314,7 @@ internal sealed class TopologyStartupService(
             ? channel.QueueDeclarePassiveAsync(name, cancellationToken)
             : channel.ExchangeDeclarePassiveAsync(name, cancellationToken), cancellationToken);
 
-        // Creates an object a passive declare didn't find. Refused both ways (403), the service has no right
-        // on it at all, so it couldn't use it if it exists.
+        // Refused both ways (403), the service has no right on the object at all, so it couldn't use it if it exists.
         async Task<bool> CreateAsync(string label, string name, ushort? passive, Func<IChannel, Task> declare)
         {
             var refused = await TryAsync(connection, declare, cancellationToken);
@@ -381,8 +411,8 @@ internal sealed class TopologyStartupService(
             }
         }
 
-        // Its own topics. Topics it subscribes to are their owners' to create: making them here would need the
-        // right to configure, and so to delete, another service's exchange.
+        // Creating the topics it subscribes to would need the right to configure, and so to delete, another
+        // service's exchange.
         foreach (var topic in expected.Topics)
         {
             await EnsureExchangeAsync("topic exchange", topic, ExchangeType.Topic);
@@ -479,8 +509,6 @@ internal sealed class TopologyStartupService(
         var waiting = new List<(string Source, string Reason)>();
         var count = 0;
 
-        // Creates an entity only when it doesn't exist, so one an operator made is left as it is. Another
-        // instance creating it at the same moment counts as found.
         async Task EnsureAsync(string label, Func<Task> ensureAsync)
         {
             count++;
@@ -490,6 +518,7 @@ internal sealed class TopologyStartupService(
             }
             catch (ServiceBusException ex) when (ex.Reason == ServiceBusFailureReason.MessagingEntityAlreadyExists)
             {
+                // Another instance created it at the same moment.
             }
             catch (UnauthorizedAccessException)
             {
@@ -577,41 +606,6 @@ internal sealed class TopologyStartupService(
 
         return new StepResult(count, [], created, problems);
     }
-
-    /// <summary>
-    /// Whether any rule admits the family: one with no filter of its own ($Default unchanged), or a
-    /// correlation filter on the family property and nothing else.
-    /// </summary>
-    internal static bool Admits(IReadOnlyCollection<RuleFilter> filters, string family) =>
-        filters.Any(filter => filter is TrueRuleFilter) || filters.Contains(FamilyFilter(family));
-
-    // The settings infra/messaging/message-broker.bicep gives each entity in the cloud.
-
-    internal static CreateTopicOptions TopicOptions(string topic) => new(topic)
-    {
-        RequiresDuplicateDetection = true,
-        DuplicateDetectionHistoryTimeWindow = DuplicateDetectionWindow,
-    };
-
-    internal static CreateSubscriptionOptions SubscriptionOptions(string topic, string subscription, int maxDeliveryCount) => new(topic, subscription)
-    {
-        MaxDeliveryCount = maxDeliveryCount,
-        LockDuration = LockDuration,
-        DeadLetteringOnMessageExpiration = true,
-        EnableDeadLetteringOnFilterEvaluationExceptions = true,
-    };
-
-    internal static CreateQueueOptions QueueOptions(string queue, int maxDeliveryCount) => new(queue)
-    {
-        MaxDeliveryCount = maxDeliveryCount,
-        LockDuration = LockDuration,
-        DeadLetteringOnMessageExpiration = true,
-        RequiresDuplicateDetection = true,
-        DuplicateDetectionHistoryTimeWindow = DuplicateDetectionWindow,
-    };
-
-    internal static CorrelationRuleFilter FamilyFilter(string family) =>
-        new() { ApplicationProperties = { [BrokerProperties.PayloadFamily] = family } };
 
     /// <param name="Checked">How many objects were checked or provisioned.</param>
     /// <param name="Unchecked">The objects this broker can't check.</param>
