@@ -1,7 +1,7 @@
 namespace Bitwarden.Server.Sdk.Resources.Querying;
 
 /// <summary>
-/// Reads a <see cref="Fields{T}"/> from <c>fields[type]</c>, for its <c>BindAsync</c>.
+/// Reads a <see cref="Fields{T}"/> from <c>fields</c>, for its <c>BindAsync</c>.
 /// </summary>
 internal static class FieldsBinding
 {
@@ -14,8 +14,7 @@ internal static class FieldsBinding
     /// <exception cref="InvalidFieldsException">A name that is not one of the resource's attributes.</exception>
     public static object Bind(Type type, Microsoft.AspNetCore.Http.IQueryCollection query)
     {
-        var name = (string)type.GetProperty(nameof(Fields<Resources.Resource>.Parameter))!.GetValue(null)!;
-        var supplied = query[name];
+        var supplied = query[InvalidFieldsException.Parameter];
 
         if (supplied.Count == 0)
         {

@@ -66,14 +66,14 @@ public sealed class FieldsBindingTests
         var actual = Assert.Throws<InvalidFieldsException>(() => FieldsBinding.Bind(typeof(Fields<Widget>), Query("name,nope")));
 
         Assert.Equal(
-            "The 'fields[widget]' parameter names something that is not one of the resource's attributes.", actual.Message);
+            "The 'fields' parameter names something that is not one of the resource's attributes.", actual.Message);
         Assert.Equal(
-            "The 'fields[widget]' parameter names 'nope', which is not one of the resource's attributes.",
+            "The 'fields' parameter names 'nope', which is not one of the resource's attributes.",
             Assert.Single(actual.Errors).Detail);
     }
 
     private static QueryCollection Query(params string[] values) =>
-        new(new Dictionary<string, StringValues> { [Fields<Widget>.Parameter] = values });
+        new(new Dictionary<string, StringValues> { ["fields"] = values });
 
     public sealed record Ignoring : Resource
     {

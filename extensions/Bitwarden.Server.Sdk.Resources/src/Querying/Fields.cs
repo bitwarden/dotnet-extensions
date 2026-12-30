@@ -4,12 +4,12 @@ using Microsoft.AspNetCore.Http;
 namespace Bitwarden.Server.Sdk.Resources.Querying;
 
 /// <summary>
-/// The <c>fields[type]</c> query parameter: a sparse fieldset, the attributes of a resource a caller
+/// The <c>fields</c> query parameter: a sparse fieldset, the attributes of a resource a caller
 /// asked for.
 /// </summary>
-/// <typeparam name="T">The resource the fieldset is for; the parameter is named after its type.</typeparam>
+/// <typeparam name="T">The resource the fieldset is for.</typeparam>
 /// <remarks>
-/// <c>fields[account]=email,name</c> asks for those two attributes of each <c>account</c> and no others.
+/// <c>fields=email,name</c> asks for those two attributes of each resource and no others.
 /// <c>default</c> is every attribute. <c>id</c> and <c>type</c> are always sent.
 /// </remarks>
 public readonly record struct Fields<T> where T : Resource
@@ -28,16 +28,16 @@ public readonly record struct Fields<T> where T : Resource
         foreach (var name in names)
         {
             named.Add(Attributes.FirstOrDefault(attribute => string.Equals(attribute, name, StringComparison.OrdinalIgnoreCase))
-                ?? throw new InvalidFieldsException(Parameter, name));
+                ?? throw new InvalidFieldsException(name));
         }
 
         Names = named;
     }
 
     /// <summary>
-    /// The query parameter it is read from: <c>fields[</c>, the resource's type, <c>]</c>.
+    /// The query parameter it is read from.
     /// </summary>
-    public static string Parameter { get; } = $"fields[{ResourceTypes.For(typeof(T))}]";
+    public const string Parameter = InvalidFieldsException.Parameter;
 
     /// <summary>
     /// The attributes a caller may name: every published attribute of the resource.
