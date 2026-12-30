@@ -90,7 +90,7 @@ public class AzureServiceBusTopologyProvisioningTests
             "topic 'vault.events' couldn't be created: the service lacks the Manage right; " +
             $"{Subscription} couldn't be created: the service lacks the Manage right; " +
             "command queue 'vault.commands' couldn't be created: the service lacks the Manage right. " +
-            "Give it the rights to create them, or provision the broker's topology and set AutoProvisionTopology to false. Stopping.",
+            "If the broker's topology is already provisioned, set AutoProvisionTopology to false; otherwise, give the service the rights to create it. Stopping.",
             critical.Message);
     }
 

@@ -111,7 +111,7 @@ public class RabbitProvisioningTests : IClassFixture<RabbitBehaviorTests.RabbitF
             "The service couldn't create topology it needs on the message broker: " +
             $"topic exchange '{Topic}' couldn't be created (the broker answered 403): " +
             "the service lacks configure on it, or write on its dead-letter exchange. " +
-            "Give it the rights to create them, or provision the broker's topology and set AutoProvisionTopology to false. Stopping.",
+            "If the broker's topology is already provisioned, set AutoProvisionTopology to false; otherwise, give the service the rights to create it. Stopping.",
             critical.Message);
     }
 

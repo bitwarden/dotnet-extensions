@@ -216,6 +216,10 @@ Sender** on each topic it publishes to and each command queue it sends to, and *
 Data Receiver** on each of its own subscriptions and on its own command queue. No other service
 needs receive rights on them.
 
+With only these roles, provision the topology yourself and set `AutoProvisionTopology` to `false`. A
+service that creates its topology, as a self-hosted one does by default, needs the Manage right even
+when everything exists, and stops without it.
+
 ## RabbitMQ
 
 For each unique `topic` passed to `AddPublisher<TPayload, TCeiling>(topic)`:

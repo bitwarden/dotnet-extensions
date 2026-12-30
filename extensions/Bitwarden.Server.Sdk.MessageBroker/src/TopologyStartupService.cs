@@ -142,7 +142,7 @@ internal sealed class TopologyStartupService(
             {
                 logger.LogCritical(
                     "The service couldn't create topology it needs on the message broker: {Problems}. " +
-                    "Give it the rights to create them, or provision the broker's topology and set AutoProvisionTopology to false. Stopping.",
+                    "If the broker's topology is already provisioned, set AutoProvisionTopology to false; otherwise, give the service the rights to create it. Stopping.",
                     string.Join("; ", result.Problems));
             }
             else
