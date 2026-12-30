@@ -93,6 +93,11 @@ internal sealed class ServiceTokenProvider : IServiceTokenProvider, IDisposable
     internal static readonly TimeSpan RetryAfter = TimeSpan.FromSeconds(5);
 
     /// <summary>
+    /// The wait before a token request is sent again, times 0.5 to 1.5.
+    /// </summary>
+    private static readonly TimeSpan RetryDelay = TimeSpan.FromMilliseconds(200);
+
+    /// <summary>
     /// How long one request to the token endpoint may take: the bound on a renewal no call waits for, in place of
     /// .NET's default 100 seconds. A call waiting for a token is bounded too by its client's
     /// <see cref="BitwardenClientOptions.Timeout"/>, whichever passes first; the two are the same by default, so a call
@@ -193,7 +198,6 @@ internal sealed class ServiceTokenProvider : IServiceTokenProvider, IDisposable
             // server reads for every grant): a token per callee.
             new("audience", _options.Audience),
         };
-        await AuthenticateAsync(fields, cancellationToken);
 
         var issued = await RequestAsync(
             fields,
@@ -271,8 +275,6 @@ internal sealed class ServiceTokenProvider : IServiceTokenProvider, IDisposable
             new(ContextToken.ContextClaim, assertion.Context),
         };
 
-        await AuthenticateAsync(fields, cancellationToken);
-
         if (assertion.Organization is { } organization)
         {
             fields.Add(new(ContextToken.OrganizationClaim, organization.ToString()));
@@ -314,26 +316,29 @@ internal sealed class ServiceTokenProvider : IServiceTokenProvider, IDisposable
     }
 
     /// <summary>
-    /// Adds this service's client authentication to a token request: a <see cref="ClientAssertion"/> signed with its
+    /// This service's client authentication for one token request: a <see cref="ClientAssertion"/> signed with its
     /// <see cref="BitwardenClientOptions.CallerKey"/> when it has one (RFC 7523's <c>private_key_jwt</c>), addressed to
     /// Identity's issuer; otherwise its secret (<c>client_secret_post</c>). Never both: a request authenticated twice is
     /// refused.
     /// </summary>
     /// <exception cref="ServiceUnavailableException">Identity's issuer couldn't be read.</exception>
-    private async Task AuthenticateAsync(List<KeyValuePair<string, string>> fields, CancellationToken cancellationToken)
+    private async Task<IReadOnlyList<KeyValuePair<string, string>>> AuthenticationAsync(CancellationToken cancellationToken)
     {
         var clientId = $"internal.{_options.CallerName}";
-        fields.Add(new("client_id", clientId));
 
         if (_assertion is null)
         {
-            fields.Add(new("client_secret", _options.CallerSecret));
-            return;
+            return [new("client_id", clientId), new("client_secret", _options.CallerSecret)];
         }
 
         var issuer = _issuer ??= await IssuerAsync(cancellationToken);
-        fields.Add(new("client_assertion_type", ClientAssertion.Type));
-        fields.Add(new("client_assertion", _assertion.Create(clientId, issuer, _time.GetUtcNow())));
+
+        return
+        [
+            new("client_id", clientId),
+            new("client_assertion_type", ClientAssertion.Type),
+            new("client_assertion", _assertion.Create(clientId, issuer, _time.GetUtcNow())),
+        ];
     }
 
     /// <summary>
@@ -365,10 +370,10 @@ internal sealed class ServiceTokenProvider : IServiceTokenProvider, IDisposable
     }
 
     /// <summary>
-    /// One request to Identity's token endpoint, with its failures said as what they are: Identity unavailable, or
+    /// Asks Identity's token endpoint for a token, with its failures said as what they are: Identity unavailable, or
     /// this service's own credential refused. Never as the callee's answer, which was never asked for.
     /// </summary>
-    /// <param name="fields">The form.</param>
+    /// <param name="fields">The form, without this service's client authentication.</param>
     /// <param name="what">What is asked for, completing "could not obtain …".</param>
     /// <param name="refused">Why Identity might refuse it, for the one who reads the log when its answer doesn't say.</param>
     /// <param name="cancellationToken">The call's own, bounded by its client's deadline.</param>
@@ -391,10 +396,7 @@ internal sealed class ServiceTokenProvider : IServiceTokenProvider, IDisposable
 
         try
         {
-            using var response = await http.PostAsync(
-                $"{_options.IdentityUri.TrimEnd('/')}/connect/token",
-                new FormUrlEncodedContent(fields),
-                cancellationToken);
+            using var response = await SendAsync(http, fields, cancellationToken);
 
             if (response.StatusCode is >= HttpStatusCode.InternalServerError or HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests)
             {
@@ -458,6 +460,38 @@ internal sealed class ServiceTokenProvider : IServiceTokenProvider, IDisposable
                     System.Globalization.CultureInfo.InvariantCulture,
                     $"did not issue {what} for calls to {_options.Audience} within {http.Timeout.TotalSeconds:0.###} seconds"),
                 exception);
+        }
+    }
+
+    /// <summary>
+    /// Sends a token request, once more when the connection failed or the answer was <c>502</c>, <c>503</c> or
+    /// <c>504</c>. Each attempt has its own client assertion, since Identity may refuse one it has seen.
+    /// </summary>
+    private async Task<HttpResponseMessage> SendAsync(
+        HttpClient http,
+        IEnumerable<KeyValuePair<string, string>> fields,
+        CancellationToken cancellationToken)
+    {
+        for (var retried = false; ; retried = true)
+        {
+            using var form = new FormUrlEncodedContent([.. fields, .. await AuthenticationAsync(cancellationToken)]);
+
+            try
+            {
+                var response = await http.PostAsync($"{_options.IdentityUri.TrimEnd('/')}/connect/token", form, cancellationToken);
+
+                if (retried || response.StatusCode is not (HttpStatusCode.BadGateway or HttpStatusCode.ServiceUnavailable or HttpStatusCode.GatewayTimeout))
+                {
+                    return response;
+                }
+
+                response.Dispose();
+            }
+            catch (HttpRequestException exception) when (!retried && Transient.Is(exception))
+            {
+            }
+
+            await Task.Delay(RetryDelay * (0.5 + Random.Shared.NextDouble()), _time, cancellationToken);
         }
     }
 

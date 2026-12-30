@@ -246,7 +246,8 @@ carries exactly what the first did, and nothing is stated where the caller state
   the call carries the same key and the same context. Any other write carries none.
 - **Retries.** A `GET`, a `HEAD`, or a write with a key, is tried again up to `Retries` times when the connection
   failed or something in front of the callee answered `502`, `503` or `504`, with waits doubling from `RetryDelay`, all
-  within the one deadline. The callee's own answers are never retried.
+  within the one deadline. The callee's own answers are never retried. A token request to the authorization server is
+  tried once more on the same failures.
 - **Still running.** A keyed write the callee is still running (`409` with `Retry-After`) is waited for; still running
   after the last retry, it is a `ServiceUnavailableException`.
 - **Circuit breaker.** After `BreakAfter` attempts in a row find the callee not there, calls to it are refused at once
