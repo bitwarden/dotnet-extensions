@@ -9,8 +9,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="[9.0.20]" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="[9.0.20]" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="[10.0.16]" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="[10.0.16]" />
     <PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" Version="[18.12.0]" />
     <!-- Pomelo 9.0.0 allows 2.4.0, which GHSA-473q-m89c-ghf8 affects; 2.6.1 is the first patched release. -->
     <PackageReference Include="MySqlConnector" Version="[3.0.0]" />
