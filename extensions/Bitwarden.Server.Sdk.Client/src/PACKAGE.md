@@ -29,17 +29,17 @@ service under. A missing `BaseAddress`, `CallerName`, `IdentityUri`, or `CallerS
 the host at startup, naming the keys that would have supplied it, for example
 `The widget-service client is not configured. BaseAddress is missing; set Services:widget-service:BaseAddress, or services:widget-service:https:0, services:widget-service:http:0, widget-service:baseUrl.`
 
-| Setting          | Keys tried, in order                                                                                                                                                 |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `BaseAddress`    | `Services:{Name}:BaseAddress`, `services:{name}:https:0`, `services:{name}:http:0`, `{name}:baseUrl`                                                                 |
-| `CallerName`     | `Services:{Name}:CallerName`, `Bitwarden:ServiceName`, else the entry assembly's name, lower case: its second part when it has more than one                         |
-| `Audience`       | `Services:{Name}:Audience`, else `{Name}`                                                                                                                            |
-| `IdentityUri`    | `Services:{Name}:IdentityUri`, `globalSettings:baseServiceUri:internalIdentity`, `globalSettings:baseServiceUri:identity`, `Authentication:Schemes:Bearer:Authority` |
-| `CallerSecret`   | `Services:{Name}:CallerSecret`, `globalSettings:internalIdentityKey`                                                                                                 |
-| `CallerKey`      | `Services:{Name}:CallerKey`, `Bitwarden:ClientKey`: a PKCS #8 private key, base64, P-256 or RSA of 2048 bits or more                                                 |
-| `RequireHttps`   | `Tls:RequireHttps`: `BaseAddress` and `IdentityUri` must then be `https://`                                                                                          |
-| Trusted roots    | `Tls:CertificateAuthorities:0`, `:1`, ...: PEM files of internal root authorities, then trusted alone                                                                |
-| Event actor rule | `OutgoingCall:RefuseEventActor` (`false`): refuse, rather than log, a call that carries an event's actor                                                             |
+| Setting          | Keys tried, in order                                                                                                                         |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `BaseAddress`    | `Services:{Name}:BaseAddress`, `services:{name}:https:0`, `services:{name}:http:0`, `{name}:baseUrl`                                         |
+| `CallerName`     | `Services:{Name}:CallerName`, `Bitwarden:ServiceName`, else the entry assembly's name, lower case: its second part when it has more than one |
+| `Audience`       | `Services:{Name}:Audience`, else `{Name}`                                                                                                    |
+| `IdentityUri`    | `Services:{Name}:IdentityUri`, `Authentication:Schemes:Bearer:Authority`                                                                     |
+| `CallerSecret`   | `Services:{Name}:CallerSecret`                                                                                                               |
+| `CallerKey`      | `Services:{Name}:CallerKey`, `Bitwarden:ClientKey`: a PKCS #8 private key, base64, P-256 or RSA of 2048 bits or more                         |
+| `RequireHttps`   | `Tls:RequireHttps`: `BaseAddress` and `IdentityUri` must then be `https://`                                                                  |
+| Trusted roots    | `Tls:CertificateAuthorities:0`, `:1`, ...: PEM files of internal root authorities, then trusted alone                                        |
+| Event actor rule | `OutgoingCall:RefuseEventActor` (`false`): refuse, rather than log, a call that carries an event's actor                                     |
 
 The `services:{name}:...` keys are what .NET Aspire publishes for a referenced service, and
 `Authentication:Schemes:Bearer:Authority` is the key the serving side reads, so one setting configures both
