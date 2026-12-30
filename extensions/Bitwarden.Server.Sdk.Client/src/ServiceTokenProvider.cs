@@ -247,19 +247,19 @@ internal sealed class ServiceTokenProvider : IServiceTokenProvider, IDisposable
     /// <exception cref="ServiceCallException">Identity refused the exchange.</exception>
     public async Task<string?> GetContextTokenAsync(
         ContextAssertion assertion,
-        string? subjectToken,
+        SubjectToken? subject,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(assertion);
 
-        var key = ContextKey(assertion, subjectToken);
+        var key = ContextKey(assertion, subject);
 
         if (UsableContextToken(key) is { } held)
         {
             return held;
         }
 
-        return await ExchangeAsync(key, assertion, subjectToken).WaitAsync(cancellationToken);
+        return await ExchangeAsync(key, assertion, subject).WaitAsync(cancellationToken);
     }
 
     /// <summary>
@@ -271,7 +271,7 @@ internal sealed class ServiceTokenProvider : IServiceTokenProvider, IDisposable
     /// <summary>
     /// The exchange under way for this context token, or a new one.
     /// </summary>
-    private Task<string> ExchangeAsync(CacheKey key, ContextAssertion assertion, string? subjectToken)
+    private Task<string> ExchangeAsync(CacheKey key, ContextAssertion assertion, SubjectToken? subject)
     {
         lock (_sync)
         {
@@ -286,7 +286,7 @@ internal sealed class ServiceTokenProvider : IServiceTokenProvider, IDisposable
             if (!_exchanges.TryGetValue(key, out var exchange))
             {
                 var stopping = _stopping.Token;
-                exchange = Task.Run(() => AcquireContextTokenAsync(key, assertion, subjectToken, stopping), CancellationToken.None);
+                exchange = Task.Run(() => AcquireContextTokenAsync(key, assertion, subject, stopping), CancellationToken.None);
                 _exchanges.Add(key, exchange);
             }
 
@@ -297,19 +297,19 @@ internal sealed class ServiceTokenProvider : IServiceTokenProvider, IDisposable
     private async Task<string> AcquireContextTokenAsync(
         CacheKey key,
         ContextAssertion assertion,
-        string? subjectToken,
+        SubjectToken? subject,
         CancellationToken cancellationToken)
     {
         try
         {
-            var subject = subjectToken ?? await GetAsync(cancellationToken);
+            var presented = subject ?? new SubjectToken(await GetAsync(cancellationToken), ContextToken.AccessTokenType);
             var fields = new List<KeyValuePair<string, string>>
             {
                 new("grant_type", "urn:ietf:params:oauth:grant-type:token-exchange"),
                 new("audience", _options.Audience),
                 new("requested_token_type", ContextToken.TokenType),
-                new("subject_token", subject),
-                new("subject_token_type", IsContextToken(subject) ? ContextToken.TokenType : ContextToken.AccessTokenType),
+                new("subject_token", presented.Value),
+                new("subject_token_type", presented.Type),
                 new(ContextToken.ContextClaim, assertion.Context),
             };
 
@@ -526,43 +526,15 @@ internal sealed class ServiceTokenProvider : IServiceTokenProvider, IDisposable
     /// A keyed digest of what a context token is for: the subject (or the service itself), and the context. The held
     /// tokens are keyed by it, so they never hold a person's token as a key.
     /// </summary>
-    private static CacheKey ContextKey(ContextAssertion assertion, string? subjectToken) =>
+    private static CacheKey ContextKey(ContextAssertion assertion, SubjectToken? subject) =>
         CacheKey.DeriveCacheKey(
             ContextKeySecret,
-            subjectToken is null ? "service" : "subject",
-            subjectToken ?? "",
+            subject is null ? "service" : "subject",
+            subject?.Value ?? "",
             $"{assertion.Organization}",
             $"{assertion.User}",
             $"{assertion.Provider}",
             assertion.Context ?? "");
-
-    /// <summary>
-    /// Whether a JWT is a context token, by its JOSE type; read, never trusted (Identity verifies it).
-    /// </summary>
-    internal static bool IsContextToken(string token)
-    {
-        var dot = token.IndexOf('.', StringComparison.Ordinal);
-
-        if (dot <= 0)
-        {
-            return false;
-        }
-
-        try
-        {
-            var header = token[..dot].Replace('-', '+').Replace('_', '/');
-            header = header.PadRight(header.Length + ((4 - (header.Length % 4)) % 4), '=');
-            using var json = JsonDocument.Parse(Convert.FromBase64String(header));
-
-            return json.RootElement.TryGetProperty("typ", out var type)
-                && type.ValueKind == JsonValueKind.String
-                && string.Equals(type.GetString(), ContextToken.Type, StringComparison.OrdinalIgnoreCase);
-        }
-        catch (Exception exception) when (exception is FormatException or JsonException)
-        {
-            return false;
-        }
-    }
 
     /// <summary>
     /// When, after it is issued, a token is replaced: <see cref="BitwardenClientOptions.RefreshAt"/> of its lifetime.

@@ -487,6 +487,7 @@ read-many is never answered by `ReadAsync` or `ReadCurrentAsync`, nor a read of 
 | `BitwardenClientServiceCollectionExtensions`                                 | `AddBitwardenClient` and `AddCachedReads`                                              |
 | `BitwardenClientOptions`                                                     | A client's settings                                                                    |
 | `IServiceTokenProvider`                                                      | The caller's token and its context tokens                                              |
+| `SubjectToken`                                                               | A token that proves whom a call is for, with its kind                                  |
 | `ClientAssertion`                                                            | A signed client assertion in place of a secret                                         |
 | `OutgoingCall`, `OutgoingCallOptions`, `HeldStatement`                       | Stating whom one call is about; the event actor rule; `Fresh()` past the request memo  |
 | `ServiceCallException`, `RequestRefusedException`, `RelayedRefusalException` | Failures with no more specific exception                                               |

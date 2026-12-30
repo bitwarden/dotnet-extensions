@@ -21,7 +21,7 @@ public interface IServiceTokenProvider
     /// signed by Identity (<see cref="Bitwarden.Server.Sdk.Context.ContextToken"/>).
     /// </summary>
     /// <param name="assertion">What the call asserts, as its four headers carry it.</param>
-    /// <param name="subjectToken">
+    /// <param name="subject">
     /// What proves whom the call is for (<see cref="Bitwarden.Server.Sdk.Context.ICallerProof"/>), or
     /// null when the call is the service's own, which then presents its own token.
     /// </param>
@@ -29,6 +29,6 @@ public interface IServiceTokenProvider
     /// <returns>The encoded token, or null when this provider issues none.</returns>
     Task<string?> GetContextTokenAsync(
         Bitwarden.Server.Sdk.Context.ContextAssertion assertion,
-        string? subjectToken,
+        SubjectToken? subject,
         CancellationToken cancellationToken = default);
 }
