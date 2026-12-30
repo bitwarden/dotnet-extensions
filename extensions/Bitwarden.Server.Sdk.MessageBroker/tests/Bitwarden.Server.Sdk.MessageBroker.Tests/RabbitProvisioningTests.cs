@@ -110,7 +110,7 @@ public class RabbitProvisioningTests : IClassFixture<RabbitBehaviorTests.RabbitF
         Assert.Equal(
             "The service couldn't create topology it needs on the message broker: " +
             $"topic exchange '{Topic}' couldn't be created (the broker answered 403): " +
-            "the service lacks configure on it, or write on its dead-letter exchange. " +
+            "the service lacks configure on it. " +
             "If the broker's topology is already provisioned, set AutoProvisionTopology to false; otherwise, give the service the rights to create it. Stopping.",
             critical.Message);
     }
@@ -271,6 +271,36 @@ public class RabbitProvisioningTests : IClassFixture<RabbitBehaviorTests.RabbitF
                 $"binding of queue '{foreign}.vault' to topic exchange '{foreign}' for '{MyItemPayload.WireName}' couldn't be made",
                 critical.Message);
         }
+    }
+
+    [Fact(Timeout = 90 * 1000)]
+    public async Task QueueThatMayNotBeReadStopsTheService()
+    {
+        var user = $"q{_prefix}";
+        await _fixture.AddUserAsync(user, "password", ".*", ".*", $"^({Topic.Replace(".", "\\.")}|dead-letter\\..*)$");
+
+        Assert.Equal(CouldNotCreate($"subscription queue '{Topic}.vault' couldn't be created (the broker answered 403): the service lacks configure or read on it"),
+            await StopWithCriticalAsync(user, services =>
+            {
+                services.AddPublisher<MyItemPayload, MyItem>(Topic);
+                services.AddSubscriber<MyItemPayload, MyItem>(Topic, "vault");
+            }));
+    }
+
+    private static string CouldNotCreate(string problems) =>
+        $"The service couldn't create topology it needs on the message broker: {problems}. " +
+        "If the broker's topology is already provisioned, set AutoProvisionTopology to false; otherwise, give the service the rights to create it. Stopping.";
+
+    private async Task<string> StopWithCriticalAsync(string user, Action<IServiceCollection> register)
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var host = TopologyCheckTests.Build(Config(_fixture.GetUri(user, "password")), register, out var exitCode);
+        await host.StartAsync(token);
+        await TopologyCheckTests.WaitForStopAsync(host);
+        await host.StopAsync(token);
+
+        Assert.Equal(1, exitCode());
+        return Assert.Single(host.Services.GetFakeLogCollector().GetSnapshot(), record => record.Level == LogLevel.Critical).Message;
     }
 
     private static async Task WaitForHealthAsync(SubscriptionReadiness readiness, string? description)

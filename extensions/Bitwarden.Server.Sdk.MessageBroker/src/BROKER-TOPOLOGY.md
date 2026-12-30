@@ -350,7 +350,8 @@ queue and `R` each queue it sends to:
 
 - **configure:** `T`, `S`, `dead-letter.S`, `Q`, `dead-letter.Q`.
 - **write:** `T`, `R`, `S`, `dead-letter.S`, `Q`, `dead-letter.Q`. A queue declared with a dead-letter
-  exchange needs `write` on that exchange, and binding a queue needs `write` on the queue.
+  exchange needs `read` on the queue and `write` on that exchange, and binding a queue needs `write` on
+  the queue.
 - **read:** `F`, `S`, `dead-letter.S`, `Q`, `dead-letter.Q`. Binding a queue needs `read` on the
   exchange it binds to.
 

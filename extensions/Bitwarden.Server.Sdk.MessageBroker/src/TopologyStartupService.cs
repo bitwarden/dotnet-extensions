@@ -315,7 +315,7 @@ internal sealed class TopologyStartupService(
             : channel.ExchangeDeclarePassiveAsync(name, cancellationToken), cancellationToken);
 
         // Refused both ways (403), the service has no right on the object at all, so it couldn't use it if it exists.
-        async Task<bool> CreateAsync(string label, string name, ushort? passive, Func<IChannel, Task> declare)
+        async Task<bool> CreateAsync(string label, string name, ushort? passive, Func<IChannel, Task> declare, string rights = "configure")
         {
             var refused = await TryAsync(connection, declare, cancellationToken);
             switch (refused)
@@ -330,7 +330,7 @@ internal sealed class TopologyStartupService(
                     problems.Add($"{label} '{name}' is missing or the service may not use it");
                     return false;
                 default:
-                    problems.Add($"{label} '{name}' couldn't be created (the broker answered {refused}): the service lacks configure on it, or write on its dead-letter exchange");
+                    problems.Add($"{label} '{name}' couldn't be created (the broker answered {refused}): the service lacks {rights} on it");
                     return false;
             }
         }
@@ -393,7 +393,8 @@ internal sealed class TopologyStartupService(
                 }
             }
             var before = created.Count;
-            var usable = await CreateAsync(label, queue, passive, channel => DeclareQueueAsync(channel, queue));
+            // Naming a dead-letter exchange in a declare also needs read on the queue.
+            var usable = await CreateAsync(label, queue, passive, channel => DeclareQueueAsync(channel, queue), "configure or read");
             return usable ? created.Count > before : null;
         }
 
