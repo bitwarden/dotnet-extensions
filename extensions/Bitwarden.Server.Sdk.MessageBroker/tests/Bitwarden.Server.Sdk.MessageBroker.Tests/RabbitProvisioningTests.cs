@@ -287,6 +287,60 @@ public class RabbitProvisioningTests : IClassFixture<RabbitBehaviorTests.RabbitF
             }));
     }
 
+    [Fact(Timeout = 90 * 1000)]
+    public async Task DeadLetterQueueThatMayNotBeBoundStopsTheService()
+    {
+        var user = $"l{_prefix}";
+        await _fixture.AddUserAsync(user, "password", ".*", ".*", $"^{Queue.Replace(".", "\\.")}$");
+
+        Assert.Equal(CouldNotCreate($"dead-letter queue 'dead-letter.{Queue}' couldn't be bound to its exchange"),
+            await StopWithCriticalAsync(user, RegisterCommandConsumer));
+    }
+
+    [Fact(Timeout = 90 * 1000)]
+    public async Task CommandQueueThatMayNotBeBoundStopsTheService()
+    {
+        var user = $"c{_prefix}";
+        await _fixture.AddUserAsync(user, "password", ".*", "^dead-letter\\.", ".*");
+
+        Assert.Equal(CouldNotCreate($"binding of command queue '{Queue}' to its exchange couldn't be made"),
+            await StopWithCriticalAsync(user, RegisterCommandConsumer));
+    }
+
+    [Fact(Timeout = 90 * 1000)]
+    public async Task ProvisionedCommandQueueThatMayNotBeBoundIsLeftAsItIs()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var factory = new ConnectionFactory { Uri = new Uri(_fixture.GetUri()) };
+        await using (var connection = await factory.CreateConnectionAsync(token))
+        await using (var channel = await connection.CreateChannelAsync(cancellationToken: token))
+        {
+            await channel.ExchangeDeclareAsync(Queue, ExchangeType.Direct, durable: true, cancellationToken: token);
+            await channel.QueueDeclareAsync(Queue, durable: true, exclusive: false, autoDelete: false,
+                arguments: new Dictionary<string, object?> { ["x-queue-type"] = "quorum" }, cancellationToken: token);
+            await channel.QueueBindAsync(Queue, Queue, Queue, cancellationToken: token);
+        }
+        var user = $"r{_prefix}";
+        await _fixture.AddUserAsync(user, "password", "^$", "^$", $"^{Queue.Replace(".", "\\.")}$");
+
+        using var host = TopologyCheckTests.Build(Config(_fixture.GetUri(user, "password")), RegisterCommandConsumer, out var exitCode);
+        await host.StartAsync(token);
+        await TopologyCheckTests.WaitForLogAsync(host, LogLevel.Information, "already has the topology this service needs");
+        await host.StopAsync(token);
+
+        Assert.Null(exitCode());
+        var warning = Assert.Single(host.Services.GetFakeLogCollector().GetSnapshot(), record => record.Level == LogLevel.Warning);
+        Assert.Equal(
+            $"Provisioning left these as they are, since the service may not change them: binding of command queue '{Queue}' to its exchange.",
+            warning.Message);
+    }
+
+    private void RegisterCommandConsumer(IServiceCollection services)
+    {
+        services.AddSingleton<RetryDelayTests.DeliveryClock>();
+        services.AddCommandConsumer<SendMailPayload, SendMail, RetryDelayTests.AlwaysFailsMailConsumer>(Queue);
+    }
+
     private static string CouldNotCreate(string problems) =>
         $"The service couldn't create topology it needs on the message broker: {problems}. " +
         "If the broker's topology is already provisioned, set AutoProvisionTopology to false; otherwise, give the service the rights to create it. Stopping.";

@@ -519,7 +519,7 @@ internal sealed class TopologyStartupService(
             }
             catch (ServiceBusException ex) when (ex.Reason == ServiceBusFailureReason.MessagingEntityAlreadyExists)
             {
-                // Another instance created it at the same moment.
+                // Another instance created it at the same moment, or a rule already has the family's name.
             }
             catch (UnauthorizedAccessException)
             {
@@ -575,14 +575,8 @@ internal sealed class TopologyStartupService(
 
                 if (!Admits(filters, family))
                 {
-                    try
-                    {
-                        await admin.CreateRuleAsync(topic, subscription, new CreateRuleOptions(family, FamilyFilter(family)), cancellationToken);
-                        created.Add($"rule '{family}' on {label}");
-                    }
-                    catch (ServiceBusException ex) when (ex.Reason == ServiceBusFailureReason.MessagingEntityAlreadyExists)
-                    {
-                    }
+                    await admin.CreateRuleAsync(topic, subscription, new CreateRuleOptions(family, FamilyFilter(family)), cancellationToken);
+                    created.Add($"rule '{family}' on {label}");
                 }
             });
         }

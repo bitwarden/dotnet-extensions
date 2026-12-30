@@ -154,6 +154,18 @@ public class AzureServiceBusTopologyProvisioningTests
         await host.StopAsync(TestContext.Current.CancellationToken);
     }
 
+    [Fact(Timeout = 30 * 1000)]
+    public async Task RuleAlreadyNamedForTheFamilyIsValid()
+    {
+        AddAll(new SqlRuleFilter($"\"x-bw-payload-family\" = '{UserDeletedPayload.WireName}'"), UserDeletedPayload.WireName);
+
+        var (exitCode, log) = await ProvisionAsync();
+
+        Assert.Null(exitCode);
+        Assert.Equal("The message broker already has the topology this service needs (3 objects).", log);
+        Assert.IsType<SqlRuleFilter>(Assert.Single(_namespace.Rules).Filter);
+    }
+
     private async Task AssertStopsAsync(Exception failure)
     {
         _namespace.Failure = failure;
@@ -174,12 +186,12 @@ public class AzureServiceBusTopologyProvisioningTests
             critical.Message);
     }
 
-    private void AddAll(RuleFilter filter)
+    private void AddAll(RuleFilter filter, string rule = "existing")
     {
         _namespace.Topics.UnionWith(["user.events", "vault.events"]);
         _namespace.Queues.Add("vault.commands");
         _namespace.HasSubscription = true;
-        _namespace.Rules.Add(ServiceBusModelFactory.RuleProperties("existing", filter));
+        _namespace.Rules.Add(ServiceBusModelFactory.RuleProperties(rule, filter));
     }
 
     private IHost Build(out Func<int?> exitCode) => TopologyCheckTests.Build(
@@ -263,6 +275,11 @@ public class AzureServiceBusTopologyProvisioningTests
         public override Task<Response<RuleProperties>> CreateRuleAsync(
             string topicName, string subscriptionName, CreateRuleOptions options, CancellationToken cancellationToken = default)
         {
+            if (Rules.Any(rule => rule.Name == options.Name))
+            {
+                throw new ServiceBusException("Exists.", ServiceBusFailureReason.MessagingEntityAlreadyExists);
+            }
+
             Rules.Add(ServiceBusModelFactory.RuleProperties(options.Name, options.Filter));
             return Answer<RuleProperties>(null!);
         }
