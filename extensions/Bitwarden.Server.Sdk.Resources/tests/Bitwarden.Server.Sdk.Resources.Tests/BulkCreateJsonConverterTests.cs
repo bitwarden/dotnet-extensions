@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Bitwarden.Server.Sdk.Resources.Querying;
@@ -147,6 +148,38 @@ public sealed class BulkCreateJsonConverterTests
         Assert.Equal("/data/1/attributes/name", actual.Pointer);
     }
 
+    [Fact]
+    public void Read_ItemWithManyUnknownAttributes_CleanedInLinearTime()
+    {
+        var unknown = string.Join(",", Enumerable.Range(0, 200_000).Select(number => $"\"u{number}\":1"));
+        var body = """{"data":[{"type":"widget","attributes":{"name":"a",""" + unknown + "}}]}";
+        var watch = Stopwatch.StartNew();
+
+        var actual = Read(body);
+
+        Assert.Equal([new Widget { Name = "a" }], actual.Data);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"Took {watch.Elapsed.TotalSeconds:F1}s.");
+    }
+
+    // A member's name is matched in any casing, so one read-only member can be sent once per casing.
+    [Fact]
+    public void Read_NestedObjectWithManyReadOnlyMembers_CleanedInLinearTime()
+    {
+        var readOnly = string.Join(",", Enumerable.Range(0, 100_000).Select(number => $"\"{Casing("lastUpdatedByPerson", number)}\":\"x\""));
+        var unknown = string.Join(",", Enumerable.Range(0, 100_000).Select(number => $"\"u{number}\":1"));
+        var body = """{"data":[{"type":"gadget","attributes":{"maker":{"name":"a",""" + readOnly + "," + unknown + "}}}]}";
+        var watch = Stopwatch.StartNew();
+
+        var actual = JsonSerializer.Deserialize<BulkCreate<Gadget>>(body, Options)!;
+
+        Assert.Equal([new Gadget { Maker = new Maker { Name = "a" } }], actual.Data);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"Took {watch.Elapsed.TotalSeconds:F1}s.");
+    }
+
+    private static string Casing(string name, int number) =>
+        string.Concat(name.Select((letter, position) =>
+            (number >> position & 1) == 1 ? char.ToUpperInvariant(letter) : char.ToLowerInvariant(letter)));
+
     private static BulkCreate<Widget> Read(string json) =>
         JsonSerializer.Deserialize<BulkCreate<Widget>>(json, Options)!;
 
@@ -162,5 +195,18 @@ public sealed class BulkCreateJsonConverterTests
         public required string Name { get; init; }
 
         public string? Note { get; init; }
+    }
+
+    public sealed record Gadget : Resource
+    {
+        public Maker? Maker { get; init; }
+    }
+
+    public sealed record Maker
+    {
+        public string? Name { get; init; }
+
+        [ReadOnly]
+        public string? LastUpdatedByPerson { get; init; }
     }
 }

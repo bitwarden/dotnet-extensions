@@ -117,12 +117,16 @@ internal static class ResourceDocumentBinding
     internal static void CleanAttributes(JsonObject attributes, JsonTypeInfo resource)
     {
         var known = Known(resource);
+        var members = attributes.ToArray();
 
-        foreach (var member in attributes.ToArray())
+        // Last to first: removing a member moves every member after it, and only kept ones are after it this way.
+        for (var memberIndex = members.Length - 1; memberIndex >= 0; memberIndex--)
         {
+            var member = members[memberIndex];
+
             if (!known.TryGetValue(member.Key, out var property) || IsReadOnly(property))
             {
-                attributes.Remove(member.Key);
+                attributes.RemoveAt(memberIndex);
                 continue;
             }
 
@@ -233,19 +237,28 @@ internal static class ResourceDocumentBinding
         }
 
         var comparison = NameComparison(options);
+        var readOnly = info.Properties
+            .Where(IsReadOnly)
+            .Select(property => property.Name)
+            .ToHashSet(StringComparer.FromComparison(comparison));
+        var kept = members.Where(member => !readOnly.Contains(member.Key)).ToArray();
+
+        // Refilled, not removed from one at a time: each removal moves every member after it.
+        if (kept.Length < members.Count)
+        {
+            members.Clear();
+
+            foreach (var member in kept)
+            {
+                members.Add(member);
+            }
+        }
 
         foreach (var property in info.Properties)
         {
-            foreach (var sent in members.Where(member => string.Equals(member.Key, property.Name, comparison)).ToArray())
+            foreach (var sent in kept.Where(member => string.Equals(member.Key, property.Name, comparison)))
             {
-                if (IsReadOnly(property))
-                {
-                    members.Remove(sent.Key);
-                }
-                else
-                {
-                    RemoveReadOnly(property.PropertyType, sent.Value, options);
-                }
+                RemoveReadOnly(property.PropertyType, sent.Value, options);
             }
         }
     }
