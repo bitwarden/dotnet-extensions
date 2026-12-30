@@ -101,8 +101,9 @@ self-hosted service holds the right to change its database schema. If it is comp
 rights:
 
 - **RabbitMQ:** `configure` lets it delete and recreate the objects it is granted it on,
-  losing their messages. Anchor the grants to its own names, as below, and it can harm only its own
-  objects.
+  losing their messages. Anchor the grants to its own names, as below, and it can delete only its own
+  objects. Deleting its own topic exchange also removes every other service's binding to it, so their
+  subscriptions receive nothing until they next start.
 - **Azure Service Bus:** the Manage right lets it read, send to and delete every entity in the
   namespace.
 
