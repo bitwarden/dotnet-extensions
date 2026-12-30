@@ -381,18 +381,19 @@ public sealed class IdempotentOperationTests
 
     // Golden vectors computed outside .NET, so a change that derives a different key for the same write fails here: a
     // run after an upgrade that derives other keys does its writes twice. CacheKey is HMAC-SHA-256 over each parameter
-    // length-prefixed; computed with Python's hmac:
+    // preceded by its type and length; computed with Python's hmac:
     //
     //   import hashlib, hmac, struct, uuid
     //
     //   def derive(secret, *params):
-    //       data = b"".join(struct.pack(">Q", len(p.encode())) + p.encode() for p in params)
+    //       typed = [(1, p.encode()) if isinstance(p, str) else (2, p) for p in params]
+    //       data = b"".join(bytes([t]) + struct.pack(">Q", len(b)) + b for t, b in typed)
     //       return hmac.new(secret, data, hashlib.sha256).digest()
     //
     //   def write_key(secret, service, op, method, address, body, ordinal, context=()):
     //       headers = [f"{k}:{v}" for k, v in sorted((k.lower(), v) for k, v in context)]
-    //       return derive(secret, "bitwarden.idempotency.write-key.v1", service, op, method, address,
-    //                     hashlib.sha256(body).hexdigest(), str(ordinal), *headers).hex()
+    //       return derive(secret, "bitwarden.idempotency.write-key.v2", service, op, method, address,
+    //                     body, str(ordinal), *headers).hex()
     //
     //   def derive_id(secret, service, op, purpose, ordinal, subject=None):
     //       b = bytearray(derive(secret, "bitwarden.idempotency.derived-id.v1", service, op, purpose, str(ordinal),
@@ -408,13 +409,13 @@ public sealed class IdempotentOperationTests
         using var operation = IdempotentOperation.Begin("operation-1", Secret);
 
         Assert.Equal(
-            "034f2cf02db5fb7c7c34888be4f7f743a5659276c5f2b1f4fea1e8a6fb93c464",
+            "f01e01df47deec2307e310f3b365cbee61205c53a2c622bcf22801399f834fae",
             IdempotentOperation.KeyForWrite("POST", Address, "{\"a\":1}"u8, NoContext));
         Assert.Equal(
-            "2afb3dbfc2df1d8ecb0ea572322456f60e59134e03f282b00e62fee928386308",
+            "f205df5e243bd62c0c1aaa35c4c9f964b025a84b531f3376f7107e6003a7a9d8",
             IdempotentOperation.KeyForWrite("POST", Address, "{\"a\":1}"u8, NoContext));
         Assert.Equal(
-            "a5c6ba8837c17e7384966f4e94cc979aeaf8ed06a2d9588886a840a5faa21ce4",
+            "6ad9dfb84f914243a434d5ab3e76929a2274a1164a4a146c4ea4498f5e975896",
             IdempotentOperation.KeyForWrite("DELETE", Address, [], NoContext));
     }
 
@@ -495,7 +496,7 @@ public sealed class IdempotentOperationTests
         using var operation = IdempotentOperation.Begin("operation-1", Secret);
 
         Assert.Equal(
-            "deb229b81c958892b1a43b73aae121939ee851aaeac158d5d1a20c6955935aac",
+            "d7f5da977856d9c9eb74f5c0dd668ec3e2b677d6fbf339113dd853a8c471f73f",
             IdempotentOperation.KeyForWrite("POST", Address, "{\"a\":1}"u8, UserA));
     }
 
@@ -506,13 +507,13 @@ public sealed class IdempotentOperationTests
         using var operation = IdempotentOperation.Begin("operation-1", Development);
 
         Assert.Equal(
-            "af9868431215ab545aacaeca33aa2067cd44e5bf0122cb5d70ef0c3e33393591",
+            "ad630523e25b9d7527262c471bb009aee3d45c424435033b73fe25a6dd47fa9e",
             IdempotentOperation.KeyForWrite("POST", Address, "{\"a\":1}"u8, NoContext));
         Assert.Equal(
-            "7d547e99e0731d8bcf9da6dbea6e228e96f80ede198ca16a58adcae54ee14150",
+            "25ec5cdb5fd04a55a8b146c566aff3855b43500176d32b586deb909286cc2f1c",
             IdempotentOperation.KeyForWrite("POST", Address, "{\"a\":1}"u8, NoContext));
         Assert.Equal(
-            "47f6d8be935ed6d1bb1a10182b78164e6774bfb2e892c4f22398a06b3492dc50",
+            "be045d2a9bfab7c40a72b007e695262b986dd6b45b9d2435113612870cb25f8b",
             IdempotentOperation.KeyForWrite("DELETE", Address, [], NoContext));
     }
 
@@ -522,8 +523,8 @@ public sealed class IdempotentOperationTests
     {
         using var operation = IdempotentOperation.Begin("operation-1", Secret);
 
-        Assert.Equal(Guid.Parse("b8a70743-caef-837b-b4ae-95bf9cf1f5b7"), IdempotentOperation.DeriveId("mail"));
-        Assert.Equal(Guid.Parse("712c682f-3a6a-8a4e-80f3-62e7379fbedc"), IdempotentOperation.DeriveId("mail"));
+        Assert.Equal(Guid.Parse("990084b3-1a97-8059-9423-8e2cb9f4dab0"), IdempotentOperation.DeriveId("mail"));
+        Assert.Equal(Guid.Parse("88f6ad6d-c9b8-82f1-8c28-be191748ec0b"), IdempotentOperation.DeriveId("mail"));
     }
 
     // Identifiers for different subjects keep their values whichever order a run asks for them in.
@@ -559,7 +560,7 @@ public sealed class IdempotentOperationTests
         using var operation = IdempotentOperation.Begin("operation-1", Secret);
 
         Assert.Equal(
-            Guid.Parse("f49fa438-e9f1-8b52-bdae-f5dbaf1d3277"),
+            Guid.Parse("4e266d29-f274-8699-85c2-23de59a1eb57"),
             IdempotentOperation.DeriveId("mail", "b0000000-0000-4000-8000-000000000001"));
     }
 
@@ -569,8 +570,8 @@ public sealed class IdempotentOperationTests
     {
         using var operation = IdempotentOperation.Begin("operation-1", Development);
 
-        Assert.Equal(Guid.Parse("badb7528-0334-8594-ba51-bf86d6e656ff"), IdempotentOperation.DeriveId("mail"));
-        Assert.Equal(Guid.Parse("ff5bbd20-5d94-8f37-b8a5-4b751c767164"), IdempotentOperation.DeriveId("mail"));
+        Assert.Equal(Guid.Parse("08634cd2-208f-8166-a670-629e9157d838"), IdempotentOperation.DeriveId("mail"));
+        Assert.Equal(Guid.Parse("8437025a-2f76-8723-9af0-0f12efe1a1c7"), IdempotentOperation.DeriveId("mail"));
     }
 
     // The secret keys every derivation: the same operation under another secret derives other keys and identifiers,

@@ -4,9 +4,9 @@
     "net10.0": {
       "Bitwarden.Server.Sdk.CryptoPrimitives": {
         "type": "Direct",
-        "requested": "[0.1.0, )",
-        "resolved": "0.1.0",
-        "contentHash": "g67cxy1PRAWWqEbTFxTP+hnttXZWHUPgBKtTHc9g8rlylDhtyisbRnX6Omixvpmj8bUujCUjrRO3Oterq5O/Kw=="
+        "requested": "[0.3.0, )",
+        "resolved": "0.3.0",
+        "contentHash": "KASNrvOnWk8cTYltIJe2L5QiouQWhog7rkFiBddXVrYzso0Qo/GGKf4lNwpT1eOh6y/KFEjbVTgfTnH4gTp6pQ=="
       },
       "Bitwarden.Server.Sdk.Resources.Caching.Abstractions": {
         "type": "Direct",
