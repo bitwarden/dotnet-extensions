@@ -422,7 +422,7 @@ internal sealed class ServiceTokenProvider : IServiceTokenProvider, IDisposable
     /// <param name="fields">The form, without this service's client authentication.</param>
     /// <param name="what">What is asked for, completing "could not obtain …".</param>
     /// <param name="refused">Why Identity might refuse it, for the one who reads the log when its answer doesn't say.</param>
-    /// <param name="cancellationToken">The call's own, bounded by its client's deadline.</param>
+    /// <param name="cancellationToken">Canceled when this provider is disposed.</param>
     /// <exception cref="ServiceUnavailableException">
     /// Identity could not be reached, did not answer within <see cref="RequestTimeout"/>, answered <c>408</c>,
     /// <c>429</c> or any <c>5xx</c>, or answered a success whose body is not JSON.
@@ -497,9 +497,8 @@ internal sealed class ServiceTokenProvider : IServiceTokenProvider, IDisposable
         }
         catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
         {
-            // Cancelled, but not by the token passed in (the call's deadline, or the caller giving up): the token
-            // client's own bound (RequestTimeout). However the client words it, a timeout inside the response's body
-            // included, it is Identity not answering.
+            // Canceled, but not because this provider was disposed: the token client's own bound (RequestTimeout).
+            // However the client words it, a timeout inside the response's body included, it is Identity not answering.
             throw new ServiceUnavailableException(
                 Issuer,
                 string.Create(
