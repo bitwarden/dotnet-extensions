@@ -34,7 +34,7 @@ namespace Bitwarden.Server.Sdk.Client;
 /// looking for a credential that was never issued.
 /// </para>
 /// </remarks>
-public sealed class ServiceTokenProvider : IServiceTokenProvider, IDisposable
+internal sealed class ServiceTokenProvider : IServiceTokenProvider, IDisposable
 {
     private readonly IHttpClientFactory _clients;
     private readonly BitwardenClientOptions _options;
