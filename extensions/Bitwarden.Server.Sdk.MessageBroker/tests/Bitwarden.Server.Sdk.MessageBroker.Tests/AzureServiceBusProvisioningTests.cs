@@ -70,10 +70,10 @@ public class AzureServiceBusProvisioningTests
     }
 
     [Fact]
-    public void ASubscriptionAdmitsItsFamilyAlone()
+    public void TheFamilyFilterMatchesThePayloadFamilyPropertyAndNothingElse()
     {
-        var filter = TopologyStartupService.FamilyFilter("user.deleted");
-
-        Assert.Equal("user.deleted", filter.ApplicationProperties["x-bw-payload-family"]);
+        Assert.Equal(
+            new CorrelationRuleFilter { ApplicationProperties = { ["x-bw-payload-family"] = "user.deleted" } },
+            TopologyStartupService.FamilyFilter("user.deleted"));
     }
 }
