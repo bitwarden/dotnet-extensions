@@ -51,11 +51,12 @@ internal static class OpenApiDocuments
             ApplicationServices = new ServiceCollection().BuildServiceProvider(),
         }, TestContext.Current.CancellationToken);
 
-    public static async Task<OpenApiDocument> Generate(Action<OpenApiOptions> configure, Action<WebApplication> map)
+    public static async Task<OpenApiDocument> Generate(Action<OpenApiOptions> configure, Action<WebApplication> map, Action<IServiceCollection>? configureServices = null)
     {
         var builder = WebApplication.CreateSlimBuilder();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         builder.Services.AddOpenApi("v1", configure);
+        configureServices?.Invoke(builder.Services);
 
         await using var app = builder.Build();
         map(app);

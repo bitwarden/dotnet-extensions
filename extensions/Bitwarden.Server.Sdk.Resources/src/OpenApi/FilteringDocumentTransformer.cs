@@ -124,7 +124,10 @@ internal sealed class FilteringDocumentTransformer : IOpenApiDocumentTransformer
         _ => string.Empty,
     };
 
-    private static string Append(string? authored, string text) =>
+    /// <summary>
+    /// The author's own text, if any, then the package's.
+    /// </summary>
+    internal static string Append(string? authored, string text) =>
         string.IsNullOrEmpty(authored) ? text : $"{authored} {text}";
 
     private static OpenApiSchema Element(Type type)

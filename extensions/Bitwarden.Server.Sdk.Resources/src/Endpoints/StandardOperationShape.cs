@@ -19,11 +19,17 @@ internal static class StandardOperationShape
     private static readonly Regex VersionSegment = new(@"(?:^|/)(v\d+)(?:/|$)", RegexOptions.Compiled);
 
     /// <summary>
+    /// Whether a handler with this return type returns no value.
+    /// </summary>
+    internal static bool ReturnsNothing(Type returnType) =>
+        returnType == typeof(void) || returnType == typeof(Task) || returnType == typeof(ValueTask);
+
+    /// <summary>
     /// Reduces a handler's declared return type to the type sent to the caller, or null when none is known.
     /// </summary>
     internal static Type? UnwrapReturnType(Type returnType)
     {
-        if (returnType == typeof(void) || returnType == typeof(Task) || returnType == typeof(ValueTask))
+        if (ReturnsNothing(returnType))
         {
             return null;
         }
