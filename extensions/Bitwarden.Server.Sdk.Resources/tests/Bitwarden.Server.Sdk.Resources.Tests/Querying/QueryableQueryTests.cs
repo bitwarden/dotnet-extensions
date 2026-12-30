@@ -514,13 +514,13 @@ public sealed class QueryableQueryTests
                 """
                 { "and": { "==": [{ "var": "name" }, "a"] } }
                 """,
-                "'And' combines two or more terms, and was given 1.")
+                "'and' combines two or more terms, and was given 1.")
             { TestDisplayName = "And with one term" });
             Add(new TheoryDataRow<string, string>(
                 """
                 { "or": [] }
                 """,
-                "'Or' combines two or more terms, and was given 0.")
+                "'or' combines two or more terms, and was given 0.")
             { TestDisplayName = "Or with no terms" });
             Add(new TheoryDataRow<string, string>(
                 """
@@ -532,13 +532,13 @@ public sealed class QueryableQueryTests
                 """
                 { "==": [{ "var": "name" }] }
                 """,
-                "'Equal' compares exactly two operands, and was given 1.")
+                "'==' compares exactly two operands, and was given 1.")
             { TestDisplayName = "Equal with one operand" });
             Add(new TheoryDataRow<string, string>(
                 """
                 { "==": [{ "var": "name" }, "a", "b"] }
                 """,
-                "'Equal' compares exactly two operands, and was given 3.")
+                "'==' compares exactly two operands, and was given 3.")
             { TestDisplayName = "Equal with three operands" });
             Add(new TheoryDataRow<string, string>(
                 """

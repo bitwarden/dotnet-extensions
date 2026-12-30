@@ -74,7 +74,7 @@ public static class QueryableQuery
         if (term.Terms.Count < 2)
         {
             throw new InvalidRequestException(
-                $"'{term.Operator}' combines two or more terms, and was given {term.Terms.Count}.",
+                $"'{Written(term.Operator)}' combines two or more terms, and was given {term.Terms.Count}.",
                 "/filter");
         }
 
@@ -169,7 +169,7 @@ public static class QueryableQuery
         if (term.Terms.Count != 2)
         {
             throw new InvalidRequestException(
-                $"'{term.Operator}' compares exactly two operands, and was given {term.Terms.Count}.",
+                $"'{Written(term.Operator)}' compares exactly two operands, and was given {term.Terms.Count}.",
                 "/filter");
         }
 
@@ -197,6 +197,9 @@ public static class QueryableQuery
 
         return Expression.Property(row.Parameter, property);
     }
+
+    private static string Written(QueryOperator? @operator) =>
+        Query.Operators.First(spelling => spelling.Value == @operator).Key;
 
     private static Type Underlying(Type type) => Nullable.GetUnderlyingType(type) ?? type;
 
