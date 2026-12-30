@@ -37,17 +37,18 @@ public class AzureServiceBusProvisioningTests
     }
 
     [Fact]
-    public void AFamilyNoRuleAdmitsIsMissing()
+    public void ARuleAdmitsItsOwnFamilyAlone()
     {
         RuleFilter[] filters = [TopologyStartupService.FamilyFilter("user.created"), new SqlRuleFilter("1 = 0")];
 
-        Assert.Equal(["user.deleted"], TopologyStartupService.MissingFamilies(filters, ["user.created", "user.deleted"]));
+        Assert.True(TopologyStartupService.Admits(filters, "user.created"));
+        Assert.False(TopologyStartupService.Admits(filters, "user.deleted"));
     }
 
     [Fact]
     public void AnUnchangedDefaultRuleAdmitsEveryFamily()
     {
-        Assert.Empty(TopologyStartupService.MissingFamilies([new TrueRuleFilter()], ["user.created", "user.deleted"]));
+        Assert.True(TopologyStartupService.Admits([new TrueRuleFilter()], "user.created"));
     }
 
     [Fact]
@@ -56,7 +57,7 @@ public class AzureServiceBusProvisioningTests
         var filter = TopologyStartupService.FamilyFilter("user.created");
         filter.ApplicationProperties["other"] = "value";
 
-        Assert.Equal(["user.created"], TopologyStartupService.MissingFamilies([filter], ["user.created"]));
+        Assert.False(TopologyStartupService.Admits([filter], "user.created"));
     }
 
     [Fact]
@@ -65,7 +66,7 @@ public class AzureServiceBusProvisioningTests
         var filter = TopologyStartupService.FamilyFilter("user.created");
         filter.Subject = "something";
 
-        Assert.Equal(["user.created"], TopologyStartupService.MissingFamilies([filter], ["user.created"]));
+        Assert.False(TopologyStartupService.Admits([filter], "user.created"));
     }
 
     [Fact]

@@ -22,7 +22,7 @@ public class ExpectedTopologyTests
         var expected = ExpectedTopology.From(provider.GetRequiredService<IOptions<InfrastructureOptions>>().Value.Requirements);
 
         Assert.Equal(["user.events"], expected.Topics);
-        Assert.Equal([("user.events", "vault")], expected.Subscriptions);
+        Assert.Equal([("user.events", "vault", UserDeletedPayload.WireName)], expected.Subscriptions);
         Assert.Equal(["vault.commands"], expected.CommandQueues);
         Assert.Equal(["notification.commands"], expected.SentToQueues);
     }

@@ -387,7 +387,7 @@ internal sealed class TopologyStartupService(
             await EnsureExchangeAsync("topic exchange", topic, ExchangeType.Topic);
         }
 
-        foreach (var (topic, subscription) in expected.Subscriptions)
+        foreach (var (topic, subscription, family) in expected.Subscriptions)
         {
             var queue = RabbitQueueReceiver.SubscriptionQueueName(topic, subscription);
             if (await EnsureQueueAsync("subscription queue", queue) is not { } queueCreated)
@@ -395,18 +395,14 @@ internal sealed class TopologyStartupService(
                 continue;
             }
 
-            foreach (var (_, _, family) in expected.SubscriptionFamilies.Where(family => family.Topic == topic && family.Subscription == subscription))
+            var refused = await BindAsync(queue, topic, family);
+            if (refused == 404)
             {
-                var refused = await BindAsync(queue, topic, family);
-                if (refused == 404)
-                {
-                    waiting.Add($"topic exchange '{topic}', which its owner creates");
-                    break;
-                }
-                if (refused is not null)
-                {
-                    await RefusedAsync(queueCreated, queue, $"binding of queue '{queue}' to topic exchange '{topic}' for '{family}'");
-                }
+                waiting.Add($"topic exchange '{topic}', which its owner creates");
+            }
+            else if (refused is not null)
+            {
+                await RefusedAsync(queueCreated, queue, $"binding of queue '{queue}' to topic exchange '{topic}' for '{family}'");
             }
         }
         foreach (var queue in expected.CommandQueues)
@@ -436,7 +432,7 @@ internal sealed class TopologyStartupService(
         var client = services.GetRequiredService<AzureServiceBusConnection>().Client;
 
         var entities = new List<(string Label, Func<ServiceBusReceiver> Open)>();
-        foreach (var (topic, subscription) in expected.Subscriptions)
+        foreach (var (topic, subscription, _) in expected.Subscriptions)
         {
             entities.Add(($"subscription '{subscription}' on topic '{topic}'", () => client.CreateReceiver(topic, subscription)));
         }
@@ -513,20 +509,18 @@ internal sealed class TopologyStartupService(
                 created.Add($"topic '{topic}'");
             });
         }
-        foreach (var (topic, subscription) in expected.Subscriptions)
+        foreach (var (topic, subscription, family) in expected.Subscriptions)
         {
             var label = $"subscription '{subscription}' on topic '{topic}'";
-            var families = expected.SubscriptionFamilies
-                .Where(family => family.Topic == topic && family.Subscription == subscription).Select(family => family.Family).ToList();
             await EnsureAsync(label, async () =>
             {
                 try
                 {
                     if (!(await admin.SubscriptionExistsAsync(topic, subscription, cancellationToken)).Value)
                     {
-                        // Its $Default rule, which would admit every family, admits its first family alone.
+                        // Its $Default rule, which would admit every family, admits its family alone.
                         await admin.CreateSubscriptionAsync(SubscriptionOptions(topic, subscription, value.MaxDeliveryCount),
-                            new CreateRuleOptions(RuleProperties.DefaultRuleName, FamilyFilter(families[0])), cancellationToken);
+                            new CreateRuleOptions(RuleProperties.DefaultRuleName, FamilyFilter(family)), cancellationToken);
                         created.Add(label);
                     }
                 }
@@ -536,14 +530,14 @@ internal sealed class TopologyStartupService(
                     return;
                 }
 
-                // A rule for each family no rule admits yet, such as one a release added.
+                // No rule admits the family yet when a release has changed it.
                 var filters = new List<RuleFilter>();
                 await foreach (var rule in admin.GetRulesAsync(topic, subscription, cancellationToken))
                 {
                     filters.Add(rule.Filter);
                 }
 
-                foreach (var family in MissingFamilies(filters, families))
+                if (!Admits(filters, family))
                 {
                     try
                     {
@@ -579,19 +573,11 @@ internal sealed class TopologyStartupService(
     }
 
     /// <summary>
-    /// The families no rule admits: one with no filter of its own ($Default unchanged) admits every family,
-    /// and a correlation filter on the family property and nothing else admits that family.
+    /// Whether any rule admits the family: one with no filter of its own ($Default unchanged), or a
+    /// correlation filter on the family property and nothing else.
     /// </summary>
-    internal static IEnumerable<string> MissingFamilies(IEnumerable<RuleFilter> filters, IEnumerable<string> families)
-    {
-        var list = filters.ToList();
-        if (list.Any(filter => filter is TrueRuleFilter))
-        {
-            return [];
-        }
-
-        return families.Where(family => !list.Contains(FamilyFilter(family)));
-    }
+    internal static bool Admits(IReadOnlyCollection<RuleFilter> filters, string family) =>
+        filters.Any(filter => filter is TrueRuleFilter) || filters.Contains(FamilyFilter(family));
 
     // The settings infra/messaging/message-broker.bicep gives each entity in the cloud.
 
