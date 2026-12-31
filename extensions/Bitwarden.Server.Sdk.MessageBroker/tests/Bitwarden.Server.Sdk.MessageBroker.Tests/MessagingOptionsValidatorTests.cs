@@ -15,6 +15,22 @@ public class MessagingOptionsValidatorTests
         Assert.Equal(["MaxLockRenewalDuration cannot be negative."], result.Failures);
     }
 
+    [Fact]
+    public void AMaxDeliveryCountOfZeroIsRefused()
+    {
+        var result = new MessagingOptionsValidator().Validate(null, new MessagingOptions { MaxDeliveryCount = 0 });
+
+        Assert.Equal(["MaxDeliveryCount must be at least 1."], result.Failures);
+    }
+
+    [Fact]
+    public void AMaxDeliveryCountOfOneIsAccepted()
+    {
+        var result = new MessagingOptionsValidator().Validate(null, new MessagingOptions { MaxDeliveryCount = 1 });
+
+        Assert.True(result.Succeeded);
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("amqp://bitwarden:password@localhost:5672/")]

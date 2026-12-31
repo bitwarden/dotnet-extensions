@@ -3,8 +3,8 @@ using Microsoft.Extensions.Options;
 namespace Microsoft.Extensions.DependencyInjection;
 
 /// <summary>
-/// Refuses <see cref="MessagingOptions"/> that select more than one broker, or that trust internal authorities for a broker
-/// not reached over TLS.
+/// Refuses <see cref="MessagingOptions"/> that select more than one broker, that trust internal authorities for a broker
+/// not reached over TLS, or that set a limit out of range.
 /// </summary>
 internal sealed class MessagingOptionsValidator : IValidateOptions<MessagingOptions>
 {
@@ -39,6 +39,12 @@ internal sealed class MessagingOptionsValidator : IValidateOptions<MessagingOpti
         {
             return ValidateOptionsResult.Fail(
                 $"{nameof(MessagingOptions.MaxLockRenewalDuration)} cannot be negative.");
+        }
+
+        if (options.MaxDeliveryCount < 1)
+        {
+            return ValidateOptionsResult.Fail(
+                $"{nameof(MessagingOptions.MaxDeliveryCount)} must be at least 1.");
         }
 
         return ValidateOptionsResult.Success;

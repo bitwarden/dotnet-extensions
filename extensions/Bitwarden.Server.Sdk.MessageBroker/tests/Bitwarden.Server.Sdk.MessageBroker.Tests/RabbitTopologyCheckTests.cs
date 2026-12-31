@@ -78,7 +78,7 @@ public class RabbitTopologyCheckTests : IClassFixture<RabbitBehaviorTests.Rabbit
             "The message broker is missing topology this service needs, or the service may not use it: " +
             $"topic exchange '{Topic}' doesn't exist; subscription queue '{Topic}.vault' doesn't exist; " +
             $"command queue '{OwnQueue}' doesn't exist; exchange of the command queue '{OtherQueue}' doesn't exist. " +
-            "Provision the broker's topology, then start the service again. Stopping.",
+            "Provision the broker's topology, or set AutoProvisionTopology to true, then start the service again. Stopping.",
             critical.Message);
     }
 
@@ -113,7 +113,7 @@ public class RabbitTopologyCheckTests : IClassFixture<RabbitBehaviorTests.Rabbit
             "The message broker is missing topology this service needs, or the service may not use it: " +
             $"topic exchange '{Topic}' is missing or the service may not use it; " +
             $"topic exchange '{missingTopic}' is missing or the service may not use it. " +
-            "Provision the broker's topology, then start the service again. Stopping.",
+            "Provision the broker's topology, or set AutoProvisionTopology to true, then start the service again. Stopping.",
             critical.Message);
     }
 
