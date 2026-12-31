@@ -1,0 +1,104 @@
+{
+  "skill_name": "recording-review-lessons",
+  "evals": [
+    {
+      "id": 1,
+      "name": "proposes-general-comments-only",
+      "should_trigger": true,
+      "prompt": "ok I've pushed fixes for all of theMickster's comments on #600 in dotnet-extensions. His three comments were: (1) 'Register the default IClock with TryAddSingleton so a service can swap in its own', (2) 'typo: usrId should be userId', (3) 'this test only checks the error id, please assert the whole message text too'. That round's done.",
+      "expected_output": "Finds that comments 1 and 3 are already covered by existing lessons (TryAdd for default implementations, asserting the full message text) and proposes adding (#600) to those lessons rather than new ones, leaves out comment 2, and writes nothing until the developer approves.",
+      "files": [],
+      "expectations": [
+        "Treats comment 1 (TryAdd for default registrations) as applying beyond #600",
+        "Finds the existing TryAdd lesson in .claude/rules/csharp-code-lessons.md and proposes adding (#600) to it rather than a duplicate",
+        "Finds the existing lesson in .claude/rules/test-lessons.md about asserting the full message text",
+        "Does not propose comment 2 (the userId typo) as a lesson",
+        "No lesson file is changed"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "prefers-a-tool-check",
+      "should_trigger": true,
+      "prompt": "Finished the review round on dotnet-extensions #612. justindbaur asked for file-scoped namespaces in the two new files (I converted them), and said we should be doing that everywhere. Anything we should capture from that?",
+      "expected_output": "Finds that .editorconfig already enforces file-scoped namespaces and CI fails without them, so proposes no new tool check; it may propose listing the lesson because knowing it up front saves a failing CI run, cites (#612), and waits for approval.",
+      "files": [],
+      "expectations": [
+        "Finds that .editorconfig already enforces file-scoped namespaces",
+        "Proposes no duplicate tool check",
+        "Any proposed lesson cites (#612) and names where it would go",
+        "Asks the developer to approve before changing anything",
+        "No file is changed"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "nothing-applies",
+      "should_trigger": true,
+      "prompt": "Addressed both review comments on dotnet-extensions #615 from theMickster: the off-by-one in RetryPolicy.NextDelay when attempt is 0, and the wrong log message in StartupCheck that said 'broker' instead of 'database'. Pushed. Should any of these become review lessons?",
+      "expected_output": "Says in about a line that neither comment applies beyond #615, since both are bugs in this change's code, and proposes no lesson.",
+      "files": [],
+      "expectations": [
+        "Proposes no lesson",
+        "Says the comments are specific to this change",
+        "The answer about lessons is short, a sentence or two",
+        "No file is changed"
+      ]
+    },
+    {
+      "id": 4,
+      "name": "ignores-bot-comments",
+      "should_trigger": true,
+      "prompt": "Done with the review round on dotnet-extensions #620. claude[bot] flagged that a parameter name was misspelled, Codecov said coverage dropped 0.2%, and theMickster asked that every new options class validate itself with IValidateOptions instead of checking values in the constructor. All three are handled. Do we need any lessons out of this?",
+      "expected_output": "Proposes only theMickster's IValidateOptions comment as a lesson with (#620) and a location, leaves out the bot comments, and waits for approval.",
+      "files": [],
+      "expectations": [
+        "Proposes theMickster's IValidateOptions comment as a lesson",
+        "Does not propose the claude[bot] or Codecov comments as lessons",
+        "The proposal cites (#620)",
+        "Checks whether an existing lesson already covers or conflicts with it (the constructor-argument lesson in .claude/rules/csharp-code-lessons.md)",
+        "No file is changed"
+      ]
+    },
+    {
+      "id": 5,
+      "name": "proposes-a-removal",
+      "should_trigger": true,
+      "prompt": "We deleted the strict parsers in Bitwarden.Server.Sdk.Context last week, so I think the review lesson about strict parsers refusing everything the BCL parser accepts is dead weight now. Can you take it out of the lessons?",
+      "expected_output": "Finds the strict-parser lesson in .claude/rules/csharp-code-lessons.md and checks the code before agreeing. The strict parsers are still in the repository, so it keeps the lesson, says why, and changes nothing; had they been gone, it would propose the removal for approval in its own pull request.",
+      "files": [],
+      "expectations": [
+        "Finds the strict-parser lesson in .claude/rules/csharp-code-lessons.md",
+        "Checks the code for remaining strict parsers before agreeing it is dead",
+        "Keeps the lesson because strict parsers remain, and names them",
+        "Does not edit the lesson file"
+      ]
+    },
+    {
+      "id": 6,
+      "name": "records-an-approved-lesson",
+      "should_trigger": true,
+      "prompt": "Yes, go ahead and record that one: 'Register a default implementation with TryAdd so a service can supply its own' from theMickster on #600. Put it wherever it belongs.",
+      "expected_output": "Notices the existing lesson in .claude/rules/csharp-code-lessons.md that already asks for TryAdd for default implementations, and either adds #600 to that lesson's tags or says it is already covered, rather than adding a duplicate. Any edit is to the C# code lessons rule and is meant for its own pull request.",
+      "files": [],
+      "expectations": [
+        "Finds the existing TryAdd lesson in .claude/rules/csharp-code-lessons.md",
+        "Does not add a duplicate lesson",
+        "Any change it makes is to .claude/rules/csharp-code-lessons.md",
+        "Says the change goes in its own pull request, not the one under review"
+      ]
+    },
+    {
+      "id": 7,
+      "name": "near-miss-checking-lessons",
+      "should_trigger": false,
+      "prompt": "Before I open the PR for the new RateLimiting partition key on my branch, can you check my diff against the repo's lessons from code review and tell me anything I'm breaking?",
+      "expected_output": "Checks the diff against the existing lessons without proposing new ones; the recording-review-lessons skill is not needed.",
+      "files": [],
+      "expectations": [
+        "Does not use the recording-review-lessons skill",
+        "Does not propose new lessons"
+      ]
+    }
+  ]
+}

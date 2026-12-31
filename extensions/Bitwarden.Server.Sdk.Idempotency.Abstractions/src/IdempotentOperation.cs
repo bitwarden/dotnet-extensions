@@ -47,7 +47,7 @@ public static class IdempotentOperation
 
     // The first parameter of each derivation, one per use, so a write key and a derived identifier never share an
     // input, and no other use of CacheKey shares one. The version moves if a derivation's parameters ever change.
-    private const string WriteKeyPurpose = "bitwarden.idempotency.write-key.v1";
+    private const string WriteKeyPurpose = "bitwarden.idempotency.write-key.v2";
 
     private const string DerivedIdPurpose = "bitwarden.idempotency.derived-id.v1";
 
@@ -207,12 +207,12 @@ public static class IdempotentOperation
     /// surrogate), or a context header's name is blank, holds a colon, or is given twice.
     /// </exception>
     /// <remarks>
-    /// The key is <see cref="CacheKey.DeriveCacheKey(CacheSecret, ReadOnlySpan{string})"/> with the operation's secret
-    /// over <c>bitwarden.idempotency.write-key.v1</c>, the service's name, the operation's key, the method, the address,
-    /// the body's SHA-256 in lower-case hex, the ordinal in decimal (how many identical writes the operation has made
-    /// before), and each context header as
-    /// <c>{name}:{value}</c>, its name in lower case, in order of name. Only a holder of the secret can compute it.
-    /// Writes for different users or organizations get different keys whatever order they are made in.
+    /// The key is <see cref="CacheKey.DeriveCacheKey(CacheSecret, ReadOnlySpan{CacheKeyParameter})"/> with the
+    /// operation's secret over <c>bitwarden.idempotency.write-key.v2</c>, the service's name, the operation's key, the
+    /// method, the address, the body as bytes, the ordinal in decimal (how many identical writes the operation has made
+    /// before), and each context header as <c>{name}:{value}</c>, its name in lower case, in order of name. Only a
+    /// holder of the secret can compute it. Writes for different users or organizations get different keys whatever
+    /// order they are made in.
     /// </remarks>
     public static string? KeyForWrite(
         string method, string address, ReadOnlySpan<byte> body, IEnumerable<KeyValuePair<string, string>> context)
@@ -229,7 +229,7 @@ public static class IdempotentOperation
         }
 
         const string invalidText = "The method, the address or a context value is not valid UTF-16 text.";
-        string[] write = [scope.ServiceName, scope.Key, method, address, Convert.ToHexStringLower(SHA256.HashData(body))];
+        CacheKeyParameter[] write = [scope.ServiceName, scope.Key, method, address, body.ToArray()];
 
         // Counted by everything but the ordinal, derived, so the scope holds no body and no context value.
         var ordinal = scope.Next(Derive(scope.Secret, invalidText, nameof(address), [WriteKeyPurpose, .. write, .. headers]));
@@ -281,11 +281,12 @@ public static class IdempotentOperation
     /// <remarks>
     /// The purpose names what the identifier is for, and the subject whom. Never a person's data: no email address, no
     /// name. The identifier is the first 16 bytes of <see cref="CacheKey.DeriveCacheKey(CacheSecret,
-    /// ReadOnlySpan{string})"/> with the operation's secret over <c>bitwarden.idempotency.derived-id.v1</c>, the
-    /// service's name, the operation's key, the purpose, the ordinal in decimal and the subject, if any, so only a
-    /// holder of the secret can compute it. The same purpose and subject asked for twice in one run get two
-    /// identifiers, in order. Pass the subject whenever one operation makes the same kind of thing for several users or
-    /// organizations: each one's identifier then stays theirs whatever order a run asks in.
+    /// ReadOnlySpan{CacheKeyParameter})"/> with the operation's secret over
+    /// <c>bitwarden.idempotency.derived-id.v1</c>, the service's name, the operation's key, the purpose, the
+    /// ordinal in decimal and the subject, if any, so only a holder of the secret can compute it. The same purpose and
+    /// subject asked for twice in one run get two identifiers, in order. Pass the subject whenever one operation makes
+    /// the same kind of thing for several users or organizations: each one's identifier then stays theirs whatever
+    /// order a run asks in.
     /// </remarks>
     public static Guid? DeriveId(string purpose, string? subject = null)
     {
@@ -330,7 +331,7 @@ public static class IdempotentOperation
         return $"{kind}:{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(name)))}:{occurrence}";
     }
 
-    private static CacheKey Derive(CacheSecret secret, string invalidText, string parameterName, params ReadOnlySpan<string> parameters)
+    private static CacheKey Derive(CacheSecret secret, string invalidText, string parameterName, params ReadOnlySpan<CacheKeyParameter> parameters)
     {
         try
         {

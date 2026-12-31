@@ -4,30 +4,30 @@ namespace Bitwarden.Server.Sdk.Database.Tests;
 
 public class EfCoreMigratorTests
 {
-    private static DatabaseFixture BuildFixture()
+    private static InMemorySqliteFixture BuildFixture()
         => SqliteTestDatabase.Create<TestDbContext, EmptyMigrationsAssembly>();
 
-    private static DatabaseFixture BuildMigratingFixture()
+    private static InMemorySqliteFixture BuildMigratingFixture()
         => SqliteTestDatabase.Create<TestDbContext, WidgetMigrationsAssembly>();
 
-    private static async Task MigrateAsync(DatabaseFixture fixture)
+    private static async Task MigrateAsync(InMemorySqliteFixture fixture)
     {
         using var scope = fixture.ServiceProvider.CreateScope();
         var migrator = scope.ServiceProvider.GetRequiredKeyedService<IDatabaseMigrator>("Test");
         await migrator.MigrateAsync(TestContext.Current.CancellationToken);
     }
 
-    private static async Task<long> ScalarAsync(DatabaseFixture fixture, string sql)
+    private static async Task<long> ScalarAsync(InMemorySqliteFixture fixture, string sql)
     {
         using var cmd = fixture.KeepAlive.CreateCommand();
         cmd.CommandText = sql;
         return (long)(await cmd.ExecuteScalarAsync(TestContext.Current.CancellationToken))!;
     }
 
-    private static Task<long> CountWidgetTablesAsync(DatabaseFixture fixture)
+    private static Task<long> CountWidgetTablesAsync(InMemorySqliteFixture fixture)
         => ScalarAsync(fixture, "SELECT COUNT(1) FROM sqlite_master WHERE type='table' AND name='Widgets'");
 
-    private static Task<long> CountHistoryRowsAsync(DatabaseFixture fixture)
+    private static Task<long> CountHistoryRowsAsync(InMemorySqliteFixture fixture)
         => ScalarAsync(
             fixture,
             $"SELECT COUNT(1) FROM __EFMigrationsHistory WHERE MigrationId = '{CreateWidgets.MigrationId}'");

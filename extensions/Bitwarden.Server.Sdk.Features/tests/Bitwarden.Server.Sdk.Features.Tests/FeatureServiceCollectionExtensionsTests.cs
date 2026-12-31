@@ -163,6 +163,81 @@ public class FeatureServiceCollectionExtensionsTests
         Assert.True(featureService.IsEnabled(trueFlagKey));
     }
 
+    [Fact]
+    public void GetAllClientFlags_WithoutSdkKey_ReturnsEveryFlagValue()
+    {
+        var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings
+        {
+            ApplicationName = "Bitwarden.Server.Sdk.Features.Tests",
+        });
+
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            { "Features:FlagValues:bool-flag", "true" },
+            { "Features:FlagValues:int-flag", "2" },
+            { "Features:FlagValues:string-flag", "test-value" },
+        });
+
+        builder.Services.AddFeatureFlagServices();
+
+        using var app = builder.Build();
+        using var scope = app.Services.CreateScope();
+        var featureService = scope.ServiceProvider.GetRequiredService<IFeatureService>();
+
+        var clientFlags = featureService.GetAllClientFlags();
+
+        Assert.Equal(3, clientFlags.Count);
+        Assert.True(Assert.Contains("bool-flag", clientFlags).GetValue<bool>());
+        Assert.Equal(2, Assert.Contains("int-flag", clientFlags).GetValue<int>());
+        Assert.Equal("test-value", Assert.Contains("string-flag", clientFlags).GetValue<string>());
+    }
+
+    [Fact(Explicit = true)]
+    public void GetAllClientFlags_UsingSdkKey_ReturnsOnlyClientSideFlags()
+    {
+        const string SdkKeyEnv = "LAUNCH_DARKLY_SDK_KEY";
+
+        // A flag with "SDKs using client-side ID" selected in LaunchDarkly, and a flag without it.
+        const string ClientSideFlag = "CLIENT_SIDE_FEATURE_FLAG";
+        const string ServerSideFlag = "SERVER_SIDE_FEATURE_FLAG";
+
+        var sdkKey = System.Environment.GetEnvironmentVariable(SdkKeyEnv);
+
+        if (string.IsNullOrEmpty(sdkKey))
+        {
+            Assert.Skip($"{SdkKeyEnv} not set.");
+        }
+
+        var clientSideFlagKey = System.Environment.GetEnvironmentVariable(ClientSideFlag);
+        var serverSideFlagKey = System.Environment.GetEnvironmentVariable(ServerSideFlag);
+
+        if (string.IsNullOrEmpty(clientSideFlagKey) || string.IsNullOrEmpty(serverSideFlagKey))
+        {
+            Assert.Skip($"{ClientSideFlag} and {ServerSideFlag} must both be set.");
+        }
+
+        var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings
+        {
+            ApplicationName = "Bitwarden.Server.Sdk.Features.Tests",
+        });
+
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            { "Features:LaunchDarkly:SdkKey", sdkKey },
+        });
+
+        builder.Services.AddFeatureFlagServices();
+
+        using var app = builder.Build();
+        using var scope = app.Services.CreateScope();
+        var featureService = scope.ServiceProvider.GetRequiredService<IFeatureService>();
+
+        var clientFlags = featureService.GetAllClientFlags();
+
+        Assert.Contains(clientSideFlagKey, clientFlags);
+        Assert.DoesNotContain(serverSideFlagKey, clientFlags);
+    }
+
     private class TestContextBuilder : IContextBuilder
     {
         public Context Build()

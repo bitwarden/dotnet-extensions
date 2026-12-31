@@ -1,6 +1,8 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Testing;
+using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Bitwarden.Server.Sdk.MessageBroker.Tests;
@@ -29,6 +31,65 @@ public class ResubscribeLoopTests
         ResubscribeLoop.RunAsync(
             (_, onMessage, token) => receiveAsync(onMessage, token), _logger, "topic/subscription",
             new SubscriptionReadiness(), null, _time, stoppingToken);
+
+    private static TopologyGate ClosedGate() => new(
+        Options.Create(new MessagingOptions { RabbitUri = "amqp://localhost/", AutoProvisionTopology = true }),
+        new ServiceCollection().BuildServiceProvider());
+
+    private Task RunBehindAsync(TopologyGate topology, TaskCompletionSource attempted, CancellationToken stoppingToken) =>
+        ResubscribeLoop.RunAsync(
+            (_, _, token) =>
+            {
+                attempted.TrySetResult();
+                return Task.Delay(Timeout.Infinite, token);
+            },
+            _logger, "topic/subscription", new SubscriptionReadiness(), topology, _time, stoppingToken);
+
+    [Fact]
+    public async Task AClosedTopologyGate_HoldsTheFirstAttemptUntilItOpens()
+    {
+        using var stopping = new CancellationTokenSource();
+        var topology = ClosedGate();
+        var attempted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var loop = RunBehindAsync(topology, attempted, stopping.Token);
+
+        Assert.False(attempted.Task.IsCompleted);
+
+        topology.Open();
+        await attempted.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await stopping.CancelAsync();
+        await loop.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task OpeningOneSource_ReleasesOnlyItsOwnConsumer()
+    {
+        using var stopping = new CancellationTokenSource();
+        var topology = ClosedGate();
+        var attempted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var other = topology.WaitAsync("topic/other", stopping.Token);
+        var loop = RunBehindAsync(topology, attempted, stopping.Token);
+
+        topology.Open("topic/subscription");
+        await attempted.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.False(other.IsCompleted);
+        await stopping.CancelAsync();
+        await loop.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task AHostStoppingBehindAClosedTopologyGate_EndsTheLoopWithoutAnAttempt()
+    {
+        using var stopping = new CancellationTokenSource();
+        var attempted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var loop = RunBehindAsync(ClosedGate(), attempted, stopping.Token);
+
+        await stopping.CancelAsync();
+        await loop.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.False(attempted.Task.IsCompleted);
+    }
 
     [Fact]
     public async Task EachFailureInARowDoublesTheWait_UpToThirtySeconds()
@@ -70,6 +131,41 @@ public class ResubscribeLoopTests
         }
 
         Assert.Equal([TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(1)], Waits().Take(3));
+        await stopping.CancelAsync();
+        await loop.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task StreamThatFailsAfterSubscribing_IsReportedFailingUntilItSubscribesAgain()
+    {
+        using var stopping = new CancellationTokenSource();
+        var readiness = new SubscriptionReadiness();
+        readiness.Expect("topic/subscription");
+        var attempts = 0;
+        var subscribedAgain = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var loop = ResubscribeLoop.RunAsync(
+            async (onSubscribed, _, token) =>
+            {
+                onSubscribed();
+                if (++attempts == 1)
+                {
+                    throw new InvalidOperationException("broker gone");
+                }
+
+                subscribedAgain.SetResult();
+                await Task.Delay(Timeout.Infinite, token);
+            },
+            _logger, "topic/subscription", readiness, null, _time, stopping.Token);
+
+        await WaitForWaitsAsync(1);
+        var failing = readiness.Check();
+        Assert.Equal(HealthStatus.Degraded, failing.Status);
+        Assert.Equal("'topic/subscription' cannot receive from the message broker, and is trying again.", failing.Description);
+
+        _time.Advance(ResubscribeLoop.InitialDelay);
+        await subscribedAgain.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.Equal(HealthStatus.Healthy, readiness.Check().Status);
+
         await stopping.CancelAsync();
         await loop.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
     }

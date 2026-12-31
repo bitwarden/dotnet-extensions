@@ -746,3 +746,68 @@ public partial class UniqueItemNames : Migration
 ```
 
 **Fix:** Check that the rows already in the table satisfy the constraint, and that the previous release can't write a row that breaks it. Then suppress the warning on the migration with `[SuppressMessage("Bitwarden.Database", "BW0027", Justification = "...")]` saying how you know. If either can break it, fix the data or the previous release first, and add the constraint in a later release.
+
+---
+
+## BW0028
+
+**Title:** Referenced project doesn't use Bitwarden.Server.Sdk
+**Severity:** Error
+**Category:** Configuration
+**Package:** `Bitwarden.Server.Sdk`
+**Code fix available:** No
+
+### Summary
+
+Reported by the `ListDeploymentFiles` and `WriteDeploymentFiles` targets when a project references, directly or transitively, a project that doesn't use `Bitwarden.Server.Sdk`. Only projects that use the SDK can list their files, so the referenced project's files would be missing from the list, and a change to them wouldn't be counted as needing a deployment. The error names the project that holds the reference and each referenced project that doesn't use the SDK.
+
+### Example
+
+```xml
+<!-- MyService.csproj uses Bitwarden.Server.Sdk -->
+<ItemGroup>
+  <!-- BW0028: SharedLibrary.csproj only uses Microsoft.NET.Sdk -->
+  <ProjectReference Include="../SharedLibrary/SharedLibrary.csproj" />
+</ItemGroup>
+```
+
+**Fix:** Add the SDK to each referenced project the error names. For a library, source generator or analyzer project, also set the [light preset](https://github.com/bitwarden/dotnet-extensions/blob/main/extensions/Bitwarden.Server.Sdk/src/PACKAGE.md#light-preset), so the project doesn't get the SDK's package references. Those packages only support net10.0, so a `netstandard2.0` project fails to restore without it:
+
+```xml
+<Project Sdk="Microsoft.NET.Sdk">
+  <Sdk Name="Bitwarden.Server.Sdk" />
+  <PropertyGroup>
+    <BitSdkPreset>light</BitSdkPreset>
+  </PropertyGroup>
+  ...
+</Project>
+```
+
+Leave the preset off for a project that wants the SDK's packages.
+
+---
+
+## BW0029
+
+**Title:** BitSdkPreset isn't a preset
+**Severity:** Error
+**Category:** Configuration
+**Package:** `Bitwarden.Server.Sdk`
+**Code fix available:** No
+
+### Summary
+
+Reported when a project sets `BitSdkPreset` to a value other than `light`, the only preset. Without this error, the SDK would ignore the value, and the project would get every default package instead of the preset it asked for.
+
+### Example
+
+```xml
+<!-- BW0029: "lite" isn't a preset -->
+<BitSdkPreset>lite</BitSdkPreset>
+```
+
+**Fix:** Set `BitSdkPreset` to `light`, or remove it to use the SDK's defaults:
+
+```xml
+<BitSdkPreset>light</BitSdkPreset>
+```

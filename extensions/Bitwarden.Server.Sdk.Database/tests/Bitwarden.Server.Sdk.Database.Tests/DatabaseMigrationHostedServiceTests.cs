@@ -171,9 +171,6 @@ public class DatabaseMigrationHostedServiceTests
         await migrator.Received(1).MigrateAsync(Arg.Any<CancellationToken>());
     }
 
-    /// <summary>
-    /// A migrator whose server refuses connections for a while, and whose migration may fail.
-    /// </summary>
     private sealed class FlakyServerMigrator : IDatabaseMigrator, IDatabaseAvailability
     {
         private readonly int _refusedChecks;
@@ -200,10 +197,7 @@ public class DatabaseMigrationHostedServiceTests
         }
     }
 
-    /// <summary>
-    /// Advances the clock until startup settles; the waits between checks vary.
-    /// </summary>
-    private static async Task SettleAsync(FakeTimeProvider time, Task starting)
+    private static async Task AdvanceClockUntilCompletedAsync(FakeTimeProvider time, Task starting)
     {
         for (var i = 0; i < 100 && !starting.IsCompleted; i++)
         {
@@ -223,7 +217,7 @@ public class DatabaseMigrationHostedServiceTests
 
         var hostedService = BuildHostedService(services, timeProvider: time);
         var starting = hostedService.StartAsync(CancellationToken.None);
-        await SettleAsync(time, starting);
+        await AdvanceClockUntilCompletedAsync(time, starting);
         await starting;
 
         Assert.Equal(3, migrator.Checks);
@@ -241,7 +235,7 @@ public class DatabaseMigrationHostedServiceTests
 
         var hostedService = BuildHostedService(services, timeProvider: time);
         var starting = hostedService.StartAsync(CancellationToken.None);
-        await SettleAsync(time, starting);
+        await AdvanceClockUntilCompletedAsync(time, starting);
 
         await Assert.ThrowsAsync<SqliteException>(() => starting);
         Assert.Equal(0, migrator.Migrations);
@@ -274,11 +268,7 @@ public class DatabaseMigrationHostedServiceTests
         await hostedService.StopAsync(CancellationToken.None);
     }
 
-    /// <summary>
-    /// A host with a MySQL schema registered the way the generated code registers it, whose
-    /// server isn't accepting connections: nothing listens on the port.
-    /// </summary>
-    private static IHost BuildMySqlHost(bool autoMigrate, TimeProvider time)
+    private static IHost BuildHostWithUnreachableMySql(bool autoMigrate, TimeProvider time)
         => new HostBuilder()
             .ConfigureServices(services =>
             {
@@ -300,7 +290,7 @@ public class DatabaseMigrationHostedServiceTests
     [Fact]
     public async Task StartAsync_ASchemaThisHostOnlyConsumes_DoesNotConnectToIt()
     {
-        using var host = BuildMySqlHost(autoMigrate: false, TimeProvider.System);
+        using var host = BuildHostWithUnreachableMySql(autoMigrate: false, TimeProvider.System);
 
         await host.StartAsync(TestContext.Current.CancellationToken);
         await host.StopAsync(TestContext.Current.CancellationToken);
@@ -310,11 +300,11 @@ public class DatabaseMigrationHostedServiceTests
     public async Task StartAsync_MySqlNotAcceptingConnections_WaitsBeforeGivingUp()
     {
         var time = new FakeTimeProvider();
-        using var host = BuildMySqlHost(autoMigrate: true, time);
+        using var host = BuildHostWithUnreachableMySql(autoMigrate: true, time);
         var logs = host.Services.GetRequiredService<FakeLogCollector>();
 
         var starting = host.StartAsync(TestContext.Current.CancellationToken);
-        await SettleAsync(time, starting);
+        await AdvanceClockUntilCompletedAsync(time, starting);
 
         await Assert.ThrowsAnyAsync<DbException>(() => starting);
         Assert.Contains(logs.GetSnapshot(), record => record.Message.Contains("is not accepting connections yet"));

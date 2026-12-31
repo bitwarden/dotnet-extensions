@@ -2,11 +2,6 @@ using System.ComponentModel.DataAnnotations;
 
 namespace Bitwarden.Server.Sdk.Common.Tests;
 
-/// <summary>
-/// <see cref="EncryptedAttribute"/> holds a value to its length bound, and, when <c>WellFormed</c> is set, to an
-/// encrypted string's shape (see <see cref="EncryptedStringFormatTests"/>), refusing a malformed value with its
-/// own message.
-/// </summary>
 public sealed class EncryptedAttributeTests
 {
     [Fact]

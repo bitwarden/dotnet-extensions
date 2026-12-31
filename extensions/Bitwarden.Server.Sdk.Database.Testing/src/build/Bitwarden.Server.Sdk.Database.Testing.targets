@@ -1,0 +1,29 @@
+<Project>
+
+  <!--
+    Everything here is for migration test snippets, which the migration tester builds with
+    BitMigrationTestSide set to "base" or "head". Test projects referencing this package for its
+    data attribute don't set it, and are left alone.
+  -->
+
+  <!--
+    File-based programs default to PublishAot, which turns dynamic code off even under dotnet run,
+    and EF Core can't build its model without it. The analyzers were already switched on from
+    PublishAot by the time this file loads, so they're turned off as well.
+  -->
+  <PropertyGroup Condition="'$(BitMigrationTestSide)' != ''">
+    <PublishAot>false</PublishAot>
+    <EnableAotAnalyzer>false</EnableAotAnalyzer>
+    <EnableTrimAnalyzer>false</EnableTrimAnalyzer>
+    <EnableSingleFileAnalyzer>false</EnableSingleFileAnalyzer>
+  </PropertyGroup>
+
+  <!-- Makes the matching Create() a top-level function in the snippet via `global using static`. -->
+  <ItemGroup Condition="'$(BitMigrationTestSide)' == 'head'">
+    <Compile Include="$(MSBuildThisFileDirectory)../Content/HeadHelpers.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(BitMigrationTestSide)' == 'base'">
+    <Compile Include="$(MSBuildThisFileDirectory)../Content/BaseHelpers.cs" />
+  </ItemGroup>
+
+</Project>

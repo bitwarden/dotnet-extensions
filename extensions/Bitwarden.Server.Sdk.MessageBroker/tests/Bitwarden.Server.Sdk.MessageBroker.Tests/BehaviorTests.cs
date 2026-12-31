@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
@@ -88,58 +89,22 @@ public abstract class BehaviorTests : IAsyncLifetime
 {
     private readonly List<IHost> _instances = [];
 
-    // Brokers that keep messages between tests (the Service Bus emulator) can hand a test a
-    // message an earlier test left locked: it reappears once the lock expires. Tests that count
-    // what they receive number their messages from a base of their own and skip the rest.
-    private readonly int _ownItemBase = Random.Shared.Next(1, 1_000_000) * 1_000;
-
-    private MyItem OwnItem(int index) => new(_ownItemBase + index);
-
-    private bool IsOwnItem(MyItem item, out int index)
-    {
-        index = item.Id - _ownItemBase;
-        return index is >= 0 and < 1_000;
-    }
-
     protected abstract Dictionary<string, string?> CreateConfig();
 
-    /// <summary>Topic/queue name used for all registrations.</summary>
     protected virtual string TopicName => "test";
 
-    /// <summary>Default subscription name. Defaults to <see cref="TopicName"/>.</summary>
     protected virtual string SubscriptionName => TopicName;
 
-    /// <summary>The keyed service key for the default subscriber.</summary>
     protected string SubscriptionKey => $"{TopicName}/{SubscriptionName}";
 
-    /// <summary>The keyed service key for the <see cref="Publisher{TPayload, TCeiling}"/> on <see cref="TopicName"/>.</summary>
     protected string PublisherKey => MessageBrokerKeys.Publisher<MyItemPayload>(TopicName);
 
-    /// <summary>
-    /// Whether the broker automatically redelivers a message whose lock has expired without the
-    /// consumer settling it. False for the in-memory channel backend (no lock concept).
-    /// </summary>
-    protected virtual bool SupportsAutomaticRedelivery => true;
+    protected virtual bool RedeliversAfterLockExpiry => true;
 
-    /// <summary>
-    /// Whether disposing the <see cref="IAsyncEnumerator{T}"/> returned by
-    /// <see cref="ISubscriber{T}.SubscribeAsync"/> immediately requeues any unsettled message
-    /// held by that enumerator. True for broker backends (the ASB receiver abandons the message it
-    /// holds before closing; Rabbit requeues unacked messages on channel close). False for the in-memory channel
-    /// backend, which simply discards the message.
-    /// </summary>
-    protected virtual bool SupportsDisposalRequeue => true;
+    protected virtual bool RequeuesUnsettledMessageOnDisposal => true;
 
-    /// <summary>
-    /// How long to wait after not settling a message before expecting the broker to redeliver it.
-    /// Override when the broker is configured with a shorter lock/consumer timeout.
-    /// </summary>
     protected virtual TimeSpan LockExpiryDelay => TimeSpan.FromSeconds(35);
 
-    /// <summary>
-    /// Creates the primary host with publisher, default subscriber, and the two pub-sub
-    /// subscriber groups ("pm" and "sm") pre-registered so all tests share one host.
-    /// </summary>
     protected virtual Task<IHost> CreateInstanceAsync() => BuildHostAsync(services =>
     {
         services.AddPublisher<MyItemPayload, MyItem>(TopicName);
@@ -148,38 +113,12 @@ public abstract class BehaviorTests : IAsyncLifetime
         services.AddSubscriber<MyItemPayload, MyItem>(TopicName, "sm");
     });
 
-    /// <summary>
-    /// Returns the host to use as a secondary participant (competing consumer or additional
-    /// subscriber group). The default creates a new independent host; override to return
-    /// <paramref name="originalHost"/> when the backend shares state within a single process
-    /// (in-memory channels, ASB emulator with one connection pool, etc.).
-    /// </summary>
-    protected virtual Task<IHost> CreateSecondaryInstanceAsync(IHost originalHost, string? subscriptionName = null) =>
-        BuildHostAsync(services =>
-        {
-            services.AddPublisher<MyItemPayload, MyItem>(TopicName);
-            services.AddSubscriber<MyItemPayload, MyItem>(TopicName, subscriptionName ?? SubscriptionName);
-        });
-
-    /// <summary>
-    /// Topic/queue name used for the multi-family scenarios. Separated from <see cref="TopicName"/>
-    /// so a backend with pre-declared topology (Azure Service Bus emulator JSON) can point this at
-    /// the pre-declared multi-family topic while <see cref="TopicName"/> stays on the single-family
-    /// one.
-    /// </summary>
     protected virtual string MultiFamilyTopicName => $"{TopicName}-events";
 
-    /// <summary>Subscription name for the <see cref="UserCreatedPayload"/> subscriber in multi-family tests.</summary>
     protected const string VaultSubscription = "vault";
 
-    /// <summary>Subscription name for the <see cref="UserDeletedPayload"/> subscriber in multi-family tests.</summary>
     protected const string OrganizationsSubscription = "organizations";
 
-    /// <summary>
-    /// Builds a host registering two publishers + two subscribers on a single topic, one family
-    /// each. Backends that need extra topology work (Rabbit routing-key bindings, ASB Correlation
-    /// filters) pick it up via <see cref="PreStartAsync"/> or the fixture's pre-declared config.
-    /// </summary>
     protected virtual Task<IHost> CreateMultiFamilyInstanceAsync() => BuildHostAsync(services =>
     {
         services.AddPublisher<UserCreatedPayload, UserCreated>(MultiFamilyTopicName);
@@ -201,41 +140,23 @@ public abstract class BehaviorTests : IAsyncLifetime
                 services.AddOptions<MessagingOptions>().BindConfiguration("");
             })
             .Build();
-        await PreStartAsync(host, TestContext.Current.CancellationToken);
+        await DeclareTopologyAsync(host, TestContext.Current.CancellationToken);
         await host.StartAsync(TestContext.Current.CancellationToken);
         _instances.Add(host);
         return host;
     }
 
-    /// <summary>
-    /// A subscription that dead-letters a message after a fixed number of deliveries, and how to
-    /// confirm a message reached its dead-letter destination.
-    /// </summary>
-    /// <param name="Publisher">Publishes to the subscription's topic.</param>
-    /// <param name="Subscriber">Receives from the subscription.</param>
-    /// <param name="Deliveries">How many times a message returned on every delivery is delivered before it is dead-lettered.</param>
-    /// <param name="AssertDeadLetteredAsync">Fails unless the message with this identifier was dead-lettered.</param>
     protected sealed record DeliveryLimitedSubscription(
         Publisher<MyItemPayload, MyItem> Publisher,
         ISubscriber<MyItemPayload, MyItem> Subscriber,
-        int Deliveries,
+        int DeliveriesBeforeDeadLetter,
         Func<string, Task> AssertDeadLetteredAsync);
 
-    /// <summary>Creates a subscription whose messages are dead-lettered after a fixed number of deliveries.</summary>
     protected abstract Task<DeliveryLimitedSubscription> CreateDeliveryLimitedSubscriptionAsync();
 
-    /// <summary>
-    /// Runs after the host is built but before <see cref="IHost.StartAsync"/>. Backends can override
-    /// to declare broker topology (exchanges, queues, subscriptions) before publishers and
-    /// subscribers connect. The default is a no-op.
-    /// </summary>
-    protected virtual Task PreStartAsync(IHost host, CancellationToken cancellationToken) =>
+    protected virtual Task DeclareTopologyAsync(IHost host, CancellationToken cancellationToken) =>
         Task.CompletedTask;
 
-    /// <summary>
-    /// Runs before each test. Override to drain stale messages from persistent broker
-    /// subscriptions so tests start with an empty queue.
-    /// </summary>
     public virtual ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
     public virtual async ValueTask DisposeAsync()
@@ -247,10 +168,6 @@ public abstract class BehaviorTests : IAsyncLifetime
         }
     }
 
-    /// <summary>
-    /// A message returned on every delivery is delivered up to its subscription's delivery limit, with
-    /// the count rising each time, and is then dead-lettered rather than redelivered forever.
-    /// </summary>
     [Fact(Timeout = 90 * 1000)]
     public async Task MessageReturnedOnEveryDeliveryIsDeadLetteredAtTheDeliveryLimit()
     {
@@ -276,11 +193,11 @@ public abstract class BehaviorTests : IAsyncLifetime
                 messageId ??= envelope.MessageId;
                 deliveries.Add(envelope.DeliveryCount);
                 await envelope.RequeueAsync(cancellationToken: TestContext.Current.CancellationToken);
-                Assert.True(deliveries.Count <= limited.Deliveries,
-                    $"Delivered {deliveries.Count} times past a limit of {limited.Deliveries} deliveries.");
+                Assert.True(deliveries.Count <= limited.DeliveriesBeforeDeadLetter,
+                    $"Delivered {deliveries.Count} times past a limit of {limited.DeliveriesBeforeDeadLetter} deliveries.");
 
                 // Once the limit is reached, wait a few seconds more for a delivery that shouldn't come.
-                if (deliveries.Count == limited.Deliveries)
+                if (deliveries.Count == limited.DeliveriesBeforeDeadLetter)
                 {
                     receiveCts.CancelAfter(TimeSpan.FromSeconds(3));
                 }
@@ -289,7 +206,7 @@ public abstract class BehaviorTests : IAsyncLifetime
         catch (OperationCanceledException) { /* expected: nothing more to deliver */ }
         catch (BrokerDisconnectedException) { /* expected: channel closed on iterator dispose */ }
 
-        Assert.Equal(Enumerable.Range(1, limited.Deliveries), deliveries);
+        Assert.Equal(Enumerable.Range(1, limited.DeliveriesBeforeDeadLetter), deliveries);
         await limited.AssertDeadLetteredAsync(messageId!);
     }
 
@@ -298,8 +215,7 @@ public abstract class BehaviorTests : IAsyncLifetime
     {
         var host = await CreateInstanceAsync();
         var publisher = host.Services.GetRequiredKeyedService<Publisher<MyItemPayload, MyItem>>(PublisherKey);
-        var secondaryHost = await CreateSecondaryInstanceAsync(host);
-        var subscriber = secondaryHost.Services.GetRequiredKeyedService<ISubscriber<MyItemPayload, MyItem>>(SubscriptionKey);
+        var subscriber = host.Services.GetRequiredKeyedService<ISubscriber<MyItemPayload, MyItem>>(SubscriptionKey);
 
         await publisher.Publish(new MyItem(1)).SendAsync(TestContext.Current.CancellationToken);
 
@@ -368,18 +284,18 @@ public abstract class BehaviorTests : IAsyncLifetime
     }
 
     [Fact(Timeout = 60 * 1000)]
-    public async Task ARawSendDeliversTheBodyUnderItsIdentifier()
+    public async Task RawSendDeliversTheBodyUnderItsIdentifier()
     {
         var host = await CreateInstanceAsync();
         var publisher = host.Services.GetRequiredKeyedService<Publisher<MyItemPayload, MyItem>>(PublisherKey);
         var subscriber = host.Services.GetRequiredKeyedService<ISubscriber<MyItemPayload, MyItem>>(SubscriptionKey);
         var serializer = host.Services.GetRequiredKeyedService<IMessageSerializer>(PublisherKey);
         var marker = Random.Shared.Next();
-        var buffer = new System.Buffers.ArrayBufferWriter<byte>();
-        serializer.SerializeVariants<MyItemPayload>([new MyItem(marker)], buffer);
+        var body = new ArrayBufferWriter<byte>();
+        serializer.SerializeVariants<MyItemPayload>([new MyItem(marker)], body);
         var messageId = Guid.CreateVersion7().ToString();
 
-        await publisher.SendRawAsync(buffer.WrittenMemory, messageId, TestContext.Current.CancellationToken);
+        await publisher.SendRawAsync(body.WrittenMemory, messageId, TestContext.Current.CancellationToken);
 
         await foreach (var envelope in subscriber.SubscribeAsync(TestContext.Current.CancellationToken))
         {
@@ -424,20 +340,14 @@ public abstract class BehaviorTests : IAsyncLifetime
         var host = await CreateInstanceAsync();
         var publisher = host.Services.GetRequiredKeyedService<Publisher<MyItemPayload, MyItem>>(PublisherKey);
 
-        await publisher.Publish(OwnItem(1)).SendAsync(TestContext.Current.CancellationToken);
-        await publisher.Publish(OwnItem(2)).SendAsync(TestContext.Current.CancellationToken);
+        await publisher.Publish(new MyItem(1)).SendAsync(TestContext.Current.CancellationToken);
+        await publisher.Publish(new MyItem(2)).SendAsync(TestContext.Current.CancellationToken);
 
         var count = 0;
-        var secondaryHost = await CreateSecondaryInstanceAsync(host);
-        var subscriber = secondaryHost.Services.GetRequiredKeyedService<ISubscriber<MyItemPayload, MyItem>>(SubscriptionKey);
+        var subscriber = host.Services.GetRequiredKeyedService<ISubscriber<MyItemPayload, MyItem>>(SubscriptionKey);
         await foreach (var envelope in subscriber.SubscribeAsync(TestContext.Current.CancellationToken))
         {
             await envelope.CompleteAsync(TestContext.Current.CancellationToken);
-            if (!IsOwnItem(envelope.Payload, out _))
-            {
-                continue;
-            }
-
             if (++count >= 2)
             {
                 break;
@@ -452,9 +362,9 @@ public abstract class BehaviorTests : IAsyncLifetime
     {
         var host = await CreateInstanceAsync();
         var publisher = host.Services.GetRequiredKeyedService<Publisher<MyItemPayload, MyItem>>(PublisherKey);
-        var subscriber = (await CreateSecondaryInstanceAsync(host)).Services.GetRequiredKeyedService<ISubscriber<MyItemPayload, MyItem>>(SubscriptionKey);
+        var subscriber = host.Services.GetRequiredKeyedService<ISubscriber<MyItemPayload, MyItem>>(SubscriptionKey);
 
-        await publisher.Publish(OwnItem(1)).SendAsync(TestContext.Current.CancellationToken);
+        await publisher.Publish(new MyItem(1)).SendAsync(TestContext.Current.CancellationToken);
 
         // Explicitly return the message (abandon it for redelivery) twice, then complete it. Each return
         // must be counted, not just flagged as delivered before. One subscription throughout: closing one
@@ -462,13 +372,7 @@ public abstract class BehaviorTests : IAsyncLifetime
         var deliveries = new List<int>();
         await foreach (var envelope in subscriber.SubscribeAsync(TestContext.Current.CancellationToken))
         {
-            if (!IsOwnItem(envelope.Payload, out var index))
-            {
-                await envelope.CompleteAsync(TestContext.Current.CancellationToken);
-                continue;
-            }
-
-            Assert.Equal(1, index);
+            Assert.Equal(1, envelope.Payload.Id);
             deliveries.Add(envelope.DeliveryCount);
             if (deliveries.Count < 3)
             {
@@ -483,21 +387,15 @@ public abstract class BehaviorTests : IAsyncLifetime
         Assert.Equal([1, 2, 3], deliveries);
     }
 
-    /// <summary>
-    /// Verifies that disposing the <see cref="IAsyncEnumerator{T}"/> without settling the
-    /// current envelope immediately makes the message available again — the broker interprets
-    /// enumerator disposal (receiver/channel close) as abandonment and requeues at once,
-    /// without waiting for any lock timeout.
-    /// </summary>
     [Fact(Timeout = 60 * 1000)]
     public async Task DisposingEnumeratorWithUnsettledMessageRequeuesImmediately()
     {
-        Assert.SkipUnless(SupportsDisposalRequeue,
+        Assert.SkipUnless(RequeuesUnsettledMessageOnDisposal,
             "This backend does not requeue unsettled messages on enumerator disposal (in-memory channel discards them).");
 
         var host = await CreateInstanceAsync();
         var publisher = host.Services.GetRequiredKeyedService<Publisher<MyItemPayload, MyItem>>(PublisherKey);
-        var subscriber = (await CreateSecondaryInstanceAsync(host)).Services
+        var subscriber = host.Services
             .GetRequiredKeyedService<ISubscriber<MyItemPayload, MyItem>>(SubscriptionKey);
 
         await publisher.Publish(new MyItem(1)).SendAsync(TestContext.Current.CancellationToken);
@@ -532,22 +430,16 @@ public abstract class BehaviorTests : IAsyncLifetime
         }
     }
 
-    /// <summary>
-    /// Verifies that a message whose lock expires without the consumer settling it is
-    /// automatically redelivered by the broker with an incremented <see cref="Envelope{T}.DeliveryCount"/>.
-    /// This test is <c>Explicit</c> because it requires a real broker configured with a short
-    /// lock timeout, and it must wait for that timeout to elapse before asserting redelivery.
-    /// Run with <c>--explicit on</c> or <c>--explicit only</c>.
-    /// </summary>
+    // Explicit: waits for a real broker's lock to expire.
     [Fact(Explicit = true, Timeout = 5 * 60 * 1000)]
     public async Task UnsettledEnvelopeIsRedeliveredAfterLockExpiry()
     {
-        Assert.SkipUnless(SupportsAutomaticRedelivery,
+        Assert.SkipUnless(RedeliversAfterLockExpiry,
             "This backend does not support automatic lock-expiry redelivery (in-memory channel has no lock concept).");
 
         var host = await CreateInstanceAsync();
         var publisher = host.Services.GetRequiredKeyedService<Publisher<MyItemPayload, MyItem>>(PublisherKey);
-        var subscriber = (await CreateSecondaryInstanceAsync(host)).Services
+        var subscriber = host.Services
             .GetRequiredKeyedService<ISubscriber<MyItemPayload, MyItem>>(SubscriptionKey);
 
         await publisher.Publish(new MyItem(99)).SendAsync(TestContext.Current.CancellationToken);
@@ -592,48 +484,29 @@ public abstract class BehaviorTests : IAsyncLifetime
 
         for (var i = 0; i < total; i++)
         {
-            await publisher.Publish(OwnItem(i)).SendAsync(TestContext.Current.CancellationToken);
+            await publisher.Publish(new MyItem(i)).SendAsync(TestContext.Current.CancellationToken);
         }
 
         // First subscriber receives and completes firstBatch messages, then stops.
-        var firstHost = await CreateSecondaryInstanceAsync(host);
         var firstIds = new List<int>();
-        await foreach (var envelope in firstHost.Services.GetRequiredKeyedService<ISubscriber<MyItemPayload, MyItem>>(SubscriptionKey)
+        await foreach (var envelope in host.Services.GetRequiredKeyedService<ISubscriber<MyItemPayload, MyItem>>(SubscriptionKey)
             .SubscribeAsync(TestContext.Current.CancellationToken))
         {
             await envelope.CompleteAsync(TestContext.Current.CancellationToken);
-            if (!IsOwnItem(envelope.Payload, out var index))
-            {
-                continue;
-            }
-
-            firstIds.Add(index);
+            firstIds.Add(envelope.Payload.Id);
             if (firstIds.Count >= firstBatch)
             {
                 break;
             }
         }
 
-        // Dispose the first subscriber's host (simulates host shutdown).
-        if (!ReferenceEquals(firstHost, host))
-        {
-            await firstHost.StopAsync(TestContext.Current.CancellationToken);
-            firstHost.Dispose();
-        }
-
         // Remaining messages must be visible to a new subscriber.
-        var secondHost = await CreateSecondaryInstanceAsync(host);
         var secondIds = new List<int>();
-        await foreach (var envelope in secondHost.Services.GetRequiredKeyedService<ISubscriber<MyItemPayload, MyItem>>(SubscriptionKey)
+        await foreach (var envelope in host.Services.GetRequiredKeyedService<ISubscriber<MyItemPayload, MyItem>>(SubscriptionKey)
             .SubscribeAsync(TestContext.Current.CancellationToken))
         {
             await envelope.CompleteAsync(TestContext.Current.CancellationToken);
-            if (!IsOwnItem(envelope.Payload, out var index))
-            {
-                continue;
-            }
-
-            secondIds.Add(index);
+            secondIds.Add(envelope.Payload.Id);
             if (secondIds.Count >= total - firstBatch)
             {
                 break;
@@ -693,18 +566,8 @@ public abstract class BehaviorTests : IAsyncLifetime
         }
     }
 
-    /// <summary>
-    /// Returns config that points to a broker that is unreachable from the start, or null if
-    /// this backend cannot be configured to fail on publish (e.g., in-memory channel which
-    /// never fails to accept messages). When non-null, the publish exception test is executed.
-    /// </summary>
-    protected virtual Dictionary<string, string?>? CreateBrokerDownConfig() => null;
+    protected virtual Dictionary<string, string?>? UnreachableBrokerConfigOrNull() => null;
 
-    /// <summary>
-    /// Starts a temporary broker instance that can be stopped mid-test to simulate a
-    /// mid-stream disconnect. Returns the config and a delegate to stop the broker, or null
-    /// to skip the subscribe-disconnect exception test for this backend.
-    /// </summary>
     protected virtual Task<(Dictionary<string, string?> config, Func<Task> stopBrokerAsync)?>
         TrySetupDroppableBrokerAsync() =>
         Task.FromResult<(Dictionary<string, string?>, Func<Task>)?>(null);
@@ -712,7 +575,7 @@ public abstract class BehaviorTests : IAsyncLifetime
     [Fact(Timeout = 60 * 1000)]
     public async Task PublishThrowsBrokerUnavailableExceptionWhenBrokerIsDown()
     {
-        var config = CreateBrokerDownConfig();
+        var config = UnreachableBrokerConfigOrNull();
         Assert.SkipWhen(config is null, "This backend cannot be configured to fail on publish (e.g., in-memory channel).");
 
         var host = await BuildHostAsync(config, services => services.AddPublisher<MyItemPayload, MyItem>(TopicName));
@@ -753,19 +616,9 @@ public abstract class BehaviorTests : IAsyncLifetime
         Assert.NotNull(ex.InnerException);
     }
 
-    /// <summary>
-    /// Injects a message with a null JSON body directly into the broker to trigger the
-    /// dead-letter / discard path. Returns false if the backend does not support raw
-    /// injection (e.g., in-memory channels); the test is then skipped.
-    /// </summary>
-    protected virtual Task<bool> TryInjectInvalidMessageAsync(string topicName) =>
+    protected virtual Task<bool> TryInjectNullBodyAsync(string topicName) =>
         Task.FromResult(false);
 
-    /// <summary>
-    /// Injects a message with a malformed JSON body directly into the broker to trigger the
-    /// deserialize-throws / dead-letter path. Returns false if the backend does not support raw
-    /// injection; the test is then skipped.
-    /// </summary>
     protected virtual Task<bool> TryInjectMalformedJsonMessageAsync(string topicName) =>
         Task.FromResult(false);
 
@@ -774,12 +627,11 @@ public abstract class BehaviorTests : IAsyncLifetime
     {
         var host = await CreateInstanceAsync();
 
-        var injected = await TryInjectInvalidMessageAsync(TopicName);
+        var injected = await TryInjectNullBodyAsync(TopicName);
         Assert.SkipWhen(!injected, "This backend does not support raw message injection (in-memory channel only accepts typed messages).");
 
         var publisher = host.Services.GetRequiredKeyedService<Publisher<MyItemPayload, MyItem>>(PublisherKey);
-        var secondaryHost = await CreateSecondaryInstanceAsync(host);
-        var subscriber = secondaryHost.Services.GetRequiredKeyedService<ISubscriber<MyItemPayload, MyItem>>(SubscriptionKey);
+        var subscriber = host.Services.GetRequiredKeyedService<ISubscriber<MyItemPayload, MyItem>>(SubscriptionKey);
 
         // Publish a valid message after the undeserializable one.
         await publisher.Publish(new MyItem(99)).SendAsync(TestContext.Current.CancellationToken);
@@ -803,8 +655,7 @@ public abstract class BehaviorTests : IAsyncLifetime
         Assert.SkipWhen(!injected, "This backend does not support raw message injection (in-memory channel only accepts typed messages).");
 
         var publisher = host.Services.GetRequiredKeyedService<Publisher<MyItemPayload, MyItem>>(PublisherKey);
-        var secondaryHost = await CreateSecondaryInstanceAsync(host);
-        var subscriber = secondaryHost.Services.GetRequiredKeyedService<ISubscriber<MyItemPayload, MyItem>>(SubscriptionKey);
+        var subscriber = host.Services.GetRequiredKeyedService<ISubscriber<MyItemPayload, MyItem>>(SubscriptionKey);
 
         // Publish a valid message after the malformed one.
         await publisher.Publish(new MyItem(99)).SendAsync(TestContext.Current.CancellationToken);
@@ -842,13 +693,10 @@ public abstract class BehaviorTests : IAsyncLifetime
         var host = await CreateInstanceAsync();
         var publisher = host.Services.GetRequiredKeyedService<Publisher<MyItemPayload, MyItem>>(PublisherKey);
 
-        // The subscriber lives on the secondary host (possibly a separate DI container),
-        // so the consume metric is emitted into that host's IMeterFactory.
-        var secondaryHost = await CreateSecondaryInstanceAsync(host);
-        var meterFactory = secondaryHost.Services.GetRequiredService<IMeterFactory>();
+        var meterFactory = host.Services.GetRequiredService<IMeterFactory>();
         using var collector = new MetricCollector<long>(
             meterFactory, "Bitwarden.Server.Sdk.MessageBroker", "messaging.client.consumed.messages");
-        var subscriber = secondaryHost.Services.GetRequiredKeyedService<ISubscriber<MyItemPayload, MyItem>>(SubscriptionKey);
+        var subscriber = host.Services.GetRequiredKeyedService<ISubscriber<MyItemPayload, MyItem>>(SubscriptionKey);
 
         await publisher.Publish(new MyItem(1)).SendAsync(TestContext.Current.CancellationToken);
 
@@ -904,8 +752,7 @@ public abstract class BehaviorTests : IAsyncLifetime
 
         var host = await CreateInstanceAsync();
         var publisher = host.Services.GetRequiredKeyedService<Publisher<MyItemPayload, MyItem>>(PublisherKey);
-        var secondaryHost = await CreateSecondaryInstanceAsync(host);
-        var subscriber = secondaryHost.Services.GetRequiredKeyedService<ISubscriber<MyItemPayload, MyItem>>(SubscriptionKey);
+        var subscriber = host.Services.GetRequiredKeyedService<ISubscriber<MyItemPayload, MyItem>>(SubscriptionKey);
 
         var before = activities.ToHashSet(ReferenceEqualityComparer.Instance);
         var messageId = Guid.CreateVersion7().ToString();
@@ -932,12 +779,7 @@ public abstract class BehaviorTests : IAsyncLifetime
         Assert.Equal(ActivityKind.Consumer, receiveSpan.Kind);
     }
 
-    /// <summary>
-    /// Asserts that both competing consumers received at least one message, verifying fair
-    /// distribution. Backends where the scheduler does not guarantee interleaving (e.g. the
-    /// in-memory channel) may override this to skip the assertion.
-    /// </summary>
-    protected virtual void AssertFairDistribution(ConcurrentBag<int> received1, ConcurrentBag<int> received2)
+    protected virtual void AssertBothConsumersReceived(ConcurrentBag<int> received1, ConcurrentBag<int> received2)
     {
         Assert.NotEmpty(received1);
         Assert.NotEmpty(received2);
@@ -950,8 +792,9 @@ public abstract class BehaviorTests : IAsyncLifetime
 
         var host = await CreateInstanceAsync();
         var publisher = host.Services.GetRequiredKeyedService<Publisher<MyItemPayload, MyItem>>(PublisherKey);
-        var subscriber1 = (await CreateSecondaryInstanceAsync(host)).Services.GetRequiredKeyedService<ISubscriber<MyItemPayload, MyItem>>(SubscriptionKey);
-        var subscriber2 = (await CreateSecondaryInstanceAsync(host)).Services.GetRequiredKeyedService<ISubscriber<MyItemPayload, MyItem>>(SubscriptionKey);
+        // The same subscriber twice: each SubscribeAsync() call is its own consumer, so the two compete.
+        var subscriber1 = host.Services.GetRequiredKeyedService<ISubscriber<MyItemPayload, MyItem>>(SubscriptionKey);
+        var subscriber2 = host.Services.GetRequiredKeyedService<ISubscriber<MyItemPayload, MyItem>>(SubscriptionKey);
 
         var received1 = new ConcurrentBag<int>();
         var received2 = new ConcurrentBag<int>();
@@ -965,12 +808,7 @@ public abstract class BehaviorTests : IAsyncLifetime
                 await foreach (var envelope in subscriber.SubscribeAsync(cts.Token))
                 {
                     await envelope.CompleteAsync(TestContext.Current.CancellationToken);
-                    if (!IsOwnItem(envelope.Payload, out var index))
-                    {
-                        continue;
-                    }
-
-                    bag.Add(index);
+                    bag.Add(envelope.Payload.Id);
                     if (Interlocked.Increment(ref totalReceived) >= messageCount)
                     {
                         cts.Cancel();
@@ -993,14 +831,14 @@ public abstract class BehaviorTests : IAsyncLifetime
 
         for (var i = 0; i < messageCount; i++)
         {
-            await publisher.Publish(OwnItem(i)).SendAsync(TestContext.Current.CancellationToken);
+            await publisher.Publish(new MyItem(i)).SendAsync(TestContext.Current.CancellationToken);
         }
 
         await collectTask;
 
         var allIds = received1.Concat(received2).Order().ToList();
         Assert.Equal(Enumerable.Range(0, messageCount).ToList(), allIds);
-        AssertFairDistribution(received1, received2);
+        AssertBothConsumersReceived(received1, received2);
     }
 
     [Fact(Timeout = 60 * 1000)]
@@ -1013,9 +851,8 @@ public abstract class BehaviorTests : IAsyncLifetime
         var publisher1 = host.Services.GetRequiredKeyedService<Publisher<MyItemPayload, MyItem>>(PublisherKey);
         var subscriber1 = host.Services.GetRequiredKeyedService<ISubscriber<MyItemPayload, MyItem>>(SubscriptionKey);
 
-        var secondaryHost = await CreateSecondaryInstanceAsync(host);
-        var publisher2 = secondaryHost.Services.GetRequiredKeyedService<Publisher<MyItemPayload, MyItem>>(PublisherKey);
-        var subscriber2 = secondaryHost.Services.GetRequiredKeyedService<ISubscriber<MyItemPayload, MyItem>>(SubscriptionKey);
+        var publisher2 = host.Services.GetRequiredKeyedService<Publisher<MyItemPayload, MyItem>>(PublisherKey);
+        var subscriber2 = host.Services.GetRequiredKeyedService<ISubscriber<MyItemPayload, MyItem>>(SubscriptionKey);
 
         var received1 = new ConcurrentBag<int>();
         var received2 = new ConcurrentBag<int>();
@@ -1029,12 +866,7 @@ public abstract class BehaviorTests : IAsyncLifetime
                 await foreach (var envelope in subscriber.SubscribeAsync(cts.Token))
                 {
                     await envelope.CompleteAsync(TestContext.Current.CancellationToken);
-                    if (!IsOwnItem(envelope.Payload, out var index))
-                    {
-                        continue;
-                    }
-
-                    bag.Add(index);
+                    bag.Add(envelope.Payload.Id);
                     if (Interlocked.Increment(ref totalReceived) >= totalMessages)
                     {
                         cts.Cancel();
@@ -1057,14 +889,14 @@ public abstract class BehaviorTests : IAsyncLifetime
             {
                 for (var i = 0; i < messagesPerPublisher; i++)
                 {
-                    await publisher1.Publish(OwnItem(i)).SendAsync(TestContext.Current.CancellationToken);
+                    await publisher1.Publish(new MyItem(i)).SendAsync(TestContext.Current.CancellationToken);
                 }
             }, TestContext.Current.CancellationToken),
             Task.Run(async () =>
             {
                 for (var i = messagesPerPublisher; i < totalMessages; i++)
                 {
-                    await publisher2.Publish(OwnItem(i)).SendAsync(TestContext.Current.CancellationToken);
+                    await publisher2.Publish(new MyItem(i)).SendAsync(TestContext.Current.CancellationToken);
                 }
             }, TestContext.Current.CancellationToken));
 
@@ -1074,7 +906,7 @@ public abstract class BehaviorTests : IAsyncLifetime
         // duplicates or drops would shift the sorted sequence off Enumerable.Range(0, totalMessages).
         var allIds = received1.Concat(received2).Order().ToList();
         Assert.Equal(Enumerable.Range(0, totalMessages).ToList(), allIds);
-        AssertFairDistribution(received1, received2);
+        AssertBothConsumersReceived(received1, received2);
     }
 
     [Fact(Timeout = 60 * 1000)]
@@ -1086,8 +918,7 @@ public abstract class BehaviorTests : IAsyncLifetime
         var publisher1 = host.Services.GetRequiredKeyedService<Publisher<MyItemPayload, MyItem>>(PublisherKey);
         var subscriber = host.Services.GetRequiredKeyedService<ISubscriber<MyItemPayload, MyItem>>(SubscriptionKey);
 
-        var secondaryHost = await CreateSecondaryInstanceAsync(host);
-        var publisher2 = secondaryHost.Services.GetRequiredKeyedService<Publisher<MyItemPayload, MyItem>>(PublisherKey);
+        var publisher2 = host.Services.GetRequiredKeyedService<Publisher<MyItemPayload, MyItem>>(PublisherKey);
 
         var received = new ConcurrentBag<int>();
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
@@ -1099,12 +930,7 @@ public abstract class BehaviorTests : IAsyncLifetime
                 await foreach (var envelope in subscriber.SubscribeAsync(cts.Token))
                 {
                     await envelope.CompleteAsync(TestContext.Current.CancellationToken);
-                    if (!IsOwnItem(envelope.Payload, out var index))
-                    {
-                        continue;
-                    }
-
-                    received.Add(index);
+                    received.Add(envelope.Payload.Id);
                     if (received.Count >= messagesPerPublisher * 2)
                     {
                         cts.Cancel();
@@ -1120,14 +946,14 @@ public abstract class BehaviorTests : IAsyncLifetime
             {
                 for (var i = 0; i < messagesPerPublisher; i++)
                 {
-                    await publisher1.Publish(OwnItem(i)).SendAsync(TestContext.Current.CancellationToken);
+                    await publisher1.Publish(new MyItem(i)).SendAsync(TestContext.Current.CancellationToken);
                 }
             }, TestContext.Current.CancellationToken),
             Task.Run(async () =>
             {
                 for (var i = messagesPerPublisher; i < messagesPerPublisher * 2; i++)
                 {
-                    await publisher2.Publish(OwnItem(i)).SendAsync(TestContext.Current.CancellationToken);
+                    await publisher2.Publish(new MyItem(i)).SendAsync(TestContext.Current.CancellationToken);
                 }
             }, TestContext.Current.CancellationToken));
 
@@ -1145,10 +971,8 @@ public abstract class BehaviorTests : IAsyncLifetime
     {
         var host = await CreateInstanceAsync();
         var publisher = host.Services.GetRequiredKeyedService<Publisher<MyItemPayload, MyItem>>(PublisherKey);
-        var pmHost = await CreateSecondaryInstanceAsync(host, "pm");
-        var smHost = await CreateSecondaryInstanceAsync(host, "sm");
-        var pmSubscriber = pmHost.Services.GetRequiredKeyedService<ISubscriber<MyItemPayload, MyItem>>($"{TopicName}/pm");
-        var smSubscriber = smHost.Services.GetRequiredKeyedService<ISubscriber<MyItemPayload, MyItem>>($"{TopicName}/sm");
+        var pmSubscriber = host.Services.GetRequiredKeyedService<ISubscriber<MyItemPayload, MyItem>>($"{TopicName}/pm");
+        var smSubscriber = host.Services.GetRequiredKeyedService<ISubscriber<MyItemPayload, MyItem>>($"{TopicName}/sm");
 
         var ct = TestContext.Current.CancellationToken;
 
@@ -1180,12 +1004,10 @@ public abstract class BehaviorTests : IAsyncLifetime
     {
         var host = await CreateInstanceAsync();
         var publisher = host.Services.GetRequiredKeyedService<Publisher<MyItemPayload, MyItem>>(PublisherKey);
-        var pmHost = await CreateSecondaryInstanceAsync(host, "pm");
-        var smHost = await CreateSecondaryInstanceAsync(host, "sm");
         var ct = TestContext.Current.CancellationToken;
 
-        var pmSubscriber = pmHost.Services.GetRequiredKeyedService<ISubscriber<MyItemPayload, MyItem>>($"{TopicName}/pm");
-        var smSubscriber = smHost.Services.GetRequiredKeyedService<ISubscriber<MyItemPayload, MyItem>>($"{TopicName}/sm");
+        var pmSubscriber = host.Services.GetRequiredKeyedService<ISubscriber<MyItemPayload, MyItem>>($"{TopicName}/pm");
+        var smSubscriber = host.Services.GetRequiredKeyedService<ISubscriber<MyItemPayload, MyItem>>($"{TopicName}/sm");
 
         var smReceiveCount = 0;
         using var smCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -1197,11 +1019,8 @@ public abstract class BehaviorTests : IAsyncLifetime
             {
                 await foreach (var envelope in smSubscriber.SubscribeAsync(smCts.Token))
                 {
+                    Interlocked.Increment(ref smReceiveCount);
                     await envelope.CompleteAsync(ct);
-                    if (IsOwnItem(envelope.Payload, out _))
-                    {
-                        Interlocked.Increment(ref smReceiveCount);
-                    }
                 }
             }
             catch (OperationCanceledException) { }
@@ -1214,12 +1033,6 @@ public abstract class BehaviorTests : IAsyncLifetime
             var deliveries = 0;
             await foreach (var envelope in pmSubscriber.SubscribeAsync(ct))
             {
-                if (!IsOwnItem(envelope.Payload, out _))
-                {
-                    await envelope.CompleteAsync(ct);
-                    continue;
-                }
-
                 deliveries++;
                 if (deliveries == 1)
                 {
@@ -1236,7 +1049,7 @@ public abstract class BehaviorTests : IAsyncLifetime
 
         // Give both subscribers time to register with the broker before publishing.
         await Task.Delay(200, ct);
-        await publisher.Publish(OwnItem(1)).SendAsync(ct);
+        await publisher.Publish(new MyItem(1)).SendAsync(ct);
 
         // Wait until pm has completed its full abandon → redelivery → complete cycle.
         await pmDone.Task.WaitAsync(ct);
@@ -1258,10 +1071,8 @@ public abstract class BehaviorTests : IAsyncLifetime
 
         var host = await CreateInstanceAsync();
         var publisher = host.Services.GetRequiredKeyedService<Publisher<MyItemPayload, MyItem>>(PublisherKey);
-        var pmHost = await CreateSecondaryInstanceAsync(host, "pm");
-        var pmNode1 = pmHost.Services.GetRequiredKeyedService<ISubscriber<MyItemPayload, MyItem>>($"{TopicName}/pm");
-        var pmNode2Host = await CreateSecondaryInstanceAsync(pmHost, "pm");
-        var pmNode2 = pmNode2Host.Services.GetRequiredKeyedService<ISubscriber<MyItemPayload, MyItem>>($"{TopicName}/pm");
+        var pmNode1 = host.Services.GetRequiredKeyedService<ISubscriber<MyItemPayload, MyItem>>($"{TopicName}/pm");
+        var pmNode2 = host.Services.GetRequiredKeyedService<ISubscriber<MyItemPayload, MyItem>>($"{TopicName}/pm");
 
         var received1 = new ConcurrentBag<int>();
         var received2 = new ConcurrentBag<int>();
@@ -1275,12 +1086,7 @@ public abstract class BehaviorTests : IAsyncLifetime
                 await foreach (var envelope in subscriber.SubscribeAsync(cts.Token))
                 {
                     await envelope.CompleteAsync(TestContext.Current.CancellationToken);
-                    if (!IsOwnItem(envelope.Payload, out var index))
-                    {
-                        continue;
-                    }
-
-                    bag.Add(index);
+                    bag.Add(envelope.Payload.Id);
                     if (Interlocked.Increment(ref totalReceived) >= messageCount)
                     {
                         cts.Cancel();
@@ -1298,25 +1104,16 @@ public abstract class BehaviorTests : IAsyncLifetime
 
         for (var i = 0; i < messageCount; i++)
         {
-            await publisher.Publish(OwnItem(i)).SendAsync(TestContext.Current.CancellationToken);
+            await publisher.Publish(new MyItem(i)).SendAsync(TestContext.Current.CancellationToken);
         }
 
         await collectTask;
 
         var allIds = received1.Concat(received2).Order().ToList();
         Assert.Equal(Enumerable.Range(0, messageCount).ToList(), allIds);
-        AssertFairDistribution(received1, received2);
+        AssertBothConsumersReceived(received1, received2);
     }
 
-    /// <summary>
-    /// End-to-end: a user service publishes both <see cref="UserCreated"/> and
-    /// <see cref="UserDeleted"/> to its <see cref="MultiFamilyTopicName"/>; a vault subscriber
-    /// wants only UserCreated; an organizations subscriber wants only UserDeleted. Each sees only
-    /// its own family — on Channel because <c>ChannelTopic</c> is per-<c>TPayload</c>, on Rabbit
-    /// because the routing-key binding filters at the broker, on Azure Service Bus because the
-    /// subscription Correlation filter does. The publisher must stamp the family wire name on
-    /// every message for any of the three stories to work.
-    /// </summary>
     [Fact(Timeout = 60 * 1000)]
     public async Task EachSubscriberReceivesOnlyItsFamily()
     {

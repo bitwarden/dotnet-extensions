@@ -31,6 +31,11 @@ public static class MessageBrokerKeys
     public const string Credential = "Bitwarden.Server.Sdk.MessageBroker";
 
     /// <summary>
+    /// The key of a topic subscription's subscriber, consumer and readiness.
+    /// </summary>
+    internal static string Subscription(string topic, string subscription) => $"{topic}/{subscription}";
+
+    /// <summary>
     /// The key the broker publisher is registered under when another package (an outbox) owns
     /// <paramref name="publicKey"/>.
     /// </summary>

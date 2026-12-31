@@ -33,7 +33,7 @@ public static class HostBuilderExtensions
     public static TBuilder UseBitwardenSdk<TBuilder>(this TBuilder builder)
         where TBuilder : IHostApplicationBuilder
     {
-        ArgumentNullException.ThrowIfNull(builder);
+        System.ArgumentNullException.ThrowIfNull(builder);
 
         if (builder.Configuration.GetValue(SelfHostedConfigKey, false))
         {
@@ -84,7 +84,7 @@ public static class HostBuilderExtensions
         {
             // Legacy entrypoint does not yet have access to configuration with all environment variables
             // so we need to search the environment ourselves.
-            if (string.Equals(Environment.GetEnvironmentVariable("globalSettings__selfHosted"), "true", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(System.Environment.GetEnvironmentVariable("globalSettings__selfHosted"), "true", System.StringComparison.OrdinalIgnoreCase))
             {
                 AddSelfHostedConfig(builder, context.HostingEnvironment);
             }
@@ -221,9 +221,9 @@ public static class HostBuilderExtensions
 
                 // Auto-detect the DD_ENV environment variable we used for DD instrumentation and add a resource
                 // attribute for it so that we can get better trace based metrics.
-                if (Environment.GetEnvironmentVariable("DD_ENV") is { } ddEnv)
+                if (System.Environment.GetEnvironmentVariable("DD_ENV") is { } ddEnv)
                 {
-                    r.AddAttributes(new Dictionary<string, object>
+                    r.AddAttributes(new System.Collections.Generic.Dictionary<string, object>
                     {
                         ["env"] = ddEnv,
                     });
@@ -319,8 +319,8 @@ public static class HostBuilderExtensions
     private static bool IsHealthCheckRequest(Microsoft.AspNetCore.Http.HttpRequest request)
     {
         return Microsoft.AspNetCore.Http.HttpMethods.IsGet(request.Method)
-            && (request.Path.Equals("/alive", StringComparison.OrdinalIgnoreCase)
-                || request.Path.Equals("/healthz", StringComparison.OrdinalIgnoreCase));
+            && (request.Path.Equals("/alive", System.StringComparison.OrdinalIgnoreCase)
+                || request.Path.Equals("/healthz", System.StringComparison.OrdinalIgnoreCase));
     }
 #endif
 }

@@ -46,9 +46,6 @@ public class RetryDelayTests
         Assert.Equal([expectedFailure], result.Failures);
     }
 
-    /// <summary>
-    /// One case for each way <see cref="ConsumerRetryOptionsValidator"/> refuses settings, with the message it gives.
-    /// </summary>
     public sealed class InvalidRetrySettings : TheoryData<int, int, int, string>
     {
         public InvalidRetrySettings()

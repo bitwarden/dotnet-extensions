@@ -1,5 +1,6 @@
 using Azure.Core;
 using Azure.Messaging.ServiceBus;
+using Azure.Messaging.ServiceBus.Administration;
 using Microsoft.Extensions.Options;
 
 namespace Microsoft.Extensions.DependencyInjection;
@@ -13,6 +14,7 @@ namespace Microsoft.Extensions.DependencyInjection;
 internal sealed class AzureServiceBusConnection : IAsyncDisposable
 {
     private readonly CancellationTokenSource _closed = new();
+    private readonly Lazy<ServiceBusAdministrationClient> _administration;
     private volatile bool _isClosing;
 
     public ServiceBusClient Client { get; }
@@ -40,11 +42,25 @@ internal sealed class AzureServiceBusConnection : IAsyncDisposable
         if (!string.IsNullOrEmpty(value.AzureServiceBusConnectionString))
         {
             Client = new ServiceBusClient(value.AzureServiceBusConnectionString);
+            _administration = new(() => new ServiceBusAdministrationClient(value.AzureServiceBusConnectionString));
             return;
         }
         Credential = credential ?? throw new InvalidOperationException(MessagingCredentialValidator.Missing);
         Client = new ServiceBusClient(value.AzureServiceBusFullyQualifiedNamespace, Credential);
+        _administration = new(() => new ServiceBusAdministrationClient(value.AzureServiceBusFullyQualifiedNamespace, Credential));
     }
+
+    internal AzureServiceBusConnection(ServiceBusClient client, ServiceBusAdministrationClient? administration = null)
+    {
+        Client = client;
+        _administration = new(() => administration ?? throw new InvalidOperationException("No administration client was given."));
+    }
+
+    /// <summary>
+    /// The client that creates topics, subscriptions and queues, which needs the Manage right: a connection
+    /// string's policy, or the Azure Service Bus Data Owner role for a credential.
+    /// </summary>
+    internal ServiceBusAdministrationClient Administration => _administration.Value;
 
     /// <summary>
     /// The credential the client was built with, or null when it uses a connection string.

@@ -24,12 +24,12 @@ internal sealed class ChannelPublisher<TPayload, TCeiling> : Publisher<TPayload,
         ILogger<ChannelPublisher<TPayload, TCeiling>> logger,
         IMessageSerializer serializer)
     {
-        _serializer = serializer;
         _topic = topic;
         _topicName = topicName;
         _metrics = metrics;
         _maxDeliveryCount = maxDeliveryCount;
         _logger = logger;
+        _serializer = serializer;
     }
 
     protected internal override async Task SendAsync(

@@ -8,12 +8,7 @@ namespace Bitwarden.Server.Sdk.MessageBroker.Tests;
 [Collection("InMemory")]
 public class ChannelEscrowTests
 {
-    /// <summary>
-    /// Uses the topic's registered <see cref="IMessageSerializer"/> to produce the wire-format
-    /// bytes for a single-variant payload, so tests stay coupled to the real serializer's output
-    /// rather than encoding wire-format assumptions themselves.
-    /// </summary>
-    private static byte[] SerializeVariantWirePayload(IHost host, MyItem variant)
+    private static byte[] SerializeWithTheTopicsSerializer(IHost host, MyItem variant)
     {
         var serializer = host.Services.GetRequiredKeyedService<IMessageSerializer>(MessageBrokerKeys.Publisher<MyItemPayload>("test"));
         var buffer = new ArrayBufferWriter<byte>();
@@ -21,10 +16,6 @@ public class ChannelEscrowTests
         return buffer.WrittenMemory.ToArray();
     }
 
-    /// <summary>
-    /// Verifies that messages buffered in the channel when the host stops are written to the
-    /// primary escrow store if one is registered.
-    /// </summary>
     [Fact(Timeout = 60 * 1000)]
     public async Task UnconsumedMessagesAreEscrowedOnShutdown()
     {
@@ -36,7 +27,7 @@ public class ChannelEscrowTests
             {
                 services.AddPublisher<MyItemPayload, MyItem>("test");
                 services.AddKeyedSingleton<ISubscriber<MyItemPayload, MyItem>>("test/group", (_, _) => new NeverYieldingSubscriber());
-                services.AddMessageConsumer<MyItemPayload, MyItem, BlockingConsumer>("test", "group");
+                services.AddMessageConsumer<MyItemPayload, MyItem, UnreachedConsumer>("test", "group");
                 services.AddSingleton<IMessageEscrowStore>(escrow);
                 services.AddOptions<MessagingOptions>().BindConfiguration("");
             })
@@ -55,10 +46,6 @@ public class ChannelEscrowTests
         Assert.Equal(messageCount, escrow.TotalCount);
     }
 
-    /// <summary>
-    /// Verifies that escrowed messages are recovered and re-injected into the channel on the next
-    /// host startup, then delivered to a consumer.
-    /// </summary>
     [Fact(Timeout = 60 * 1000)]
     public async Task EscrowedMessagesAreRecoveredOnRestart()
     {
@@ -71,7 +58,7 @@ public class ChannelEscrowTests
             {
                 services.AddPublisher<MyItemPayload, MyItem>("test");
                 services.AddKeyedSingleton<ISubscriber<MyItemPayload, MyItem>>("test/group", (_, _) => new NeverYieldingSubscriber());
-                services.AddMessageConsumer<MyItemPayload, MyItem, BlockingConsumer>("test", "group");
+                services.AddMessageConsumer<MyItemPayload, MyItem, UnreachedConsumer>("test", "group");
                 services.AddSingleton<IMessageEscrowStore>(escrow);
                 services.AddOptions<MessagingOptions>().BindConfiguration("");
             })
@@ -115,10 +102,6 @@ public class ChannelEscrowTests
         Assert.Equal(Enumerable.Range(0, messageCount).ToList(), state.Ids.Order().ToList());
     }
 
-    /// <summary>
-    /// Verifies that when no <see cref="IMessageEscrowStore"/> is registered, undelivered messages
-    /// are logged as errors and the host shuts down without throwing.
-    /// </summary>
     [Fact(Timeout = 60 * 1000)]
     public async Task FallsBackToLogWhenNoPrimaryStoreIsRegistered()
     {
@@ -129,7 +112,7 @@ public class ChannelEscrowTests
             {
                 services.AddPublisher<MyItemPayload, MyItem>("test");
                 services.AddKeyedSingleton<ISubscriber<MyItemPayload, MyItem>>("test/group", (_, _) => new NeverYieldingSubscriber());
-                services.AddMessageConsumer<MyItemPayload, MyItem, BlockingConsumer>("test", "group");
+                services.AddMessageConsumer<MyItemPayload, MyItem, UnreachedConsumer>("test", "group");
                 services.AddOptions<MessagingOptions>().BindConfiguration("");
             })
             .Build();
@@ -146,10 +129,6 @@ public class ChannelEscrowTests
         await host.StopAsync(TestContext.Current.CancellationToken);
     }
 
-    /// <summary>
-    /// Verifies that a read failure from the escrow store during startup is swallowed and the
-    /// host starts successfully without recovering any messages.
-    /// </summary>
     [Fact(Timeout = 60 * 1000)]
     public async Task RecoveryIsSkippedWhenEscrowStoreThrowsOnRead()
     {
@@ -158,7 +137,7 @@ public class ChannelEscrowTests
             {
                 services.AddPublisher<MyItemPayload, MyItem>("test");
                 services.AddKeyedSingleton<ISubscriber<MyItemPayload, MyItem>>("test/group", (_, _) => new NeverYieldingSubscriber());
-                services.AddMessageConsumer<MyItemPayload, MyItem, BlockingConsumer>("test", "group");
+                services.AddMessageConsumer<MyItemPayload, MyItem, UnreachedConsumer>("test", "group");
                 services.AddSingleton<IMessageEscrowStore>(new ThrowingOnReadEscrowStore());
                 services.AddOptions<MessagingOptions>().BindConfiguration("");
             })
@@ -169,10 +148,6 @@ public class ChannelEscrowTests
         await host.StopAsync(TestContext.Current.CancellationToken);
     }
 
-    /// <summary>
-    /// Verifies that a corrupt escrowed payload is logged and skipped, and the next valid
-    /// message in the same batch is still recovered and delivered.
-    /// </summary>
     [Fact(Timeout = 60 * 1000)]
     public async Task CorruptEscrowedPayloadIsSkippedDuringRecovery()
     {
@@ -191,7 +166,7 @@ public class ChannelEscrowTests
             })
             .Build();
 
-        var validPayload = SerializeVariantWirePayload(host, new MyItem(99));
+        var validPayload = SerializeWithTheTopicsSerializer(host, new MyItem(99));
         await escrow.WriteAsync(escrowKey, [
             new EscrowedMessage(Guid.NewGuid().ToString(), null, 1, "NOT_VALID_JSON"u8.ToArray()),
             new EscrowedMessage(Guid.NewGuid().ToString(), null, 1, validPayload),
@@ -204,10 +179,6 @@ public class ChannelEscrowTests
         Assert.Equal([99], state.Ids);
     }
 
-    /// <summary>
-    /// Verifies that an escrowed payload that deserializes to null is logged and skipped,
-    /// and the next valid message in the same batch is still recovered and delivered.
-    /// </summary>
     [Fact(Timeout = 60 * 1000)]
     public async Task NullEscrowedMessageIsSkippedDuringRecovery()
     {
@@ -226,7 +197,7 @@ public class ChannelEscrowTests
             })
             .Build();
 
-        var validPayload = SerializeVariantWirePayload(host, new MyItem(77));
+        var validPayload = SerializeWithTheTopicsSerializer(host, new MyItem(77));
         await escrow.WriteAsync(escrowKey, [
             new EscrowedMessage(Guid.NewGuid().ToString(), null, 1, "null"u8.ToArray()),
             new EscrowedMessage(Guid.NewGuid().ToString(), null, 1, validPayload),
@@ -239,10 +210,6 @@ public class ChannelEscrowTests
         Assert.Equal([77], state.Ids);
     }
 
-    /// <summary>
-    /// Verifies that when the primary escrow store throws on <c>WriteAsync</c>, undelivered
-    /// messages are logged as errors and the host shuts down without throwing.
-    /// </summary>
     [Fact(Timeout = 60 * 1000)]
     public async Task EscrowFallsBackToLogWhenStoreThrowsOnWrite()
     {
@@ -253,7 +220,7 @@ public class ChannelEscrowTests
             {
                 services.AddPublisher<MyItemPayload, MyItem>("test");
                 services.AddKeyedSingleton<ISubscriber<MyItemPayload, MyItem>>("test/group", (_, _) => new NeverYieldingSubscriber());
-                services.AddMessageConsumer<MyItemPayload, MyItem, BlockingConsumer>("test", "group");
+                services.AddMessageConsumer<MyItemPayload, MyItem, UnreachedConsumer>("test", "group");
                 services.AddSingleton<IMessageEscrowStore>(new ThrowingOnWriteEscrowStore());
                 services.AddOptions<MessagingOptions>().BindConfiguration("");
             })
@@ -271,11 +238,6 @@ public class ChannelEscrowTests
         await host.StopAsync(TestContext.Current.CancellationToken);
     }
 
-    /// <summary>
-    /// Verifies that <see cref="ChannelEscrowService{T}"/> is a no-op when an external broker
-    /// (Rabbit or ASB) is configured — StartAsync and StopAsync both return immediately without
-    /// draining the in-memory channel.
-    /// </summary>
     [Fact(Timeout = 60 * 1000)]
     public async Task EscrowServiceSkipsWhenExternalBackendIsConfigured()
     {
@@ -287,7 +249,7 @@ public class ChannelEscrowTests
             .ConfigureServices(services =>
             {
                 services.AddKeyedSingleton<ISubscriber<MyItemPayload, MyItem>>("test/group", (_, _) => new NeverYieldingSubscriber());
-                services.AddMessageConsumer<MyItemPayload, MyItem, BlockingConsumer>("test", "group");
+                services.AddMessageConsumer<MyItemPayload, MyItem, UnreachedConsumer>("test", "group");
                 services.AddOptions<MessagingOptions>().BindConfiguration("");
             })
             .Build();
@@ -298,10 +260,6 @@ public class ChannelEscrowTests
         await host.StopAsync(TestContext.Current.CancellationToken);
     }
 
-    /// <summary>
-    /// Verifies that when the serializer throws during the shutdown drain, the failed message is
-    /// discarded (logged) and the host shuts down without throwing.
-    /// </summary>
     [Fact(Timeout = 60 * 1000)]
     public async Task EscrowSerializationFailureIsDiscardedOnShutdown()
     {
@@ -313,7 +271,7 @@ public class ChannelEscrowTests
                     (_, _) => new ThrowingOnSerializeSerializer());
                 services.AddPublisher<MyItemPayload, MyItem>("test");
                 services.AddKeyedSingleton<ISubscriber<MyItemPayload, MyItem>>("test/group", (_, _) => new NeverYieldingSubscriber());
-                services.AddMessageConsumer<MyItemPayload, MyItem, BlockingConsumer>("test", "group");
+                services.AddMessageConsumer<MyItemPayload, MyItem, UnreachedConsumer>("test", "group");
                 services.AddOptions<MessagingOptions>().BindConfiguration("");
             })
             .Build();
@@ -361,10 +319,6 @@ public class ChannelEscrowTests
         }
     }
 
-    /// <summary>
-    /// Never yields any messages; the consumer loop blocks until cancellation, leaving all
-    /// <see cref="ChannelTopic{T}"/> messages buffered for the escrow drain.
-    /// </summary>
     private sealed class NeverYieldingSubscriber : ISubscriber<MyItemPayload, MyItem>
     {
         public async IAsyncEnumerable<Envelope<MyItemPayload, MyItem>> SubscribeAsync(
@@ -376,8 +330,7 @@ public class ChannelEscrowTests
         }
     }
 
-    /// <summary>Never processes messages; used alongside <see cref="NeverYieldingSubscriber"/>.</summary>
-    private sealed class BlockingConsumer : IMessageConsumer<MyItemPayload, MyItem>
+    private sealed class UnreachedConsumer : IMessageConsumer<MyItemPayload, MyItem>
     {
         public Task HandleAsync(Envelope<MyItemPayload, MyItem> envelope, CancellationToken cancellationToken)
             => Task.CompletedTask;
@@ -417,7 +370,6 @@ public class ChannelEscrowTests
             throw new InvalidOperationException("simulated write failure");
     }
 
-    /// <summary>Always throws from <see cref="IMessageSerializer.SerializeVariants"/>.</summary>
     private sealed class ThrowingOnSerializeSerializer : IMessageSerializer
     {
         public void SerializeVariants<TPayload>(

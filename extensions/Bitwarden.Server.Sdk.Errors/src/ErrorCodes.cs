@@ -98,4 +98,9 @@ public static class ErrorCodes
     /// The caller is known but may not perform this operation.
     /// </summary>
     public const string Forbidden = "forbidden";
+
+    /// <summary>
+    /// The caller sent more requests than a rate limit allows, and may try again later.
+    /// </summary>
+    public const string TooManyRequests = "too-many-requests";
 }

@@ -5,10 +5,6 @@ using System.Security.Cryptography.X509Certificates;
 
 namespace Bitwarden.Server.Sdk.Http.Tests;
 
-/// <summary>
-/// A TLS server on the loopback address serving, for the name a client asks for, the certificate that names it (or
-/// else the first) with its chain, answering every HTTP request with 200, and keeping the last name asked for.
-/// </summary>
 internal sealed class TlsServer : IDisposable
 {
     private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
@@ -24,19 +20,12 @@ internal sealed class TlsServer : IDisposable
 
     public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
 
-    public string? ServerName { get; private set; }
+    public string? RequestedServerName { get; private set; }
 
-    /// <summary>
-    /// <paramref name="certificate"/>, with its private key, and the intermediates it is sent with.
-    /// </summary>
-    public static SslStreamCertificateContext Serving(X509Certificate2 certificate, params X509Certificate2[] intermediates) =>
+    public static SslStreamCertificateContext CertificateContext(X509Certificate2 certificate, params X509Certificate2[] intermediates) =>
         SslStreamCertificateContext.Create(certificate, [.. intermediates], offline: true);
 
-    /// <summary>
-    /// A client connecting to this server whatever address a request names, and trusting as
-    /// <paramref name="policy"/> says.
-    /// </summary>
-    public SocketsHttpHandler Client(X509ChainPolicy policy, List<string>? connectedTo = null) => new()
+    public SocketsHttpHandler ClientTrusting(X509ChainPolicy policy, List<string>? connectedTo = null) => new()
     {
         ConnectCallback = async (context, cancellationToken) =>
         {
@@ -74,7 +63,7 @@ internal sealed class TlsServer : IDisposable
                 await tls.AuthenticateAsServerAsync(
                     (_, hello, _, _) =>
                     {
-                        ServerName = hello.ServerName;
+                        RequestedServerName = hello.ServerName;
                         return ValueTask.FromResult(new SslServerAuthenticationOptions
                         {
                             ServerCertificateContext = _certificates.FirstOrDefault(

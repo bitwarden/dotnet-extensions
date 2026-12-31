@@ -6,10 +6,6 @@ using Microsoft.Extensions.Options;
 
 namespace Bitwarden.Server.Sdk.MessageBroker.Tests;
 
-/// <summary>
-/// What a topic subscription on RabbitMQ or Azure Service Bus does with each message its broker
-/// receiver hands it, without a broker.
-/// </summary>
 public sealed class BrokerSubscriberTests : IDisposable
 {
     private const string Topic = "mail-events";
@@ -68,7 +64,9 @@ public sealed class BrokerSubscriberTests : IDisposable
             Topic,
             new SystemTextJsonMessageSerializer(
                 _services.GetRequiredService<IOptionsMonitor<MessageBrokerSerializerOptions>>(), Topic),
-            new MessageBrokerMetrics(_services.GetRequiredService<IMeterFactory>()));
+            new MessageBrokerMetrics(_services.GetRequiredService<IMeterFactory>()),
+            MessageBrokerKeys.Subscription(Topic, "vault"),
+            new TopologyGate(Options.Create(new MessagingOptions()), _services));
 
     private static async Task<List<Envelope<TPayload, TCeiling>>> ReceiveAllAsync<TPayload, TCeiling>(
         BrokerSubscriber<TPayload, TCeiling> subscriber)

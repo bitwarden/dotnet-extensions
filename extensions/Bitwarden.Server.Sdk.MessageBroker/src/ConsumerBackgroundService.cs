@@ -29,7 +29,7 @@ internal sealed class ConsumerBackgroundService<TPayload, TCeiling, TConsumer> :
     /// <param name="subscriptionKey">The <c>{topic}/{subscription}</c> being consumed.</param>
     /// <param name="readiness">The readiness the subscription reports to.</param>
     /// <param name="retry">The retry options, named by <paramref name="subscriptionKey"/>.</param>
-    /// <param name="topology">Opens once the service has provisioned its topology, when it does.</param>
+    /// <param name="topology">Opens once the service has provisioned the subscription, when it does.</param>
     public ConsumerBackgroundService(
         IServiceScopeFactory scopeFactory, ISubscriber<TPayload, TCeiling> subscriber, ILogger logger, string subscriptionKey,
         IOptionsMonitor<ConsumerRetryOptions> retry, SubscriptionReadiness readiness, TopologyGate topology)

@@ -30,11 +30,18 @@ public class MessagingOptions
     public string? RabbitUri { get; set; }
 
     /// <summary>
+    /// Whether an <c>amqps</c> <see cref="RabbitUri"/>'s certificate is checked against the deployment's internal
+    /// certificate authorities alone (<c>Tls:CertificateAuthorities</c>), in place of the system's roots, for a broker the
+    /// deployment runs itself. Requires an <c>amqps</c> <see cref="RabbitUri"/>. Default is false: the system's roots.
+    /// </summary>
+    public bool TrustInternalAuthorities { get; set; }
+
+    /// <summary>
     /// The maximum number of times a message is delivered before being routed to a dead-letter
     /// destination. The in-memory channel backend enforces it. On RabbitMQ and Azure Service
     /// Bus the broker enforces its own limit; a service that provisions its topology
     /// (<see cref="AutoProvisionTopology"/>) gives the queues and subscriptions it creates this one, and
-    /// leaves existing ones as they are. Default is 10.
+    /// leaves existing ones as they are. At least 1; default is 10.
     /// </summary>
     public int MaxDeliveryCount { get; set; } = 10;
 
@@ -47,11 +54,10 @@ public class MessagingOptions
 
     /// <summary>
     /// Whether a service that doesn't provision its topology (<see cref="AutoProvisionTopology"/>) checks,
-    /// once it first reaches its broker, that the topics, subscriptions and queues its registrations need
-    /// exist, and stops, naming what is missing, if they don't. A broker
-    /// that can't be reached doesn't stop the service; the check waits until it can. Default is
-    /// <see langword="true"/>; turn it off for a broker whose topology is declared after the service
-    /// starts, such as in tests.
+    /// once it first reaches its broker, that the topology its registrations need exists, and stops,
+    /// naming what is missing, if it doesn't. Azure Service Bus topics, and queues the service only sends
+    /// to, aren't checked. Default is <see langword="true"/>; turn it off where topology is declared
+    /// after the service starts, such as in tests.
     /// </summary>
     public bool VerifyTopologyAtStartup { get; set; } = true;
 

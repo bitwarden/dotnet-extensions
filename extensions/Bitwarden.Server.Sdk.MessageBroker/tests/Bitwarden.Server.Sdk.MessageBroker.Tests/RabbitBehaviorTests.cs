@@ -1,3 +1,4 @@
+using Bitwarden.Server.Sdk.Infrastructure;
 using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Containers;
 using Microsoft.Extensions.Configuration;
@@ -29,13 +30,15 @@ public class RabbitBehaviorTests : BehaviorTests, IClassFixture<RabbitBehaviorTe
     protected override Dictionary<string, string?> CreateConfig() =>
         new() { { "RabbitUri", _fixture.GetUri() }, { "VerifyTopologyAtStartup", "false" } };
 
-    // Declares the exchanges, queues and bindings that AddPublisher / AddSubscriber register in
-    // DI as BrokerTopologyDeclaration records. Connection failures are swallowed so the
+    // Declares the exchanges, queues and bindings that AddPublisher / AddSubscriber declare as
+    // infrastructure requirements. Connection failures are swallowed so the
     // "broker is down" tests still exercise their intended error paths.
-    protected override async Task PreStartAsync(IHost host, CancellationToken cancellationToken)
+    protected override async Task DeclareTopologyAsync(IHost host, CancellationToken cancellationToken)
     {
-        var declarations = host.Services.GetServices<BrokerTopologyDeclaration>().ToList();
-        if (declarations.Count == 0)
+        var requirements = host.Services.GetRequiredService<IOptions<InfrastructureOptions>>().Value.Requirements;
+        var topics = requirements.GetValueOrDefault(MessagingRequirements.Topic, []);
+        var subscriptions = requirements.GetValueOrDefault(MessagingRequirements.Subscription, []);
+        if (topics.Count == 0 && subscriptions.Count == 0)
         {
             return;
         }
@@ -51,42 +54,37 @@ public class RabbitBehaviorTests : BehaviorTests, IClassFixture<RabbitBehaviorTe
             var factory = new ConnectionFactory { Uri = new Uri(uri) };
             await using var conn = await factory.CreateConnectionAsync(cancellationToken);
             await using var channel = await conn.CreateChannelAsync(cancellationToken: cancellationToken);
-            foreach (var decl in declarations)
+            // topic (not fanout): subscription queues bind with the family wire name as
+            // routing key so each subscription only receives one family's messages.
+            foreach (var topicName in topics.Concat(subscriptions).Select(requirement => $"{requirement["topic"]}").Distinct())
             {
-                // topic (not fanout): subscription queues bind with the family wire name as
-                // routing key so each subscription only receives one family's messages.
-                await channel.ExchangeDeclareAsync(decl.TopicName, ExchangeType.Topic, durable: true,
+                await channel.ExchangeDeclareAsync(topicName, ExchangeType.Topic, durable: true,
                     cancellationToken: cancellationToken);
-                if (decl.SubscriptionName is not null)
-                {
-                    var queueName = $"{decl.TopicName}.{decl.SubscriptionName}";
-                    await channel.QueueDeclareAsync(queueName, durable: true, exclusive: false,
-                        autoDelete: false,
-                        arguments: new Dictionary<string, object?> { ["x-queue-type"] = "quorum" },
-                        cancellationToken: cancellationToken);
-                    await channel.QueueBindAsync(queueName, decl.TopicName, routingKey: decl.FamilyWireName,
-                        cancellationToken: cancellationToken);
-                }
+            }
+
+            foreach (var subscription in subscriptions)
+            {
+                var queueName = $"{subscription["topic"]}.{subscription["subscription"]}";
+                await channel.QueueDeclareAsync(queueName, durable: true, exclusive: false,
+                    autoDelete: false,
+                    arguments: new Dictionary<string, object?> { ["x-queue-type"] = "quorum" },
+                    cancellationToken: cancellationToken);
+                await channel.QueueBindAsync(queueName, $"{subscription["topic"]}", routingKey: $"{subscription["family"]}",
+                    cancellationToken: cancellationToken);
             }
         }
         catch (BrokerUnreachableException)
         {
-            // Expected for CreateBrokerDownConfig() tests; nothing to declare.
+            // Expected for UnreachableBrokerConfigOrNull() tests; nothing to declare.
         }
     }
 
     // Rabbit has no per-message lock; unacked messages are only requeued when the channel closes
     // (or after the broker's consumer acknowledgement timeout, which defaults to 30 minutes).
     // The lock-expiry redelivery test is not meaningful for this backend.
-    protected override bool SupportsAutomaticRedelivery => false;
+    protected override bool RedeliversAfterLockExpiry => false;
 
-    // All subscriptions are pre-declared on the shared host so CreateSecondaryInstanceAsync
-    // can return the same host. Each SubscribeAsync() call creates an independent channel,
-    // making concurrent calls on the same subscriber singleton behave as competing consumers.
-    protected override Task<IHost> CreateSecondaryInstanceAsync(IHost originalHost, string? subscriptionName = null) =>
-        Task.FromResult(originalHost);
-
-    protected override async Task<bool> TryInjectInvalidMessageAsync(string topicName)
+    protected override async Task<bool> TryInjectNullBodyAsync(string topicName)
     {
         // Publish a JSON null body directly to the exchange so the subscriber receives a
         // message that deserializes to null and exercises the nack/discard path.
@@ -123,7 +121,7 @@ public class RabbitBehaviorTests : BehaviorTests, IClassFixture<RabbitBehaviorTe
     }
 
     // An unused port, so each connection attempt is refused at once.
-    protected override Dictionary<string, string?> CreateBrokerDownConfig() =>
+    protected override Dictionary<string, string?> UnreachableBrokerConfigOrNull() =>
         new() { { "RabbitUri", "amqp://guest:guest@localhost:1/" }, { "VerifyTopologyAtStartup", "false" } };
 
     // Start a fresh, isolated container so stopping it does not disrupt the shared fixture
@@ -134,7 +132,7 @@ public class RabbitBehaviorTests : BehaviorTests, IClassFixture<RabbitBehaviorTe
         _droppableContainer = new ContainerBuilder()
             .WithImage(AmqpTestBroker.Image)
             .WithPortBinding(5672, true)
-            .WithWaitStrategy(AmqpTestBroker.Ready)
+            .WithWaitStrategy(AmqpTestBroker.StartupComplete)
             .Build();
         await _droppableContainer.StartAsync(TestContext.Current.CancellationToken);
         var config = new Dictionary<string, string?> { { "RabbitUri", GetContainerUri(_droppableContainer) }, { "VerifyTopologyAtStartup", "false" } };
@@ -152,7 +150,7 @@ public class RabbitBehaviorTests : BehaviorTests, IClassFixture<RabbitBehaviorTe
         await using var container = new ContainerBuilder()
             .WithImage(AmqpTestBroker.Image)
             .WithPortBinding(5672, true)
-            .WithWaitStrategy(AmqpTestBroker.Ready)
+            .WithWaitStrategy(AmqpTestBroker.StartupComplete)
             .Build();
         await container.StartAsync(TestContext.Current.CancellationToken);
 
@@ -182,13 +180,8 @@ public class RabbitBehaviorTests : BehaviorTests, IClassFixture<RabbitBehaviorTe
             $"Unexpected inner exception: {ex.InnerException?.GetType().Name}");
     }
 
-    /// <summary>
-    /// Verifies that calling <see cref="Envelope{TPayload, TCeiling}.RequeueAsync"/> after the iterator has been
-    /// disposed (rabbitChannel closed) completes without error, covering the
-    /// <c>rabbitChannel.IsOpen</c> check in <c>RabbitQueueReceiver</c>'s requeue.
-    /// </summary>
     [Fact(Timeout = 60 * 1000)]
-    public async Task AbandonOnClosedChannelCompletesCleanly()
+    public async Task RequeueAfterTheChannelCloses_CompletesWithoutError()
     {
         var host = await BuildHostAsync(services =>
         {
@@ -215,14 +208,8 @@ public class RabbitBehaviorTests : BehaviorTests, IClassFixture<RabbitBehaviorTe
         await captured.RequeueAsync(cancellationToken: TestContext.Current.CancellationToken);
     }
 
-    /// <summary>
-    /// A misconfigured queue — its routing-key binding selects <c>user.deleted</c>, but the
-    /// client is registered as a <see cref="UserCreatedPayload"/> subscriber. The broker routes
-    /// the mismatched message through; the subscriber's defensive x-bw-payload-family header
-    /// check must catch it, dead-letter the message, and never yield it to the consumer.
-    /// </summary>
     [Fact(Timeout = 60 * 1000)]
-    public async Task MismatchedFamilyIsDeadLetteredByDefensiveCheck()
+    public async Task MessageOfAnotherFamily_IsDeadLetteredAndNotDelivered()
     {
         var misconfiguredTopic = Guid.NewGuid().ToString("N")[..8];
         const string MisfilteredSubscription = "misfiltered";
@@ -259,7 +246,7 @@ public class RabbitBehaviorTests : BehaviorTests, IClassFixture<RabbitBehaviorTe
                 cancellationToken: TestContext.Current.CancellationToken);
         }
 
-        // Build the host directly (not via BuildHostAsync, which calls PreStartAsync — PreStartAsync
+        // Build the host directly (not via BuildHostAsync, which calls DeclareTopologyAsync — DeclareTopologyAsync
         // would try to redeclare the misfiltered queue without the DLX argument and fail with
         // "inequivalent arg").
         var host = new HostBuilder()
@@ -343,7 +330,7 @@ public class RabbitBehaviorTests : BehaviorTests, IClassFixture<RabbitBehaviorTe
                 cancellationToken: TestContext.Current.CancellationToken);
         }
 
-        // Built directly, as in MismatchedFamilyIsDeadLetteredByDefensiveCheck: PreStartAsync would
+        // Built directly, as in MessageOfAnotherFamily_IsDeadLetteredAndNotDelivered: DeclareTopologyAsync would
         // redeclare the queue without its length limit and fail with "inequivalent arg".
         var host = new HostBuilder()
             .ConfigureAppConfiguration(b => b.AddInMemoryCollection(CreateConfig()))
@@ -413,7 +400,7 @@ public class RabbitBehaviorTests : BehaviorTests, IClassFixture<RabbitBehaviorTe
                 cancellationToken: TestContext.Current.CancellationToken);
         }
 
-        // Built directly, as in MismatchedFamilyIsDeadLetteredByDefensiveCheck: PreStartAsync would
+        // Built directly, as in MessageOfAnotherFamily_IsDeadLetteredAndNotDelivered: DeclareTopologyAsync would
         // redeclare the queue without the limit and fail with "inequivalent arg".
         var host = new HostBuilder()
             .ConfigureAppConfiguration(b => b.AddInMemoryCollection(CreateConfig()))
@@ -431,7 +418,7 @@ public class RabbitBehaviorTests : BehaviorTests, IClassFixture<RabbitBehaviorTe
         return new DeliveryLimitedSubscription(
             host.Services.GetRequiredKeyedService<Publisher<MyItemPayload, MyItem>>(MessageBrokerKeys.Publisher<MyItemPayload>(topic)),
             host.Services.GetRequiredKeyedService<ISubscriber<MyItemPayload, MyItem>>($"{topic}/{Subscription}"),
-            Deliveries: DeliveryLimit + 1,
+            DeliveriesBeforeDeadLetter: DeliveryLimit + 1,
             async messageId =>
             {
                 await using var conn = await new ConnectionFactory { Uri = new Uri(_fixture.GetUri()) }
@@ -492,7 +479,7 @@ public class RabbitBehaviorTests : BehaviorTests, IClassFixture<RabbitBehaviorTe
             _container = new ContainerBuilder()
                 .WithImage(AmqpTestBroker.Image)
                 .WithPortBinding(5672, true)
-                .WithWaitStrategy(AmqpTestBroker.Ready)
+                .WithWaitStrategy(AmqpTestBroker.StartupComplete)
                 .Build();
 
             await _container.StartAsync(TestContext.Current.CancellationToken);

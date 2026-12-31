@@ -22,11 +22,6 @@ public class WireNameCollisionPayload : Payload<WireNameCollisionPayload, WireNa
     public static IReadOnlyList<(Type, string)> Variants => [(typeof(WireNameCollisionItem), nameof(WireNameCollisionItem))];
 }
 
-/// <summary>
-/// Pins the DI-time registration invariants for the topic-per-service topology:
-/// one payload per (topic, family wire name), one payload per (topic, subscription name).
-/// Distinct families coexist on one topic; distinct subscriptions coexist on one topic.
-/// </summary>
 public class TopicRegistrationConflictTests
 {
     [Fact]

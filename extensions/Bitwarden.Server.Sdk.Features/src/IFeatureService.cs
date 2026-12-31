@@ -36,4 +36,15 @@ public interface IFeatureService
     /// </summary>
     /// <returns>A dictionary of feature keys and their values.</returns>
     IReadOnlyDictionary<string, JsonValue> GetAll();
+
+    /// <summary>
+    /// Gets every feature flag that is available to client-side SDKs, with its value for the current context.
+    /// </summary>
+    /// <remarks>
+    /// A flag is available to client-side SDKs when "SDKs using client-side ID" is selected for it in LaunchDarkly.
+    /// When no LaunchDarkly SDK key is configured, every flag in <see cref="FeatureFlagOptions.FlagValues"/> is
+    /// returned. Only boolean, integer and string flags are returned.
+    /// </remarks>
+    /// <returns>A dictionary of feature keys and their values.</returns>
+    IReadOnlyDictionary<string, JsonValue> GetAllClientFlags();
 }

@@ -17,7 +17,13 @@ The [./Sdk/Sdk.targets](./Sdk/Sdk.targets) file is expected to be imported last.
 properties defined in a consumer project will have been evaluated and can be used to make decisions
 on which packages to automatically reference. Several features default to enabled only when
 `OutputType=Exe`. `Microsoft.NET.Sdk.Web` sets `OutputType=Exe` by default, so standard web
-application projects get these features automatically.
+application projects get these features automatically. The light preset's defaults are set in their
+own property group before the regular defaults, so they only fill in values the consumer left unset.
+
+An MSBuild SDK package gets none of NuGet's asset handling, so the analyzers packed into
+`analyzers/dotnet/cs` don't reach consumers on their own. `Sdk.targets` adds them as `Analyzer`
+items when `BitIncludeAnalyzers` is `true`. The integration tests copy the built analyzers to the
+same relative location beside their copy of the `Sdk` folder.
 
 The [`Content`](./Content/) directory are additional files that are packaged into the resulting
 NuGet package in their plaintext form. The `Sdk.targets` file can use files from here and include

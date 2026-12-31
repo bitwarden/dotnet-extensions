@@ -23,6 +23,12 @@
       "groupName": "gh minor",
       "matchManagers": ["github-actions"],
       "matchUpdateTypes": ["minor", "patch"]
+    },
+    {
+      "description": "Skip .NET 11 updates for packages built from dotnet/dotnet (runtime, ASP.NET Core, EF Core, Microsoft.Extensions) until a package in this repository multi-targets .NET 11, then remove this rule. dotnet/extensions packages (ServiceDiscovery, Diagnostics.Testing) are not matched because their 11.x releases still run on .NET 10",
+      "matchDatasources": ["nuget"],
+      "matchSourceUrls": ["https://github.com/dotnet/dotnet"],
+      "allowedVersions": "<11.0.0"
     }
   ]
 }

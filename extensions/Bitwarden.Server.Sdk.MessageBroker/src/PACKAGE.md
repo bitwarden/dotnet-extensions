@@ -93,6 +93,24 @@ refuses to start.
 }
 ```
 
+A RabbitMQ address with the `amqps` scheme connects over TLS, and the broker's certificate must
+chain to one of the system's roots and name the host in the address. For a broker the deployment
+runs itself, set `TrustInternalAuthorities`: the certificate must then be issued for server
+authentication and chain to one of the internal certificate authorities named in the host's
+`Tls:CertificateAuthorities` (PEM files, as
+[Bitwarden.Server.Sdk.Http](https://github.com/bitwarden/dotnet-extensions/blob/main/extensions/Bitwarden.Server.Sdk.Http/src/PACKAGE.md)
+reads them for calls between services), never to one of the system's roots. The host refuses to
+start when `TrustInternalAuthorities` is set without an `amqps` address, or when
+`Tls:CertificateAuthorities` names no authority or a file that can't be read as one.
+
+```json
+{
+    "RabbitUri": "amqps://bitwarden:<password>@rabbitmq.bitwarden.svc:5671/",
+    "TrustInternalAuthorities": true,
+    "Tls": { "CertificateAuthorities": ["/etc/bitwarden-tls/ca.crt"] }
+}
+```
+
 If no backend is set the package falls back to an in-memory channel, which is useful for local
 development and testing but loses all messages on process restart. Only one backend may be
 configured at a time, and Azure Service Bus by connection string or by namespace, not both; anything
@@ -123,8 +141,9 @@ Those requirements are also what a service creates or checks once it first reach
   namespace). Unset, a self-hosted service (`IBitwardenEnvironment.SelfHosted`) provisions and any
   other doesn't.
 - **`VerifyTopologyAtStartup`:** whether a service that doesn't provision checks that its topology
-  exists. On by default; turn it off, for example, in tests that declare their topology after the host
-  starts.
+  exists. On Azure Service Bus it can check only its subscriptions and its own command queues, not its
+  topics or the queues it only sends to. On by default; turn it off, for example, in tests that declare
+  their topology after the host starts.
 
 If an object is missing, or the service can't create it, the service logs one critical message naming
 each and stops with exit code 1. An unreachable broker doesn't stop it; it waits until the broker
@@ -331,7 +350,8 @@ Register the subscription with `AddSubscriber<TPayload, TCeiling>("orders", subs
 If the handler needs scoped dependencies, inject `IServiceScopeFactory` and create a scope per
 message.
 
-This pattern is supported only on the RabbitMQ and Azure Service Bus backends.
+This pattern is supported only on the RabbitMQ and Azure Service Bus backends. In a service that
+creates its own topology, the stream waits until its subscription is ready.
 
 ### Envelope properties
 

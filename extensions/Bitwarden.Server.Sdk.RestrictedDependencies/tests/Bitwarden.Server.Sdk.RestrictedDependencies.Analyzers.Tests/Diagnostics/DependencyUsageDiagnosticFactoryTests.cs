@@ -2,12 +2,6 @@ using Microsoft.CodeAnalysis.Testing;
 
 namespace Bitwarden.Server.Sdk.RestrictedDependencies.Analyzers.Tests.Diagnostics;
 
-/// <summary>
-/// The wording of BW0005-BW0009 is decided in one place, so the five kinds cannot drift in which
-/// argument carries what. BW0009's arguments are pinned by
-/// <c>RestrictedDependencyUseClassifierTests.BaselinedServiceLocator_ReportsNoLocator_ButTheReturnTypeStillEscapes</c>,
-/// where an escape is what the case is about; the other four are pinned here.
-/// </summary>
 public class DependencyUsageDiagnosticFactoryTests
 {
     [Fact]
@@ -41,16 +35,11 @@ public class DependencyUsageDiagnosticFactoryTests
             .RunAsync();
     }
 
-    /// <summary>
-    /// BW0006's placeholders are out of sequence, with owner after the hint, so the order it
-    /// reads them in is worth pinning. The fixture's forbidden member carries a <c>Replacement</c>,
-    /// which is the hint's longer form.
-    /// </summary>
     [Fact]
     public async Task MemberUse_NamesTheMemberTypeTrackingHintAndOwner()
     {
-        await AnalyzerHarness.WithBaseline(SampleProjectFixture.Site(DependencyUsageType.Injection, SampleProjectFixture.ConsumerSite))
-            .WithConsumer(SampleProjectFixture.ConsumerPreamble + """
+        await AnalyzerHarness.WithServiceAndBaseline(SampleProjectFixture.Site(DependencyUsageType.Injection, SampleProjectFixture.ConsumerSite))
+            .WithConsumer(SampleProjectFixture.ConsumerWithOpenBody + """
                     public string Run(User user)
                     {
                         return {|#0:_userService.GetUserName(new Principal())|};
@@ -66,7 +55,7 @@ public class DependencyUsageDiagnosticFactoryTests
     [Fact]
     public async Task Locator_NamesTheTypeTrackingAndOwner()
     {
-        await AnalyzerHarness.WithBaseline()
+        await AnalyzerHarness.WithServiceAndBaseline()
             .WithConsumer("""
                 using System;
                 using Microsoft.Extensions.DependencyInjection;
@@ -88,7 +77,7 @@ public class DependencyUsageDiagnosticFactoryTests
     [Fact]
     public async Task Concrete_NamesTheImplementationTypeTrackingAndOwner()
     {
-        await AnalyzerHarness.WithBaseline()
+        await AnalyzerHarness.WithServiceAndBaseline()
             .WithConsumer("""
                 using Test;
 
