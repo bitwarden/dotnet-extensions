@@ -32,13 +32,18 @@ public abstract class Publisher<TPayload, TCeiling>
     /// <summary>
     /// Sends <paramref name="body"/>, a message this family's <see cref="IMessageSerializer"/> already
     /// serialized, to the broker exactly as given. For an outbox: publish everything else with
-    /// <see cref="Publish"/>.
+    /// <see cref="Publish"/>. An in-memory topic carries objects, not bytes: it decodes the body, so it
+    /// drops a version this build doesn't know and throws on a body it can't read.
     /// </summary>
     /// <param name="body">The serialized message.</param>
     /// <param name="messageId">The message's identifier, the same each time the message is sent.</param>
     /// <param name="cancellationToken">Cancels the send.</param>
     /// <exception cref="ArgumentException">
     /// <paramref name="messageId"/> isn't a valid message identifier.
+    /// </exception>
+    /// <exception cref="BrokerUnavailableException">
+    /// The broker can't be reached, or refused the message for a reason a retry could fix. For any other
+    /// failure, <see cref="SendFailures.IsPermanent"/> says whether sending again is known to be useless.
     /// </exception>
     /// <exception cref="NotSupportedException">This publisher can't send a serialized message.</exception>
     public Task SendRawAsync(ReadOnlyMemory<byte> body, string messageId, CancellationToken cancellationToken = default)
@@ -118,10 +123,11 @@ public static class PublisherExtensions
         where TTo : Payload<TPayload>.IVariant
         where TAssist : Payload<TPayload>.IAssist<TFrom, TTo, TAssist>
     {
-        var blocked = builder.Current.DescendToBlocked(builder.Accumulated);
+        List<Payload<TPayload>.IVariant> accumulated = [.. builder.Accumulated];
+        var blocked = builder.Current.DescendToBlocked(accumulated);
         var next = assist.Descend(blocked);
-        builder.Accumulated.Add(next);
-        return new(builder.Accumulated, next, builder.Publisher);
+        accumulated.Add(next);
+        return new(accumulated, next, builder.Publisher);
     }
 
     /// <summary>

@@ -87,9 +87,10 @@ internals, so removing or changing one of these is a breaking change.
 - `AddMessageSerializer`: a serializer for a destination that has no publisher.
 - `PublishBuilder.Publisher` and `ToVariants`: what a finished `Publish` chain would send, and through what.
 - `PublisherExtensions.ThrowIfInvalidMessageId`: the check every send makes.
-- `SendFailures.IsPermanent`: whether sending again can help.
+- `SendFailures.IsPermanent`: whether sending again is known not to help. It recognizes only Azure Service
+  Bus's refusal of a message that is too large.
 - `SendRawAsync`: sends a stored message as written. Decoding it first would drop any version the
-  sending build doesn't know.
+  sending build doesn't know. An in-memory topic carries objects, so it does decode the message.
 
 ## RabbitMQ topology
 

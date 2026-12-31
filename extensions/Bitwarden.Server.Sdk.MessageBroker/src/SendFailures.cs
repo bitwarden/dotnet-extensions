@@ -8,8 +8,8 @@ namespace Bitwarden.Server.Sdk.MessageBroker;
 public static class SendFailures
 {
     /// <summary>
-    /// True for a failure that sending the same message again can't fix, such as a message too
-    /// large for the broker.
+    /// True for a failure that sending the same message again is known not to fix: today, only Azure
+    /// Service Bus refusing a message as too large. False means the failure isn't known to be permanent.
     /// </summary>
     public static bool IsPermanent(Exception exception) =>
         exception is ServiceBusException { Reason: ServiceBusFailureReason.MessageSizeExceeded };
