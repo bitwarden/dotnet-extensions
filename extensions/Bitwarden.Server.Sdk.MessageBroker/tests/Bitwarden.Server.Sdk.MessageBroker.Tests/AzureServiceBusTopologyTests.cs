@@ -5,12 +5,12 @@ namespace Bitwarden.Server.Sdk.MessageBroker.Tests;
 
 // The Azure Service Bus emulator has no management endpoint (see AzureServiceBusFixture), so provisioning
 // can't run against it; these check the settings it creates entities with, which match the cloud's template.
-public class AzureServiceBusProvisioningTests
+public class AzureServiceBusTopologyTests
 {
     [Fact]
     public void TopicsDetectDuplicatesForTenMinutes()
     {
-        var options = TopologyStartupService.TopicOptions("user.events");
+        var options = AzureServiceBusTopology.TopicOptions("user.events");
 
         Assert.Equal("user.events", options.Name);
         Assert.True(options.RequiresDuplicateDetection);
@@ -20,8 +20,8 @@ public class AzureServiceBusProvisioningTests
     [Fact]
     public void SubscriptionsAndQueuesTakeTheDeliveryLimitAndDeadLetter()
     {
-        var subscription = TopologyStartupService.SubscriptionOptions("user.events", "vault", 7);
-        var queue = TopologyStartupService.QueueOptions("vault.commands", 7);
+        var subscription = AzureServiceBusTopology.SubscriptionOptions("user.events", "vault", 7);
+        var queue = AzureServiceBusTopology.QueueOptions("vault.commands", 7);
 
         Assert.Equal(("user.events", "vault"), (subscription.TopicName, subscription.SubscriptionName));
         Assert.Equal(7, subscription.MaxDeliveryCount);
@@ -39,34 +39,34 @@ public class AzureServiceBusProvisioningTests
     [Fact]
     public void ARuleAdmitsItsOwnFamilyAlone()
     {
-        RuleFilter[] filters = [TopologyStartupService.FamilyFilter("user.created"), new SqlRuleFilter("1 = 0")];
+        RuleFilter[] filters = [AzureServiceBusTopology.FamilyFilter("user.created"), new SqlRuleFilter("1 = 0")];
 
-        Assert.True(TopologyStartupService.Admits(filters, "user.created"));
-        Assert.False(TopologyStartupService.Admits(filters, "user.deleted"));
+        Assert.True(AzureServiceBusTopology.Admits(filters, "user.created"));
+        Assert.False(AzureServiceBusTopology.Admits(filters, "user.deleted"));
     }
 
     [Fact]
     public void AnUnchangedDefaultRuleAdmitsEveryFamily()
     {
-        Assert.True(TopologyStartupService.Admits([new TrueRuleFilter()], "user.created"));
+        Assert.True(AzureServiceBusTopology.Admits([new TrueRuleFilter()], "user.created"));
     }
 
     [Fact]
     public void ACorrelationFilterOnAnotherPropertyTooDoesNotCount()
     {
-        var filter = TopologyStartupService.FamilyFilter("user.created");
+        var filter = AzureServiceBusTopology.FamilyFilter("user.created");
         filter.ApplicationProperties["other"] = "value";
 
-        Assert.False(TopologyStartupService.Admits([filter], "user.created"));
+        Assert.False(AzureServiceBusTopology.Admits([filter], "user.created"));
     }
 
     [Fact]
     public void ACorrelationFilterThatAlsoMatchesTheSubjectDoesNotCount()
     {
-        var filter = TopologyStartupService.FamilyFilter("user.created");
+        var filter = AzureServiceBusTopology.FamilyFilter("user.created");
         filter.Subject = "something";
 
-        Assert.False(TopologyStartupService.Admits([filter], "user.created"));
+        Assert.False(AzureServiceBusTopology.Admits([filter], "user.created"));
     }
 
     [Fact]
@@ -74,6 +74,6 @@ public class AzureServiceBusProvisioningTests
     {
         Assert.Equal(
             new CorrelationRuleFilter { ApplicationProperties = { ["x-bw-payload-family"] = "user.deleted" } },
-            TopologyStartupService.FamilyFilter("user.deleted"));
+            AzureServiceBusTopology.FamilyFilter("user.deleted"));
     }
 }

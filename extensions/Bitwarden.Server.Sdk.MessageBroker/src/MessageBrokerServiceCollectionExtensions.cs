@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using Bitwarden.Server.Sdk.Infrastructure;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
@@ -415,7 +416,26 @@ public static class MessageBrokerServiceCollectionExtensions
         AddAzureServiceBusInfrastructure(services);
         services.AddBitwardenEnvironment();
         services.TryAddSingleton<TopologyGate>();
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, TopologyStartupService>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, TopologyStartupService>(sp => new TopologyStartupService(
+            sp.GetRequiredService<IOptions<MessagingOptions>>(),
+            sp.GetRequiredService<IOptions<InfrastructureOptions>>(),
+            sp.GetRequiredService<TopologyGate>(),
+            CreateBrokerTopology(sp),
+            sp.GetRequiredService<IHostApplicationLifetime>(),
+            sp.GetRequiredService<ILogger<TopologyStartupService>>())));
+    }
+
+    private static IBrokerTopology? CreateBrokerTopology(IServiceProvider services)
+    {
+        var options = services.GetRequiredService<IOptions<MessagingOptions>>();
+        if (options.Value.UsesAzureServiceBus)
+        {
+            return new AzureServiceBusTopology(new(services.GetRequiredService<AzureServiceBusConnection>), options);
+        }
+
+        return string.IsNullOrEmpty(options.Value.RabbitUri)
+            ? null
+            : new RabbitTopology(services.GetRequiredService<RabbitConnection>(), options);
     }
 
     // One serializer per destination and family; MessageBrokerSerializerOptions stays scoped by

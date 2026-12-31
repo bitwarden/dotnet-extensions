@@ -30,7 +30,7 @@ public class AzureServiceBusTopologyProvisioningTests
         Assert.Contains("vault.commands", _namespace.Queues);
         var rule = Assert.Single(_namespace.Rules);
         Assert.Equal(RuleProperties.DefaultRuleName, rule.Name);
-        Assert.Equal(TopologyStartupService.FamilyFilter(UserDeletedPayload.WireName), rule.Filter);
+        Assert.Equal(AzureServiceBusTopology.FamilyFilter(UserDeletedPayload.WireName), rule.Filter);
     }
 
     [Fact(Timeout = 30 * 1000)]
@@ -48,7 +48,7 @@ public class AzureServiceBusTopologyProvisioningTests
     [Fact(Timeout = 30 * 1000)]
     public async Task AnExistingSubscriptionGainsARuleForAFamilyNoneAdmits()
     {
-        AddAll(TopologyStartupService.FamilyFilter("user.other"));
+        AddAll(AzureServiceBusTopology.FamilyFilter("user.other"));
 
         var (exitCode, log) = await ProvisionAsync();
 
@@ -57,7 +57,7 @@ public class AzureServiceBusTopologyProvisioningTests
             $"Created topology this service needs on the message broker: rule '{UserDeletedPayload.WireName}' on {Subscription}.",
             log);
         Assert.Equal(
-            [TopologyStartupService.FamilyFilter("user.other"), TopologyStartupService.FamilyFilter(UserDeletedPayload.WireName)],
+            [AzureServiceBusTopology.FamilyFilter("user.other"), AzureServiceBusTopology.FamilyFilter(UserDeletedPayload.WireName)],
             _namespace.Rules.Select(rule => rule.Filter));
     }
 
@@ -120,6 +120,37 @@ public class AzureServiceBusTopologyProvisioningTests
         await host.StopAsync(TestContext.Current.CancellationToken);
 
         Assert.Null(exitCode());
+    }
+
+    [Fact(Timeout = 30 * 1000)]
+    public async Task WhatWasCreatedBeforeAnAttemptFailsIsStillLogged()
+    {
+        _namespace.Topics.Add("user.events");
+        _namespace.RulesFailure = new ServiceBusException("Busy.", ServiceBusFailureReason.ServiceBusy);
+
+        using var host = Build(out var exitCode);
+        await host.StartAsync(TestContext.Current.CancellationToken);
+        await TopologyCheckTests.WaitForLogAsync(host, LogLevel.Warning, "Couldn't provision the message broker's topology yet; trying again in 00:00:01.");
+        _namespace.RulesFailure = null;
+        await TopologyCheckTests.WaitForLogAsync(host, LogLevel.Information,
+            $"Created topology this service needs on the message broker: topic 'vault.events'; {Subscription}; command queue 'vault.commands'.");
+        await host.StopAsync(TestContext.Current.CancellationToken);
+
+        Assert.Null(exitCode());
+    }
+
+    [Fact(Timeout = 30 * 1000)]
+    public async Task ASubscriptionAnotherInstanceCreatedFirstGainsARuleForAFamilyNoneAdmits()
+    {
+        AddAll(AzureServiceBusTopology.FamilyFilter("user.other"));
+        _namespace.HidesSubscription = true;
+
+        var (exitCode, log) = await ProvisionAsync();
+
+        Assert.Null(exitCode);
+        Assert.Equal(
+            $"Created topology this service needs on the message broker: rule '{UserDeletedPayload.WireName}' on {Subscription}.",
+            log);
     }
 
     [Fact(Timeout = 30 * 1000)]
@@ -273,7 +304,12 @@ public class AzureServiceBusTopologyProvisioningTests
         // Reported missing though it exists, as when another instance creates it after this one looked.
         public string? HiddenTopic { get; set; }
 
+        // As HiddenTopic, for the subscription.
+        public bool HidesSubscription { get; set; }
+
         public Exception? SentToQueueFailure { get; set; }
+
+        public Exception? RulesFailure { get; set; }
 
         public Exception? Failure { get; set; }
 
@@ -291,7 +327,7 @@ public class AzureServiceBusTopologyProvisioningTests
         }
 
         public override Task<Response<bool>> SubscriptionExistsAsync(string topicName, string subscriptionName, CancellationToken cancellationToken = default) =>
-            Answer(HasSubscription);
+            Answer(HasSubscription && !HidesSubscription);
 
         public override Task<Response<SubscriptionProperties>> CreateSubscriptionAsync(
             CreateSubscriptionOptions options, CreateRuleOptions rule, CancellationToken cancellationToken = default)
@@ -301,13 +337,18 @@ public class AzureServiceBusTopologyProvisioningTests
                 throw new ServiceBusException("Not found.", ServiceBusFailureReason.MessagingEntityNotFound);
             }
 
+            if (HasSubscription)
+            {
+                throw new ServiceBusException("Exists.", ServiceBusFailureReason.MessagingEntityAlreadyExists);
+            }
+
             HasSubscription = true;
             Rules.Add(ServiceBusModelFactory.RuleProperties(rule.Name, rule.Filter));
             return Answer<SubscriptionProperties>(null!);
         }
 
         public override AsyncPageable<RuleProperties> GetRulesAsync(string topicName, string subscriptionName, CancellationToken cancellationToken = default) =>
-            AsyncPageable<RuleProperties>.FromPages([Page<RuleProperties>.FromValues([.. Rules], null, null!)]);
+            RulesFailure is not null ? throw RulesFailure : AsyncPageable<RuleProperties>.FromPages([Page<RuleProperties>.FromValues([.. Rules], null, null!)]);
 
         public override Task<Response<RuleProperties>> CreateRuleAsync(
             string topicName, string subscriptionName, CreateRuleOptions options, CancellationToken cancellationToken = default)
