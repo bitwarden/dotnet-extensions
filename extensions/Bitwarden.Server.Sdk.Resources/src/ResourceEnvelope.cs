@@ -134,6 +134,12 @@ internal static class ResourceEnvelope
     }
 
     /// <summary>
+    /// Whether a name is <c>data</c> in another casing, which a case-insensitive deserializer would read as it.
+    /// </summary>
+    internal static bool IsDataInAnotherCasing(string name) =>
+        name != Data && string.Equals(name, Data, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
     /// Whether a name is one of the envelope's own members rather than an attribute, in any case.
     /// </summary>
     private static bool IsIdentity(string name) =>

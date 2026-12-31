@@ -53,13 +53,9 @@ internal static class ResourceDocumentBinding
             return Unprocessable([Error(ErrorCodes.InvalidShape, ErrorTitles.InvalidShape, ErrorDetails.NotAnObject, "/")]);
         }
 
-        // A case-insensitive deserializer would read "Data" instead of the "data" checked here.
         foreach (var member in rootObject.Select(member => member.Key).ToArray())
         {
-            var anotherData = member != ResourceEnvelope.Data
-                && string.Equals(member, ResourceEnvelope.Data, StringComparison.OrdinalIgnoreCase);
-
-            if (anotherData || readOnlyDocumentMembers.Contains(member, StringComparer.OrdinalIgnoreCase))
+            if (ResourceEnvelope.IsDataInAnotherCasing(member) || readOnlyDocumentMembers.Contains(member, StringComparer.OrdinalIgnoreCase))
             {
                 rootObject.Remove(member);
             }
@@ -95,6 +91,21 @@ internal static class ResourceDocumentBinding
     }
 
     /// <summary>
+    /// Cleans one resource's attributes and refuses the first that is missing, of the wrong type or not permitted.
+    /// </summary>
+    /// <param name="attributes">A resource's <c>attributes</c>, changed in place.</param>
+    /// <param name="resource">The resource type's serializer metadata.</param>
+    /// <param name="at">A JSON Pointer to <paramref name="attributes"/> in the document.</param>
+    /// <exception cref="ResourceContractException">An attribute breaks the resource's contract.</exception>
+    internal static void RequireAttributes(JsonObject attributes, JsonTypeInfo resource, string at)
+    {
+        if (ValidateAttributes(attributes, resource, at) is [var first, ..])
+        {
+            throw new ResourceContractException(first.Detail ?? first.Title ?? string.Empty, first.Source?.Pointer ?? at);
+        }
+    }
+
+    /// <summary>
     /// Drops the attributes a caller may not set or left blank, and trims the rest.
     /// </summary>
     /// <param name="attributes">A resource's <c>attributes</c>, changed in place.</param>
@@ -102,12 +113,16 @@ internal static class ResourceDocumentBinding
     internal static void CleanAttributes(JsonObject attributes, JsonTypeInfo resource)
     {
         var known = Known(resource);
+        var members = attributes.ToArray();
 
-        foreach (var member in attributes.ToArray())
+        // Last to first: removing a member moves every member after it, and only kept ones are after it this way.
+        for (var memberIndex = members.Length - 1; memberIndex >= 0; memberIndex--)
         {
+            var member = members[memberIndex];
+
             if (!known.TryGetValue(member.Key, out var property) || IsReadOnly(property))
             {
-                attributes.Remove(member.Key);
+                attributes.RemoveAt(memberIndex);
                 continue;
             }
 
@@ -141,6 +156,35 @@ internal static class ResourceDocumentBinding
             .LastOrDefault(segment => !int.TryParse(segment, out _)) ?? ResourceEnvelope.Data;
 
         return Unprocessable([Error(ErrorCodes.InvalidValue, ErrorTitles.InvalidValue, UnreadableValue(field), pointer)]);
+    }
+
+    /// <summary>
+    /// Reads every name and string in a value, at any depth.
+    /// </summary>
+    /// <exception cref="ArgumentException">An object repeats a name.</exception>
+    /// <exception cref="InvalidOperationException">One of them holds half a surrogate pair.</exception>
+    internal static void ReadText(JsonNode? node)
+    {
+        switch (node)
+        {
+            case JsonObject members:
+                foreach (var member in members)
+                {
+                    ReadText(member.Value);
+                }
+
+                break;
+            case JsonArray items:
+                foreach (var item in items)
+                {
+                    ReadText(item);
+                }
+
+                break;
+            case JsonValue text when text.GetValueKind() == JsonValueKind.String:
+                text.GetValue<string>();
+                break;
+        }
     }
 
     /// <summary>
@@ -218,19 +262,28 @@ internal static class ResourceDocumentBinding
         }
 
         var comparison = NameComparison(options);
+        var readOnly = info.Properties
+            .Where(IsReadOnly)
+            .Select(property => property.Name)
+            .ToHashSet(StringComparer.FromComparison(comparison));
+        var kept = members.Where(member => !readOnly.Contains(member.Key)).ToArray();
+
+        // Refilled, not removed from one at a time: each removal moves every member after it.
+        if (kept.Length < members.Count)
+        {
+            members.Clear();
+
+            foreach (var member in kept)
+            {
+                members.Add(member);
+            }
+        }
 
         foreach (var property in info.Properties)
         {
-            foreach (var sent in members.Where(member => string.Equals(member.Key, property.Name, comparison)).ToArray())
+            foreach (var sent in kept.Where(member => string.Equals(member.Key, property.Name, comparison)))
             {
-                if (IsReadOnly(property))
-                {
-                    members.Remove(sent.Key);
-                }
-                else
-                {
-                    RemoveReadOnly(property.PropertyType, sent.Value, options);
-                }
+                RemoveReadOnly(property.PropertyType, sent.Value, options);
             }
         }
     }
@@ -238,7 +291,10 @@ internal static class ResourceDocumentBinding
     /// <summary>
     /// Checks each attribute, dropping the ones a caller may not set.
     /// </summary>
-    private static List<Error> ValidateAttributes(JsonObject attributes, JsonTypeInfo resource)
+    private static List<Error> ValidateAttributes(
+        JsonObject attributes,
+        JsonTypeInfo resource,
+        string at = $"/{ResourceEnvelope.Data}/{ResourceEnvelope.Attributes}")
     {
         var errors = new List<Error>();
 
@@ -254,12 +310,19 @@ internal static class ResourceDocumentBinding
 
             if (!acceptable)
             {
-                errors.Add(WrongType(member.Key, expected, $"/data/attributes/{member.Key}"));
+                errors.Add(WrongType(member.Key, expected, $"{at}/{member.Key}"));
                 continue;
             }
 
+            // PostgreSQL cannot store a null character.
+            if (FirstNullCharacter(attributes[member.Key]) is { } nullCharacterAt)
+            {
+                errors.Add(Error(
+                    ErrorCodes.InvalidValue, ErrorTitles.InvalidValue, HoldsNullCharacter(member.Key), $"{at}/{member.Key}{nullCharacterAt}"));
+            }
+
             // The deserializer throws for an unrecognized value, so it is caught here, inside a list too.
-            foreach (var (permitted, at) in UnrecognizedValues(property.PropertyType, attributes[member.Key]))
+            foreach (var (permitted, within) in UnrecognizedValues(property.PropertyType, attributes[member.Key]))
             {
                 errors.Add(new Error
                 {
@@ -267,12 +330,12 @@ internal static class ResourceDocumentBinding
                     Code = ErrorCodes.InvalidValue,
                     Title = ErrorTitles.InvalidValue,
                     Detail = ErrorDetails.NotAPermittedValue(member.Key, permitted),
-                    Source = new ErrorSource { Pointer = $"/data/attributes/{member.Key}{at}" },
+                    Source = new ErrorSource { Pointer = $"{at}/{member.Key}{within}" },
                 });
             }
 
             // The deserializer throws for a missing required member, so it is caught here.
-            errors.AddRange(MissingRequired(property.PropertyType, attributes[member.Key], resource.Options, $"/data/attributes/{member.Key}"));
+            errors.AddRange(MissingRequired(property.PropertyType, attributes[member.Key], resource.Options, $"{at}/{member.Key}"));
         }
 
         foreach (var property in resource.Properties)
@@ -284,12 +347,49 @@ internal static class ResourceDocumentBinding
                 && property.Name != ResourceEnvelope.Type
                 && !attributes.ContainsKey(property.Name))
             {
-                errors.Add(Required(property.Name, $"/data/attributes/{property.Name}"));
+                errors.Add(Required(property.Name, $"{at}/{property.Name}"));
             }
         }
 
         return errors;
     }
+
+    /// <summary>
+    /// A pointer suffix to the first string in a value that holds a null character: empty for the value itself, or null
+    /// when none does.
+    /// </summary>
+    private static string? FirstNullCharacter(JsonNode? value)
+    {
+        switch (value)
+        {
+            case JsonObject members:
+                foreach (var member in members)
+                {
+                    if (FirstNullCharacter(member.Value) is { } within)
+                    {
+                        return $"/{EscapeForPointer(member.Key)}{within}";
+                    }
+                }
+
+                return null;
+            case JsonArray items:
+                for (var itemIndex = 0; itemIndex < items.Count; itemIndex++)
+                {
+                    if (FirstNullCharacter(items[itemIndex]) is { } within)
+                    {
+                        return $"/{itemIndex}{within}";
+                    }
+                }
+
+                return null;
+            case JsonValue text when text.GetValueKind() == JsonValueKind.String && text.GetValue<string>().Contains('\0'):
+                return string.Empty;
+            default:
+                return null;
+        }
+    }
+
+    private static string EscapeForPointer(string name) => name.Replace("~", "~0").Replace("/", "~1");
 
     /// <summary>
     /// Every unrecognized enumerated value under a member, each with a pointer suffix: empty for a single value,
@@ -461,34 +561,6 @@ internal static class ResourceDocumentBinding
             && text.GetValueKind() == JsonValueKind.String
             && string.IsNullOrWhiteSpace(text.GetValue<string>()));
 
-    /// <summary>
-    /// Reads every name and string in a value, at any depth.
-    /// </summary>
-    /// <exception cref="InvalidOperationException">One of them holds half a surrogate pair.</exception>
-    private static void ReadText(JsonNode? node)
-    {
-        switch (node)
-        {
-            case JsonObject members:
-                foreach (var member in members)
-                {
-                    ReadText(member.Value);
-                }
-
-                break;
-            case JsonArray items:
-                foreach (var item in items)
-                {
-                    ReadText(item);
-                }
-
-                break;
-            case JsonValue text when text.GetValueKind() == JsonValueKind.String:
-                text.GetValue<string>();
-                break;
-        }
-    }
-
     private static bool Missing(JsonObject container, string member) =>
         !container.TryGetPropertyValue(member, out var value) || IsAbsent(value);
 
@@ -550,6 +622,8 @@ internal static class ResourceDocumentBinding
     /// Detail for a value of the right JSON kind that the member's type cannot hold.
     /// </summary>
     private static string UnreadableValue(string field) => $"The '{field}' field has an invalid value.";
+
+    private static string HoldsNullCharacter(string field) => $"The '{field}' field must not contain a null character.";
 
     private static DocumentFailure Malformed(string detail) =>
         new(StatusCodes.Status400BadRequest,

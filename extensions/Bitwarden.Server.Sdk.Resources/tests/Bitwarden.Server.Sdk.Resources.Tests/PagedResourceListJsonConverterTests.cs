@@ -1,0 +1,31 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Bitwarden.Server.Sdk.Resources.Tests;
+
+public sealed class PagedResourceListJsonConverterTests
+{
+    private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
+    {
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+        Converters = { new ResourceDocumentJsonConverterFactory() },
+    };
+
+    [Fact]
+    public void Read_WireShape_ResourcesLinksAndMeta()
+    {
+        var actual = JsonSerializer.Deserialize<PagedResourceListDocument<Widget>>(
+            """{"data":[{"id":"1","type":"widget","attributes":{"name":"a"}}],"meta":{"totalCount":1},"links":{"first":"f","last":"l"}}""",
+            Options)!;
+
+        Assert.Equal(new Widget { Id = "1", Name = "a" }, Assert.Single(actual.Data));
+        Assert.Equal(new PageLinks { First = "f", Last = "l" }, actual.Links);
+        Assert.Equal(1, ((JsonElement)actual.Meta!["totalCount"]!).GetInt32());
+        Assert.Null(actual.PendingLinks);
+    }
+
+    public sealed record Widget : Resource
+    {
+        public string? Name { get; init; }
+    }
+}
