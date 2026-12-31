@@ -307,6 +307,31 @@ public sealed class RequestRefusalTests
         Assert.Equal(1, model.Count);
     }
 
+    [Fact]
+    public void FillFromForm_MembersWithoutAPublicSetter_LeftAsTheyWere()
+    {
+        var model = new Guarded();
+
+        RequestRefusal.FillFromForm(
+            Form(new() { ["Name"] = "sent", ["IsVerified"] = "true", ["Owner"] = "sent" }),
+            Parameter(nameof(Handlers.Guards), "form"),
+            model);
+
+        Assert.Equal("sent", model.Name);
+        Assert.False(model.IsVerified);
+        Assert.Null(model.Owner);
+    }
+
+    [Fact]
+    public void CheckMembers_MemberWithoutAPublicSetter_NotChecked()
+    {
+        var errors = new List<ModelError>();
+
+        RequestRefusal.CheckMembers(Form(new() { ["IsVerified"] = "x" }), Parameter(nameof(Handlers.Guards), "form"), errors);
+
+        Assert.Empty(errors);
+    }
+
     private static (List<ModelError> Errors, Dictionary<string, ErrorSource> Sources) CheckSimple(
         string name, ValuePlace place, bool required, HttpContext http, string? modelName = null)
     {
@@ -388,6 +413,15 @@ public sealed class RequestRefusalTests
         public int Computed => Count * 2;
     }
 
+    public sealed class Guarded
+    {
+        public string? Name { get; set; }
+
+        public bool IsVerified { get; private set; }
+
+        public string? Owner { get; internal set; }
+    }
+
     public sealed record Counted([FromHeader(Name = "X-Count")] int Count);
 
     public static class Handlers
@@ -406,6 +440,10 @@ public sealed class RequestRefusalTests
         }
 
         public static void Members([AsParameters] Model query, [FromForm] Model form)
+        {
+        }
+
+        public static void Guards([FromForm] Guarded form)
         {
         }
 

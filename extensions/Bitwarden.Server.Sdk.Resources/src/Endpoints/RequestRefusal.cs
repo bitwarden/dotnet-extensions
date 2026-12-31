@@ -313,11 +313,11 @@ internal static class RequestRefusal
             : TypeDescriptor.GetConverter(type).ConvertFromString(null, CultureInfo.InvariantCulture, value);
 
     /// <summary>
-    /// The members of a model that are bound from a single value.
+    /// The members of a model that a request may set from a single value.
     /// </summary>
     private static IEnumerable<PropertyInfo> SimpleMembers(Type model) =>
         model.GetProperties(BindingFlags.Public | BindingFlags.Instance)
-            .Where(property => property.SetMethod is not null && RequestParameters.IsSimple(property.PropertyType));
+            .Where(property => property.SetMethod is { IsPublic: true } && RequestParameters.IsSimple(property.PropertyType));
 
     /// <summary>
     /// The standard error document, written with the application's JSON options.
