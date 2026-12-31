@@ -205,9 +205,13 @@ public sealed class EncryptedStringFormatTests
     [InlineData("9.AAAA", false)]
     [InlineData("2.AAAAAAAAAAAAAAAAAAAAAA==|AAA|AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", false)]
     [InlineData("", false)]
-    // The server combines the numbers of names joined by a comma: 3 | 4 is 7.
     [InlineData("aescbc256_b64.AAECAwQFBgcICQoLDA0ODw==|Y3Q=", false)]
     [InlineData("AesCbc256_B64.AAECAwQFBgcICQoLDA0ODw==|Y3Q=", true)]
+    [InlineData("\u2028\u000bCoseEncrypt0B64\u00a0.AAAA", true)]
+    [InlineData("7.AA!!", false)]
+    [InlineData("7.AAEC!!==", false)]
+    [InlineData("7.!!!!AB==", false)]
+    // The server combines the numbers of names joined by a comma: 3 | 4 is 7.
     [InlineData("Rsa2048_OaepSha256_B64,Rsa2048_OaepSha1_B64.AAAA", true)]
     public void IsWellFormed_TypesByNumberAndName_IsTheServersVerdict(string value, bool wellFormed)
     {

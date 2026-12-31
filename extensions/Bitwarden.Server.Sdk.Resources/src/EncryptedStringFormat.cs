@@ -24,7 +24,7 @@ internal sealed class EncryptedStringFormat : IEncryptedStringFormat
         AesCbc256_HmacSha256_B64 = 2,
         CoseEncrypt0B64 = 7,
 
-        // Asymmetric, so refused: Pieces leaves them out.
+        // Refused, but named because names joined by a comma combine their numbers: 3 | 4 is 7.
         Rsa2048_OaepSha256_B64 = 3,
         Rsa2048_OaepSha1_B64 = 4,
         Rsa2048_OaepSha256_HmacSha256_B64 = 5,
