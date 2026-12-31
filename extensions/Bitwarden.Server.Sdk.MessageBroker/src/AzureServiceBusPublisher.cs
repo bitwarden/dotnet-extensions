@@ -30,10 +30,10 @@ internal sealed class AzureServiceBusPublisher<TPayload, TCeiling> : Publisher<T
     {
         var buffer = new ArrayBufferWriter<byte>();
         _serializer.SerializeVariants<TPayload>(variants, buffer);
-        await SendRawAsync(buffer.WrittenMemory, messageId, cancellationToken);
+        await SendRawCoreAsync(buffer.WrittenMemory, messageId, cancellationToken);
     }
 
-    internal override async Task SendRawAsync(ReadOnlyMemory<byte> body, string messageId, CancellationToken cancellationToken)
+    protected internal override async Task SendRawCoreAsync(ReadOnlyMemory<byte> body, string messageId, CancellationToken cancellationToken)
     {
         using var activity = MessageBrokerActivitySource.StartProducerActivity(_topicName, TPayload.WireName);
         _metrics.RecordPublish(_topicName, TPayload.WireName);

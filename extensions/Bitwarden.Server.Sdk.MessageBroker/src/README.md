@@ -76,11 +76,20 @@ based on `MessagingOptions`:
 
 Setting both raises `OptionsValidationException` at startup via `MessagingOptionsValidator`.
 
-### What the outbox sender uses
+### What an outbox uses
 
-`Bitwarden.Server.Sdk.MessageBroker.Sender` sees this package's internals and depends on some of them;
-the comment on its `InternalsVisibleTo` in the csproj lists which. Change one only with the Sender in
-the same pull request.
+These members are public for a package that stores messages and sends them later, which is what
+`Bitwarden.Server.Sdk.MessageBroker.Sender` does. The two packages are released separately and share no
+internals, so removing or changing one of these is a breaking change.
+
+- `AddDirectCommandSender`, `AddDirectPublisher` and `MessageBrokerKeys.DirectPublisher`: the publisher that
+  sends straight to the broker, leaving the usual key to the outbox's own.
+- `AddMessageSerializer`: a serializer for a destination that has no publisher.
+- `PublishBuilder.Publisher` and `ToVariants`: what a finished `Publish` chain would send, and through what.
+- `PublisherExtensions.ThrowIfInvalidMessageId`: the check every send makes.
+- `SendFailures.IsPermanent`: whether sending again can help.
+- `SendRawAsync`: sends a stored message as written. Decoding it first would drop any version the
+  sending build doesn't know.
 
 ## RabbitMQ topology
 

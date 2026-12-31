@@ -38,7 +38,7 @@ internal sealed class OutboxPublisher<TPayload, TCeiling, TContext> : Publisher<
         return Task.CompletedTask;
     }
 
-    protected internal override Task SendAsync(
+    protected override Task SendAsync(
         IReadOnlyList<Payload<TPayload>.IVariant> variants,
         string messageId,
         CancellationToken cancellationToken) =>

@@ -1,5 +1,4 @@
 using Azure.Messaging.ServiceBus;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Bitwarden.Server.Sdk.MessageBroker.Tests;
 

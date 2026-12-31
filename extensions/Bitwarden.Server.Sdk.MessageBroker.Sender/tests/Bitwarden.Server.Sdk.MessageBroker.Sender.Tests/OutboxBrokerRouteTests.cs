@@ -27,7 +27,9 @@ public sealed class OutboxBrokerRouteTests : IAsyncDisposable
     [Fact]
     public async Task AStoredBodyIsSentAsWrittenEvenWithAVersionThisBuildDoesNotKnow()
     {
-        var host = await _outbox.BuildAsync();
+        var broker = new RawSendRecorder();
+        var host = await _outbox.BuildAsync(services => services.AddKeyedSingleton<Publisher<SendReceiptPayload, SendReceipt>>(
+            MessageBrokerKeys.DirectPublisher<SendReceiptPayload>(Queue), broker));
         var body = """[{"$type":"v2","OrderId":11,"Currency":"EUR"},{"$type":"v1","OrderId":11}]"""u8.ToArray();
         await InsertAsync(host, new OutboxMessage
         {
@@ -39,13 +41,9 @@ public sealed class OutboxBrokerRouteTests : IAsyncDisposable
 
         await Dispatcher(host).DispatchAsync(Token);
 
-        var queue = host.Services.GetRequiredKeyedService<ChannelCommandQueue>(Queue);
-        await foreach (var message in queue.ReceiveAsync(() => { }, Token))
-        {
-            Assert.Equal(body, message.Body.ToArray());
-            Assert.Equal("versions", message.MessageId);
-            break;
-        }
+        var sent = Assert.Single(broker.Sent);
+        Assert.Equal(body, sent.Body);
+        Assert.Equal("versions", sent.MessageId);
         Assert.Empty(await RowsAsync(host));
     }
 }

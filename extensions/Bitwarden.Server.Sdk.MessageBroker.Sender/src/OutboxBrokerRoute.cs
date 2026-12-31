@@ -3,7 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Bitwarden.Server.Sdk.MessageBroker.Sender;
 
 /// <summary>
-/// Sends through the publisher registered under <see cref="MessageBrokerKeys.Direct"/>. The stored
+/// Sends through the publisher registered under <see cref="MessageBrokerKeys.DirectPublisher{TPayload}"/>. The stored
 /// body goes as written: decoding it would drop any version this build doesn't know.
 /// </summary>
 internal sealed class OutboxBrokerRoute<TPayload, TCeiling> : OutboxRoute
@@ -15,7 +15,7 @@ internal sealed class OutboxBrokerRoute<TPayload, TCeiling> : OutboxRoute
     public OutboxBrokerRoute(string destination, IServiceProvider services)
     {
         Destination = destination;
-        var key = MessageBrokerKeys.Direct(MessageBrokerKeys.Publisher<TPayload>(destination));
+        var key = MessageBrokerKeys.DirectPublisher<TPayload>(destination);
         _publisher = new(() => services.GetRequiredKeyedService<Publisher<TPayload, TCeiling>>(key));
     }
 

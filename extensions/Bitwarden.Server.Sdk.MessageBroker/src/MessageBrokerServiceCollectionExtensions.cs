@@ -23,14 +23,14 @@ public static class MessageBrokerServiceCollectionExtensions
         => AddPublisherCore<TPayload, TCeiling>(services, name, MessageBrokerKeys.Publisher<TPayload>(name));
 
     /// <summary>
-    /// Registers the publisher that sends straight to the broker under
-    /// <see cref="MessageBrokerKeys.Direct"/>'s key instead of the public one, for an outbox that owns
-    /// the public key.
+    /// As <see cref="AddPublisher{TPayload, TCeiling}"/>, under
+    /// <see cref="MessageBrokerKeys.DirectPublisher{TPayload}"/>'s key. For an outbox, which registers its
+    /// own publisher under the usual key.
     /// </summary>
-    internal static IServiceCollection AddDirectPublisher<TPayload, TCeiling>(this IServiceCollection services, string name)
+    public static IServiceCollection AddDirectPublisher<TPayload, TCeiling>(this IServiceCollection services, string name)
         where TPayload : PayloadCeiling<TPayload, TCeiling>, IPayloadVariants<TPayload>, IPayloadWireName<TPayload>
         where TCeiling : Payload<TPayload>.ICeiling
-        => AddPublisherCore<TPayload, TCeiling>(services, name, MessageBrokerKeys.Direct(MessageBrokerKeys.Publisher<TPayload>(name)));
+        => AddPublisherCore<TPayload, TCeiling>(services, name, MessageBrokerKeys.DirectPublisher<TPayload>(name));
 
     private static IServiceCollection AddPublisherCore<TPayload, TCeiling>(IServiceCollection services, string name, string serviceKey)
         where TPayload : PayloadCeiling<TPayload, TCeiling>, IPayloadVariants<TPayload>, IPayloadWireName<TPayload>
@@ -262,13 +262,14 @@ public static class MessageBrokerServiceCollectionExtensions
         => AddCommandSenderCore<TPayload, TCeiling>(services, queueName, MessageBrokerKeys.Publisher<TPayload>(queueName));
 
     /// <summary>
-    /// As <see cref="AddDirectPublisher{TPayload, TCeiling}"/>, for a command sender: registered under
-    /// <see cref="MessageBrokerKeys.Direct"/>'s key, for an outbox to send through.
+    /// As <see cref="AddCommandSender{TPayload, TCeiling}"/>, under
+    /// <see cref="MessageBrokerKeys.DirectPublisher{TPayload}"/>'s key. For an outbox, which registers its
+    /// own publisher under the usual key.
     /// </summary>
-    internal static IServiceCollection AddDirectCommandSender<TPayload, TCeiling>(this IServiceCollection services, string queueName)
+    public static IServiceCollection AddDirectCommandSender<TPayload, TCeiling>(this IServiceCollection services, string queueName)
         where TPayload : PayloadCeiling<TPayload, TCeiling>, IPayloadVariants<TPayload>, IPayloadWireName<TPayload>
         where TCeiling : Payload<TPayload>.ICeiling
-        => AddCommandSenderCore<TPayload, TCeiling>(services, queueName, MessageBrokerKeys.Direct(MessageBrokerKeys.Publisher<TPayload>(queueName)));
+        => AddCommandSenderCore<TPayload, TCeiling>(services, queueName, MessageBrokerKeys.DirectPublisher<TPayload>(queueName));
 
     private static IServiceCollection AddCommandSenderCore<TPayload, TCeiling>(IServiceCollection services, string queueName, string serviceKey)
         where TPayload : PayloadCeiling<TPayload, TCeiling>, IPayloadVariants<TPayload>, IPayloadWireName<TPayload>
@@ -467,9 +468,26 @@ public static class MessageBrokerServiceCollectionExtensions
             : new RabbitTopology(services.GetRequiredService<RabbitConnection>(), options);
     }
 
+    /// <summary>
+    /// Registers the <see cref="IMessageSerializer"/> for messages of type
+    /// <typeparamref name="TPayload"/> to <paramref name="destinationName"/>, under
+    /// <see cref="MessageBrokerKeys.Publisher{TPayload}"/>'s key. Publishers and command senders register
+    /// their own; this is for a destination without one, such as a message an outbox handles in process.
+    /// </summary>
+    /// <exception cref="AggregateException"><typeparamref name="TPayload"/>'s variants don't form a valid chain.</exception>
+    public static IServiceCollection AddMessageSerializer<TPayload, TCeiling>(this IServiceCollection services, string destinationName)
+        where TPayload : PayloadCeiling<TPayload, TCeiling>, IPayloadVariants<TPayload>, IPayloadWireName<TPayload>
+        where TCeiling : Payload<TPayload>.ICeiling
+    {
+        ChainValidator<TPayload, TCeiling>.ThrowIfInvalid();
+        services.AddOptions();
+        AddFamilySerializer<TPayload>(services, destinationName);
+        return services;
+    }
+
     // One serializer per destination and family; MessageBrokerSerializerOptions stays scoped by
     // destination name.
-    internal static void AddFamilySerializer<TPayload>(IServiceCollection services, string destinationName)
+    private static void AddFamilySerializer<TPayload>(IServiceCollection services, string destinationName)
         where TPayload : IPayloadWireName<TPayload>
     {
         services.TryAddKeyedSingleton<IMessageSerializer>(MessageBrokerKeys.Publisher<TPayload>(destinationName), (sp, _) =>

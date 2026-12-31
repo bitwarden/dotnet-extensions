@@ -81,10 +81,10 @@ internal sealed class RabbitPublisher<TPayload, TCeiling> : Publisher<TPayload, 
     {
         var buffer = new ArrayBufferWriter<byte>();
         _serializer.SerializeVariants<TPayload>(variants, buffer);
-        await SendRawAsync(buffer.WrittenMemory, messageId, cancellationToken);
+        await SendRawCoreAsync(buffer.WrittenMemory, messageId, cancellationToken);
     }
 
-    internal override async Task SendRawAsync(ReadOnlyMemory<byte> body, string messageId, CancellationToken cancellationToken)
+    protected internal override async Task SendRawCoreAsync(ReadOnlyMemory<byte> body, string messageId, CancellationToken cancellationToken)
     {
         using var activity = MessageBrokerActivitySource.StartProducerActivity(_exchangeName, TPayload.WireName);
         _metrics.RecordPublish(_exchangeName, TPayload.WireName);

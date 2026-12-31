@@ -9,27 +9,27 @@ A transactional outbox for `Bitwarden.Server.Sdk.MessageBroker`, on Entity Frame
 
 Writing messages to the outbox with a change, and sending them from it afterwards: registration, the
 row's model, the dispatcher, and what it reports. Anything about how a message reaches or leaves a
-broker belongs in MessageBroker, which this package reaches through its internals. Nothing here may
+broker belongs in MessageBroker, which this package reaches only through its public members. Nothing here may
 depend on a particular database engine: every query must translate on SQL Server, PostgreSQL, MySQL,
 MariaDB and SQLite.
 
 ## How it works
 
 - **Registration.** `AddOutboxPublisher` and `AddOutboxCommandSender` register, for one message type
-  and destination, MessageBroker's own publisher under the internal key
-  `MessageBrokerKeys.Direct(key)` (`AddDirectPublisher` and `AddDirectCommandSender`), so a service
-  can't inject it; an `OutboxPublisher` under the public key, scoped like the `DbContext` it writes
+  and destination, MessageBroker's own publisher under the key
+  `MessageBrokerKeys.DirectPublisher` returns (`AddDirectPublisher` and `AddDirectCommandSender`), which
+  only the dispatcher resolves; an `OutboxPublisher` under the public key, scoped like the `DbContext` it writes
   to; an `OutboxRegistration` holding the route the dispatcher sends through; and one
   `OutboxDispatcher<TContext>` per context. `AddOutboxLocalHandler` does the same with
   `OutboxLocalRoute` and the reserved destination `local`, and registers that destination's
-  serializer with MessageBroker's `AddFamilySerializer`.
+  serializer with MessageBroker's `AddMessageSerializer`.
 - **One row, three writers.** `OutboxPublisher`, `IOutboxSender` (through the keyed publisher) and
   `MessageOutbox.Add` all build the row with `OutboxRows.Create`. `MessageOutbox.Add` resolves the
   serializer from the context's application service provider, for an interceptor that has no scope.
   `SendLaterAsync` reaches the outbox through the internal `IOutboxPublisher<TPayload>`, which only
   `OutboxPublisher` implements.
 - **Sending a stored body.** `OutboxBrokerRoute` hands the row's body to the direct publisher's
-  internal `SendRawAsync`, so MessageBroker's own sending applies and nothing is decoded.
+  `SendRawAsync`, so MessageBroker's own sending applies and nothing is decoded.
 - **Claiming.** The dispatcher's filter is one `(Destination, MessageType)` term per route, OR-ed
   into an expression so it becomes SQL on every engine. It reads candidate identifiers, claims them
   with a conditional `ExecuteUpdate` that repeats the eligibility test and stamps a lease token,
@@ -42,7 +42,7 @@ MariaDB and SQLite.
   `SettleTimeout` (ten seconds), so a sent row isn't left to be sent again.
   `DispatchAsync` returns the number of routed rows, which decides whether the next poll waits.
 - **Failures.** `OutboxFailures.IsPermanent` decides between deferring and setting aside: it is true
-  for MessageBroker's internal `SendFailures.IsPermanent` and for an
+  for MessageBroker's `SendFailures.IsPermanent` and for an
   `OutboxMessageSetAsideException`. `OutboxLocalRoute` throws that exception for a body it can't
   read or a handler that dead-lettered, reading the outcome `OutboxEnvelope` recorded.
 - **The backlog.** `OutboxBacklog<TContext>` caches its last count for `BacklogSampleInterval`; the

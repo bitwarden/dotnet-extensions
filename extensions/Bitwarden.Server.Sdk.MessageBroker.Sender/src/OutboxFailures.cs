@@ -1,5 +1,3 @@
-using Microsoft.Extensions.DependencyInjection;
-
 namespace Bitwarden.Server.Sdk.MessageBroker.Sender;
 
 /// <summary>

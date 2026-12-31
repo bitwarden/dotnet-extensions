@@ -52,7 +52,7 @@ internal sealed class ChannelPublisher<TPayload, TCeiling> : Publisher<TPayload,
         // (started above in the factory) that lives until the envelope is settled.
     }
 
-    // In process, every stored version is one this build knows.
-    internal override Task SendRawAsync(ReadOnlyMemory<byte> body, string messageId, CancellationToken cancellationToken) =>
+    // The in-memory topic delivers objects, not bytes, so the body is decoded here.
+    protected internal override Task SendRawCoreAsync(ReadOnlyMemory<byte> body, string messageId, CancellationToken cancellationToken) =>
         SendAsync(_serializer.DeserializeVariants<TPayload>(body.Span), messageId, cancellationToken);
 }

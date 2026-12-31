@@ -65,8 +65,7 @@ public static class MessageOutboxServiceCollectionExtensions
         where TContext : DbContext, IMessageOutboxContext
         where THandler : class, IMessageConsumer<TPayload, TCeiling>
     {
-        ChainValidator<TPayload, TCeiling>.ThrowIfInvalid();
-        MessageBrokerServiceCollectionExtensions.AddFamilySerializer<TPayload>(services, MessageOutbox.Local);
+        services.AddMessageSerializer<TPayload, TCeiling>(MessageOutbox.Local);
         services.TryAddScoped<THandler>();
         return AddOutboxSender<TPayload, TCeiling, TContext>(services, MessageOutbox.Local,
             sp => new OutboxLocalRoute<TPayload, TCeiling, THandler>(sp));

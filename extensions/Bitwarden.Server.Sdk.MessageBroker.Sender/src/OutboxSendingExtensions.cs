@@ -48,8 +48,7 @@ public static class OutboxSendingExtensions
                 "Only a publisher registered through the outbox (AddOutboxPublisher, AddOutboxCommandSender) can send later.");
         }
 
-        builder.Current.DescendToFloor(builder.Accumulated);
-        await outbox.SendLaterAsync(builder.Accumulated, messageId, notBefore, cancellationToken);
+        await outbox.SendLaterAsync(builder.ToVariants(), messageId, notBefore, cancellationToken);
         return messageId;
     }
 
