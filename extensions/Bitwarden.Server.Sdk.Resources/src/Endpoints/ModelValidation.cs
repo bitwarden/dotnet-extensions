@@ -389,8 +389,14 @@ internal static class ModelValidation
             }
         }
 
-        return [.. declared];
+        return RequiredFirst(declared);
     }
+
+    /// <summary>
+    /// Orders validators as MVC runs them: <c>[Required]</c> first, wherever it is declared.
+    /// </summary>
+    public static ValidationAttribute[] RequiredFirst(IEnumerable<ValidationAttribute> validators) =>
+        [.. validators.OrderBy(validator => validator is RequiredAttribute ? 0 : 1)];
 
     /// <summary>
     /// A property's attributes, with those of the property it overrides and the constructor parameter that sets it.

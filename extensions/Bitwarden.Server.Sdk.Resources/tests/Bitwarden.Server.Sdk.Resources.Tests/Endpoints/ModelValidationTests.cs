@@ -310,6 +310,19 @@ public sealed class ModelValidationTests
     }
 
     [Fact]
+    public void Validate_RequiredDeclaredAfterAnotherRule_ReportedFirst()
+    {
+        var errors = Validate(new RequiredLast { Code = string.Empty });
+
+        Assert.Equal(
+            [
+                new ModelError("Code", "The Code field is required."),
+                new ModelError("Code", "The field Code must be a string or array type with a minimum length of '3'."),
+            ],
+            errors);
+    }
+
+    [Fact]
     public void Validate_MemberWithADisplayName_CalledByIt()
     {
         var errors = Validate(new Named());
@@ -646,6 +659,13 @@ public sealed class ModelValidationTests
     private sealed class CheckedMap
     {
         public Dictionary<string, Checked> Entries { get; } = [];
+    }
+
+    private sealed class RequiredLast
+    {
+        [MinLength(3)]
+        [Required]
+        public string? Code { get; set; }
     }
 
     private sealed class CheckedHolder

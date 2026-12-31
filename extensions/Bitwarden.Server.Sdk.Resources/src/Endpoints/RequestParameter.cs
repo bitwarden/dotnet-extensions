@@ -31,7 +31,9 @@ internal sealed record RequestParameter(
     public string DisplayName { get; } = Info.GetCustomAttribute<DisplayAttribute>()?.GetName() ?? Info.Name ?? ModelName;
 
     /// <summary>
-    /// The validation attributes the parameter itself carries, which a request's value for it must satisfy.
+    /// The validation attributes the parameter itself carries, which a request's value for it must satisfy, in the
+    /// order they run.
     /// </summary>
-    public IReadOnlyList<ValidationAttribute> Validators { get; } = [.. Info.GetCustomAttributes(inherit: true).OfType<ValidationAttribute>()];
+    public IReadOnlyList<ValidationAttribute> Validators { get; } =
+        ModelValidation.RequiredFirst(Info.GetCustomAttributes(inherit: true).OfType<ValidationAttribute>());
 }
