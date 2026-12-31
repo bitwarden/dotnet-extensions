@@ -21,6 +21,19 @@ public class TopologyCheckTests
         Assert.DoesNotContain(host.Services.GetFakeLogCollector().GetSnapshot(), record => record.Level == LogLevel.Critical);
     }
 
+    [Fact(Timeout = 30 * 1000)]
+    public async Task AMalformedAzureConnectionStringDoesNotStopTheHostFromStarting()
+    {
+        using var host = Build(new() { ["AzureServiceBusConnectionString"] = "malformed" },
+            services => services.AddSubscriber<UserCreatedPayload, UserCreated>("user.events", "vault"), out var exitCode);
+        await host.StartAsync(TestContext.Current.CancellationToken);
+
+        await WaitForLogAsync(host, LogLevel.Warning, "Couldn't check the message broker's topology yet; trying again in 00:00:01.");
+        await host.StopAsync(TestContext.Current.CancellationToken);
+
+        Assert.Null(exitCode());
+    }
+
     internal static IHost Build(Dictionary<string, string?> config, Action<IServiceCollection> configure, out Func<int?> exitCode)
     {
         var host = new HostBuilder()
