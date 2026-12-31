@@ -382,16 +382,19 @@ internal static class ModelValidation
             declared.Add(new RequiredAttribute { AllowEmptyStrings = true });
         }
 
-        if (isResource && property.PropertyType == typeof(string))
+        if (isResource && property.PropertyType == typeof(string) && !declared.Any(ReplacesDefaultMaxLength))
         {
-            if (!declared.Any(attribute => attribute is StringLengthAttribute or MaxLengthAttribute or EncryptedAttribute))
-            {
-                declared.Add(new StringLengthAttribute(DefaultStringMaxLength));
-            }
+            declared.Add(new StringLengthAttribute(DefaultStringMaxLength));
         }
 
         return [.. declared];
     }
+
+    /// <summary>
+    /// Whether an attribute on a resource's string member replaces <see cref="DefaultStringMaxLength"/>.
+    /// </summary>
+    internal static bool ReplacesDefaultMaxLength(Attribute attribute) =>
+        attribute is StringLengthAttribute or MaxLengthAttribute or EncryptedAttribute;
 
     /// <summary>
     /// A property's attributes, with those of the property it overrides and the constructor parameter that sets it.
