@@ -29,6 +29,30 @@ public sealed class EncryptedStringFormatServiceCollectionExtensionsTests
     }
 
     [Fact]
+    public void AddEncryptedStringFormat_WithNoUnsignedSharedKeyFormat_RegistersTheServersCheckAsASingleton()
+    {
+        var services = new ServiceCollection();
+
+        services.AddEncryptedStringFormat();
+
+        var actual = Assert.Single(services, descriptor => descriptor.ServiceType == typeof(IUnsignedSharedKeyFormat));
+        Assert.Equal(typeof(UnsignedSharedKeyFormat), actual.ImplementationType);
+        Assert.Equal(ServiceLifetime.Singleton, actual.Lifetime);
+    }
+
+    [Fact]
+    public void AddEncryptedStringFormat_WithAnotherUnsignedSharedKeyFormatFirst_KeepsIt()
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton<IUnsignedSharedKeyFormat, AcceptsNoKey>();
+
+        services.AddEncryptedStringFormat();
+
+        var actual = Assert.Single(services, descriptor => descriptor.ServiceType == typeof(IUnsignedSharedKeyFormat));
+        Assert.Equal(typeof(AcceptsNoKey), actual.ImplementationType);
+    }
+
+    [Fact]
     public void AddEncryptedStringFormat_WithNoServiceCollection_ThrowsNamingIt()
     {
         var actual = Assert.Throws<ArgumentNullException>(
@@ -38,6 +62,11 @@ public sealed class EncryptedStringFormatServiceCollectionExtensionsTests
     }
 
     private sealed class AcceptsNothing : IEncryptedStringFormat
+    {
+        public bool IsWellFormed(string value) => false;
+    }
+
+    private sealed class AcceptsNoKey : IUnsignedSharedKeyFormat
     {
         public bool IsWellFormed(string value) => false;
     }

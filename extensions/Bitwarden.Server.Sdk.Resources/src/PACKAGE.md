@@ -54,7 +54,10 @@ The package reads no settings of its own. `[SelfHostedOnly]` and `[NotSelfHosted
   default string limit with the bound it declares, which validation enforces and the OpenAPI
   document publishes as `maxLength`. With `WellFormed = true` it also checks the value's shape
   through the `IEncryptedStringFormat` the service registers: by default the Bitwarden server's own
-  check. Nothing in the package decrypts or logs an encrypted value.
+  check. A key encapsulated to a public key has a different shape, so a member that holds one sets
+  `UnsignedSharedKey = true` instead, checked through `IUnsignedSharedKeyFormat`: by default the
+  server's own check again, which refuses a key of over 10,000 characters whatever bound the member
+  declares. Nothing in the package decrypts or logs an encrypted value.
 
 ## Getting started
 
@@ -140,8 +143,9 @@ app.Run();
 
 - `AddStandardErrors` turns any exception into the error document, and `UseStandardStatusCodePages`
   answers a bare failure status, such as a routing `404`, with it.
-- `AddEncryptedStringFormat` registers the check `[Encrypted(WellFormed = true)]` makes. An
-  `IEncryptedStringFormat` the host registered before it is kept; one registered after it wins.
+- `AddEncryptedStringFormat` registers the checks `[Encrypted]` makes for `WellFormed = true` and
+  `UnsignedSharedKey = true`. An `IEncryptedStringFormat` or `IUnsignedSharedKeyFormat` the host
+  registered before it is kept; one registered after it wins.
 - Such a host also needs what Service sets up: authentication and caller authorization (every
   standard operation carries an authorization requirement), `IBitwardenEnvironment`, and Service's
   serializer settings. Documents are written with the host's JSON options, so without Service's an
@@ -165,9 +169,10 @@ app.Run();
   its authorization to the query before `Page`, on every request.
 - **A resource's string member holds at most 255 characters** unless it declares `[StringLength]`, `[MaxLength]` or
   `[Encrypted]`. A longer value is refused `422`.
-- **`[Encrypted(WellFormed = true)]` needs an `IEncryptedStringFormat`.** Validation resolves it from
+- **`[Encrypted(WellFormed = true)]` needs an `IEncryptedStringFormat`**, and
+  `[Encrypted(UnsignedSharedKey = true)]` an `IUnsignedSharedKeyFormat`. Validation resolves it from
   the request's services, and throws `InvalidOperationException` when none is registered. Service
-  registers one; a host built without it calls `AddEncryptedStringFormat()`.
+  registers both; a host built without it calls `AddEncryptedStringFormat()`.
 - **The shape check isn't proof of ciphertext.** It can't tell real ciphertext from random bytes of
   the right shape: it keeps out plaintext a client sent by mistake, not a client that means to send
   something else.

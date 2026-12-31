@@ -9,7 +9,8 @@ namespace Microsoft.Extensions.DependencyInjection;
 public static class EncryptedStringFormatServiceCollectionExtensions
 {
     /// <summary>
-    /// Adds the default <see cref="IEncryptedStringFormat"/>, unless one is already registered.
+    /// Adds the default <see cref="IEncryptedStringFormat"/> and <see cref="IUnsignedSharedKeyFormat"/>, each unless one
+    /// is already registered.
     /// </summary>
     /// <param name="services">The service collection.</param>
     /// <returns>The service collection.</returns>
@@ -18,6 +19,7 @@ public static class EncryptedStringFormatServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
 
         services.TryAddSingleton<IEncryptedStringFormat, EncryptedStringFormat>();
+        services.TryAddSingleton<IUnsignedSharedKeyFormat, UnsignedSharedKeyFormat>();
         return services;
     }
 }
