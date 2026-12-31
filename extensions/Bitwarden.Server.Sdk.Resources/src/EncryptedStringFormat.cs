@@ -3,7 +3,7 @@ using System.Buffers.Text;
 namespace Bitwarden.Server.Sdk.Resources;
 
 /// <summary>
-/// Checks that a string has a known encryption type, the pieces that type calls for, and padded base64 in each.
+/// Checks that a string has a symmetric encryption type, the pieces that type calls for, and padded base64 in each.
 /// </summary>
 /// <remarks>
 /// A port of the server's <c>Bit.Core.Utilities.EncryptedStringAttribute</c>, which must accept exactly what the
@@ -15,10 +15,6 @@ internal sealed class EncryptedStringFormat : IEncryptedStringFormat
     private const int MacBytes = 32;
     private const int AnyLength = -1;
 
-    // CBOR tag 96, then an array of four: the start of a tagged COSE_Encrypt (RFC 9052 §5.1).
-    private static readonly byte[] CoseEncryptHeader = [0xD8, 0x60, 0x84];
-    private const int CoseEncryptHeaderChars = 4;
-
     private const string Base64Chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
     // An encrypted string may name its type by name or by number.
@@ -27,31 +23,23 @@ internal sealed class EncryptedStringFormat : IEncryptedStringFormat
         AesCbc256_B64 = 0,
         AesCbc256_HmacSha256_B64 = 2,
         CoseEncrypt0B64 = 7,
-        [Obsolete("PM-29656 - Should probably be removed as it is not known to exist in the real world")]
+
+        // Asymmetric, so refused: Pieces leaves them out.
         Rsa2048_OaepSha256_B64 = 3,
         Rsa2048_OaepSha1_B64 = 4,
-        [Obsolete("PM-29656 - Should probably be removed as it is not known to exist in the real world")]
         Rsa2048_OaepSha256_HmacSha256_B64 = 5,
-        [Obsolete("PM-29656 - Should probably be removed as it is not known to exist in the real world")]
         Rsa2048_OaepSha1_HmacSha256_B64 = 6,
     }
 
     /// <summary>
     /// Each type's pieces and the decoded length of each.
     /// </summary>
-    // The server still accepts the obsolete types.
-#pragma warning disable CS0618
     private static readonly Dictionary<EncryptionType, int[]> Pieces = new()
     {
         [EncryptionType.AesCbc256_B64] = [IvBytes, AnyLength],
         [EncryptionType.AesCbc256_HmacSha256_B64] = [IvBytes, AnyLength, MacBytes],
         [EncryptionType.CoseEncrypt0B64] = [AnyLength],
-        [EncryptionType.Rsa2048_OaepSha256_B64] = [AnyLength],
-        [EncryptionType.Rsa2048_OaepSha1_B64] = [AnyLength],
-        [EncryptionType.Rsa2048_OaepSha256_HmacSha256_B64] = [AnyLength, AnyLength],
-        [EncryptionType.Rsa2048_OaepSha1_HmacSha256_B64] = [AnyLength, AnyLength],
     };
-#pragma warning restore CS0618
 
     /// <inheritdoc />
     public bool IsWellFormed(string value) => IsWellFormedCore(value);
@@ -60,12 +48,7 @@ internal sealed class EncryptedStringFormat : IEncryptedStringFormat
     {
         if (!TrySplitBy(value, '.', out var header, out var rest))
         {
-            // With no type, a value is a COSE_Encrypt or a legacy form, told apart by its number of pieces.
-            if (rest.Count('|') == 0 && IsCoseEncrypt(rest))
-            {
-                return true;
-            }
-
+            // With no type, a value is a legacy form, told apart by its number of pieces.
             return ValidatePieces(rest, rest.Count('|') == 2
                 ? Pieces[EncryptionType.AesCbc256_HmacSha256_B64]
                 : Pieces[EncryptionType.AesCbc256_B64]);
@@ -99,19 +82,6 @@ internal sealed class EncryptedStringFormat : IEncryptedStringFormat
         }
 
         return rest.IndexOf('|') == -1;
-    }
-
-    private static bool IsCoseEncrypt(ReadOnlySpan<char> piece)
-    {
-        if (piece.Length <= CoseEncryptHeaderChars || !IsValidPiece(piece, AnyLength))
-        {
-            return false;
-        }
-
-        Span<byte> header = stackalloc byte[CoseEncryptHeader.Length];
-        return Convert.TryFromBase64Chars(piece[..CoseEncryptHeaderChars], header, out var written)
-            && written == CoseEncryptHeader.Length
-            && header.SequenceEqual(CoseEncryptHeader);
     }
 
     private static bool IsValidPiece(ReadOnlySpan<char> piece, int length) =>
