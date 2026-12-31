@@ -7,6 +7,7 @@ using Bitwarden.Server.Sdk.Resources.Endpoints;
 using Bitwarden.Server.Sdk.Resources.Querying;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
+using ModelStateDictionary = Microsoft.AspNetCore.Mvc.ModelBinding.ModelStateDictionary;
 
 namespace Bitwarden.Server.Sdk.Resources.Tests.Endpoints;
 
@@ -312,6 +313,19 @@ public sealed class ModelValidationTests
     }
 
     [Fact]
+    public void Validate_RequiredDeclaredAfterAnotherRule_ReportedFirst()
+    {
+        var errors = Validate(new RequiredLast { Code = string.Empty });
+
+        Assert.Equal(
+            [
+                new ModelError("Code", "The Code field is required."),
+                new ModelError("Code", "The field Code must be a string or array type with a minimum length of '3'."),
+            ],
+            errors);
+    }
+
+    [Fact]
     public void Validate_MemberWithADisplayName_CalledByIt()
     {
         var errors = Validate(new Named());
@@ -395,6 +409,26 @@ public sealed class ModelValidationTests
             ]);
 
         Assert.Equal(["8", "5", "7", "6", "2", "4", "3", "1"], actual.Select(error => error.Message));
+    }
+
+    [Theory]
+    [InlineData("Items[0]", "Description")]
+    [InlineData("Owner.Address.City", "Shipping.City")]
+    [InlineData("Items[0].Name", "Shipping.City")]
+    [InlineData("[0]", "limit")]
+    [InlineData("Map[a.b]", "Map[0].A")]
+    [InlineData("a.[0]", "a..b")]
+    public void InModelStateOrder_Keys_AsMvcsModelStateListsThem(string first, string second)
+    {
+        var modelState = new ModelStateDictionary();
+        modelState.AddModelError(first, "Bad.");
+        modelState.AddModelError(second, "Bad.");
+
+        var actual = ModelValidation.InModelStateOrder([new(first, "Bad."), new(second, "Bad.")]);
+
+        Assert.Equal(
+            modelState.Where(entry => entry.Value is { Errors.Count: > 0 }).Select(entry => entry.Key),
+            actual.Select(error => error.Key));
     }
 
     private static T Nested<T>(int depth)
@@ -656,6 +690,13 @@ public sealed class ModelValidationTests
     private sealed class CheckedMap
     {
         public Dictionary<string, Checked> Entries { get; } = [];
+    }
+
+    private sealed class RequiredLast
+    {
+        [MinLength(3)]
+        [Required]
+        public string? Code { get; set; }
     }
 
     private sealed class CheckedHolder

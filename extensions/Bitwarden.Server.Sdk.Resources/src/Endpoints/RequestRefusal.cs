@@ -174,13 +174,7 @@ internal static class RequestRefusal
         foreach (var property in SimpleMembers(parameter.Underlying))
         {
             var name = ModelValidation.BoundName(property);
-            var raw = parameter.Info.IsDefined(typeof(FromFormAttribute), inherit: true)
-                ? (http.Request.HasFormContentType ? http.Request.Form[name].FirstOrDefault() : null)
-                : http.Request.RouteValues.TryGetValue(name, out var routed)
-                ? routed?.ToString()
-                : ModelValidation.AttributesOf(property).OfType<IFromHeaderMetadata>().Any()
-                    ? http.Request.Headers[name].FirstOrDefault()
-                    : http.Request.Query[name].FirstOrDefault();
+            var raw = Sent(http, parameter, property, name).FirstOrDefault();
 
             if (string.IsNullOrEmpty(raw))
             {
@@ -196,6 +190,14 @@ internal static class RequestRefusal
             else if (RequestParameters.IsUndefinedEnum(Convert(target, raw)))
             {
                 errors.Add(new ModelError(name, $"The value '{raw}' is invalid."));
+            }
+        }
+
+        foreach (var property in SettableMembers(parameter.Underlying))
+        {
+            if (property.PropertyType.IsArray && RequestParameters.IsSimple(property.PropertyType.GetElementType()!))
+            {
+                CheckList(http, parameter, property, errors);
             }
         }
     }
@@ -329,6 +331,61 @@ internal static class RequestRefusal
     }
 
     /// <summary>
+    /// Adds a failure for each value of an array member that does not convert. MVC's messages for these do not name the
+    /// member.
+    /// </summary>
+    private static void CheckList(HttpContext http, RequestParameter parameter, PropertyInfo property, List<ModelError> errors)
+    {
+        var name = ModelValidation.BoundName(property);
+        var declared = property.PropertyType.GetElementType()!;
+        var element = Nullable.GetUnderlyingType(declared) ?? declared;
+
+        foreach (var value in Sent(http, parameter, property, name))
+        {
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                if (declared.IsValueType && element == declared)
+                {
+                    errors.Add(new ModelError(name, $"The value '{value}' is invalid."));
+                }
+            }
+            else if (!RequestParameters.Converts(element, value))
+            {
+                errors.Add(new ModelError(name, $"The value '{value}' is not valid."));
+            }
+            else if (RequestParameters.IsUndefinedEnum(Convert(element, value)))
+            {
+                errors.Add(new ModelError(name, $"The value '{value}' is invalid."));
+            }
+        }
+    }
+
+    /// <summary>
+    /// The values sent for a member of a form or query model.
+    /// </summary>
+    private static IReadOnlyList<string?> Sent(HttpContext http, RequestParameter parameter, PropertyInfo property, string name)
+    {
+        if (parameter.Info.IsDefined(typeof(FromFormAttribute), inherit: true))
+        {
+            return http.Request.HasFormContentType ? http.Request.Form[name] : StringValues.Empty;
+        }
+
+        if (http.Request.RouteValues.TryGetValue(name, out var routed))
+        {
+            return [routed?.ToString()];
+        }
+
+        if (!ModelValidation.AttributesOf(property).OfType<IFromHeaderMetadata>().Any())
+        {
+            return http.Request.Query[name];
+        }
+
+        return property.PropertyType.IsArray
+            ? http.Request.Headers.GetCommaSeparatedValues(name)
+            : http.Request.Headers[name];
+    }
+
+    /// <summary>
     /// Converts a value that is not blank by its type's converter, in the invariant culture.
     /// </summary>
     private static object? Convert(Type type, string value) =>
@@ -337,11 +394,14 @@ internal static class RequestRefusal
             : TypeDescriptor.GetConverter(type).ConvertFromString(null, CultureInfo.InvariantCulture, value);
 
     /// <summary>
-    /// The members of a model that are bound from a single value.
+    /// The members of a model that a request may set from a single value.
     /// </summary>
     private static IEnumerable<PropertyInfo> SimpleMembers(Type model) =>
+        SettableMembers(model).Where(property => RequestParameters.IsSimple(property.PropertyType));
+
+    private static IEnumerable<PropertyInfo> SettableMembers(Type model) =>
         model.GetProperties(BindingFlags.Public | BindingFlags.Instance)
-            .Where(property => property.SetMethod is not null && RequestParameters.IsSimple(property.PropertyType));
+            .Where(property => property.SetMethod is { IsPublic: true });
 
     /// <summary>
     /// The standard error document, written with the application's JSON options.

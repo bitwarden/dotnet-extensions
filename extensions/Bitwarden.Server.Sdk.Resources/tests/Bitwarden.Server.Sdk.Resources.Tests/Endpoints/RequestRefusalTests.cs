@@ -269,6 +269,37 @@ public sealed class RequestRefusalTests
     }
 
     [Fact]
+    public void CheckMembers_ListMembers_EachBadValueReported()
+    {
+        var http = Http("?Ids=1&Ids=x&Ids=&Colors=99&Limits=&Limits=y&Names=&Assigned=x&Children=x");
+        http.Request.Headers["X-Codes"] = "1, z";
+        var errors = new List<ModelError>();
+
+        RequestRefusal.CheckMembers(http, Parameter(nameof(Handlers.Lists), "query"), errors);
+
+        Assert.Equal(
+            [
+                new ModelError("Ids", "The value 'x' is not valid."),
+                new ModelError("Ids", "The value '' is invalid."),
+                new ModelError("Colors", "The value '99' is invalid."),
+                new ModelError("Limits", "The value 'y' is not valid."),
+                new ModelError("X-Codes", "The value 'z' is not valid."),
+            ],
+            errors);
+    }
+
+    [Fact]
+    public void CheckMembers_ListMemberOfAFormModel_ReadFromTheForm()
+    {
+        var http = Form(new() { ["Ids"] = new StringValues(["1", "x"]) });
+        var errors = new List<ModelError>();
+
+        RequestRefusal.CheckMembers(http, Parameter(nameof(Handlers.Lists), "form"), errors);
+
+        Assert.Equal([new ModelError("Ids", "The value 'x' is not valid.")], errors);
+    }
+
+    [Fact]
     public void FillFromForm_FieldsByTheirFormNames_Converted()
     {
         var model = new Model { Count = 1, Label = "old", Flag = true, Size = 3 };
@@ -323,6 +354,31 @@ public sealed class RequestRefusalTests
         RequestRefusal.FillFromForm(Http("?n=7"), Parameter(nameof(Handlers.Members), "form"), model);
 
         Assert.Equal(1, model.Count);
+    }
+
+    [Fact]
+    public void FillFromForm_MembersWithoutAPublicSetter_LeftAsTheyWere()
+    {
+        var model = new Guarded();
+
+        RequestRefusal.FillFromForm(
+            Form(new() { ["Name"] = "sent", ["IsVerified"] = "true", ["Owner"] = "sent" }),
+            Parameter(nameof(Handlers.Guards), "form"),
+            model);
+
+        Assert.Equal("sent", model.Name);
+        Assert.False(model.IsVerified);
+        Assert.Null(model.Owner);
+    }
+
+    [Fact]
+    public void CheckMembers_MemberWithoutAPublicSetter_NotChecked()
+    {
+        var errors = new List<ModelError>();
+
+        RequestRefusal.CheckMembers(Form(new() { ["IsVerified"] = "x" }), Parameter(nameof(Handlers.Guards), "form"), errors);
+
+        Assert.Empty(errors);
     }
 
     private static (List<ModelError> Errors, Dictionary<string, ErrorSource> Sources) CheckSimple(
@@ -417,6 +473,33 @@ public sealed class RequestRefusalTests
         public string SetBy { get; }
     }
 
+    public sealed class Listed
+    {
+        public int[]? Ids { get; set; }
+
+        public ConsoleColor[]? Colors { get; set; }
+
+        public int?[]? Limits { get; set; }
+
+        public string[]? Names { get; set; }
+
+        [FromHeader(Name = "X-Codes")]
+        public int[]? Codes { get; set; }
+
+        public int[]? Assigned { get; private set; }
+
+        public Model[]? Children { get; set; }
+    }
+
+    public sealed class Guarded
+    {
+        public string? Name { get; set; }
+
+        public bool IsVerified { get; private set; }
+
+        public string? Owner { get; internal set; }
+    }
+
     public sealed record Counted([FromHeader(Name = "X-Count")] int Count);
 
     public static class Handlers
@@ -435,6 +518,14 @@ public sealed class RequestRefusalTests
         }
 
         public static void Members([AsParameters] Model query, [FromForm] Model form)
+        {
+        }
+
+        public static void Lists([AsParameters] Listed query, [FromForm] Listed form)
+        {
+        }
+
+        public static void Guards([FromForm] Guarded form)
         {
         }
 
