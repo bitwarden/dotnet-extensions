@@ -5,6 +5,7 @@ using System.Reflection.Emit;
 using Bitwarden.Server.Sdk.Resources.Endpoints;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
+using ModelStateDictionary = Microsoft.AspNetCore.Mvc.ModelBinding.ModelStateDictionary;
 
 namespace Bitwarden.Server.Sdk.Resources.Tests.Endpoints;
 
@@ -398,6 +399,26 @@ public sealed class ModelValidationTests
             ]);
 
         Assert.Equal(["8", "5", "7", "6", "2", "4", "3", "1"], actual.Select(error => error.Message));
+    }
+
+    [Theory]
+    [InlineData("Items[0]", "Description")]
+    [InlineData("Owner.Address.City", "Shipping.City")]
+    [InlineData("Items[0].Name", "Shipping.City")]
+    [InlineData("[0]", "limit")]
+    [InlineData("Map[a.b]", "Map[0].A")]
+    [InlineData("a.[0]", "a..b")]
+    public void InModelStateOrder_Keys_AsMvcsModelStateListsThem(string first, string second)
+    {
+        var modelState = new ModelStateDictionary();
+        modelState.AddModelError(first, "Bad.");
+        modelState.AddModelError(second, "Bad.");
+
+        var actual = ModelValidation.InModelStateOrder([new(first, "Bad."), new(second, "Bad.")]);
+
+        Assert.Equal(
+            modelState.Where(entry => entry.Value is { Errors.Count: > 0 }).Select(entry => entry.Key),
+            actual.Select(error => error.Key));
     }
 
     private static T Nested<T>(int depth)
