@@ -1,3 +1,5 @@
+using Microsoft.Extensions.DependencyInjection;
+
 namespace Bitwarden.Server.Sdk.MessageBroker.Sender;
 
 /// <summary>
@@ -10,5 +12,5 @@ internal static class OutboxFailures
     /// large for it), a stored message this build can't read, or a handler that dead-lettered it.
     /// </summary>
     public static bool IsPermanent(Exception exception) =>
-        exception is OutboxMessageSetAsideException || Microsoft.Extensions.DependencyInjection.SendFailures.IsPermanent(exception);
+        exception is OutboxMessageSetAsideException || SendFailures.IsPermanent(exception);
 }

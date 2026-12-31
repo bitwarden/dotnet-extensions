@@ -28,16 +28,16 @@ public static class MessageOutbox
     {
         var row = model.Entity<OutboxMessage>();
         row.ToTable(Table);
-        row.HasKey(m => m.MessageId);
-        row.Property(m => m.MessageId).HasMaxLength(PublisherExtensions.MaxMessageIdLength).IsUnicode(false);
-        row.Property(m => m.Destination).HasMaxLength(260).IsRequired();
-        row.Property(m => m.MessageType).HasMaxLength(200).IsRequired();
-        row.Property(m => m.Body).IsRequired();
-        row.Property(m => m.TraceParent).HasMaxLength(128).IsUnicode(false);
-        row.Property(m => m.LastError).HasMaxLength(200);
-        row.HasIndex(m => m.AvailableAt);
-        row.HasIndex(m => m.DueAt);
-        row.HasIndex(m => m.LeaseToken);
+        row.HasKey(message => message.MessageId);
+        row.Property(message => message.MessageId).HasMaxLength(PublisherExtensions.MaxMessageIdLength).IsUnicode(false);
+        row.Property(message => message.Destination).HasMaxLength(260).IsRequired();
+        row.Property(message => message.MessageType).HasMaxLength(200).IsRequired();
+        row.Property(message => message.Body).IsRequired();
+        row.Property(message => message.TraceParent).HasMaxLength(128).IsUnicode(false);
+        row.Property(message => message.LastError).HasMaxLength(200);
+        row.HasIndex(message => message.AvailableAt);
+        row.HasIndex(message => message.DueAt);
+        row.HasIndex(message => message.LeaseToken);
     }
 
     /// <summary>

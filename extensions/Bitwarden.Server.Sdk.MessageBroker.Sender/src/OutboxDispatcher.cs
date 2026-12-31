@@ -130,45 +130,6 @@ internal sealed class OutboxDispatcher<TContext> : BackgroundService
     }
 
     /// <summary>
-    /// Says which due messages this build will never claim, once one is
-    /// <see cref="MessageOutboxOptions.BacklogDegradedAge"/> late and at most once each
-    /// <see cref="MessageOutboxOptions.BacklogDegradedAge"/> after: the claim skips a destination and
-    /// type it has no route for, so nothing else in the log names them.
-    /// </summary>
-    private void WarnOfUnrouted(OutboxBacklogSample sample)
-    {
-        if (sample.UnroutedOldestLateness is not { } late || late < Options.BacklogDegradedAge
-            || (_warnedAt is { } warned && sample.TakenAt - warned < Options.BacklogDegradedAge))
-        {
-            return;
-        }
-
-        _warnedAt = sample.TakenAt;
-        _logger.LogWarning(
-            "{Count} due message(s) in {Context}'s outbox have a destination and type this build has no route for " +
-            "({Kinds}), so it won't send them; the oldest is {Late} late. Register a route for them, or delete them " +
-            "if no build sends that type any more.",
-            sample.Unrouted, typeof(TContext).Name, string.Join(", ", sample.UnroutedKinds), late);
-    }
-
-    /// <summary>
-    /// Waits for the poll interval, or until woken, whichever comes first.
-    /// </summary>
-    private async Task WaitAsync(CancellationToken stoppingToken)
-    {
-        using var waiting = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
-        var poll = Task.Delay(Options.PollInterval, _time, waiting.Token);
-        var woken = _wake.WaitAsync(waiting.Token);
-
-        await Task.WhenAny(poll, woken);
-        await waiting.CancelAsync();
-
-        // Observe whichever lost, so its cancellation is not left unobserved.
-        await Task.WhenAll(poll, woken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-        stoppingToken.ThrowIfCancellationRequested();
-    }
-
-    /// <summary>
     /// Claims, sends and deletes one batch. Returns how many of the messages it claimed it has a
     /// route for, whether it sent them or left them for the next claim.
     /// </summary>
@@ -189,9 +150,9 @@ internal sealed class OutboxDispatcher<TContext> : BackgroundService
         var routed = 0;
         var sent = new List<string>();
         var stoppedAt = -1;
-        for (var i = 0; i < claimed.Count; i++)
+        for (var rowIndex = 0; rowIndex < claimed.Count; rowIndex++)
         {
-            var row = claimed[i];
+            var row = claimed[rowIndex];
             if (!_routes.TryGetValue((row.Destination, row.MessageType), out var route))
             {
                 // A fallback, as the claim takes only routed rows: leave it a little later for a build that can
@@ -203,7 +164,7 @@ internal sealed class OutboxDispatcher<TContext> : BackgroundService
 
             if (cancellationToken.IsCancellationRequested || _time.GetUtcNow() >= leaseUntil - LeaseMargin)
             {
-                stoppedAt = i;
+                stoppedAt = rowIndex;
                 break;
             }
 
@@ -233,7 +194,7 @@ internal sealed class OutboxDispatcher<TContext> : BackgroundService
             catch (Exception) when (cancellationToken.IsCancellationRequested)
             {
                 // Stopped during the send, which may or may not have reached the broker: give the rest back.
-                stoppedAt = i;
+                stoppedAt = rowIndex;
                 break;
             }
             catch (Exception ex)
@@ -255,6 +216,45 @@ internal sealed class OutboxDispatcher<TContext> : BackgroundService
             routed += claimed.Skip(stoppedAt + 1).Count(each => _routes.ContainsKey((each.Destination, each.MessageType)));
         }
         return routed;
+    }
+
+    /// <summary>
+    /// Says which due messages this build will never claim, once one is
+    /// <see cref="MessageOutboxOptions.BacklogDegradedAge"/> late and at most once each
+    /// <see cref="MessageOutboxOptions.BacklogDegradedAge"/> after: the claim skips a destination and
+    /// type it has no route for, so nothing else in the log names them.
+    /// </summary>
+    private void WarnOfUnrouted(OutboxBacklogSample sample)
+    {
+        if (sample.UnroutedOldestLateness is not { } late || late < Options.BacklogDegradedAge
+            || (_warnedAt is { } warned && sample.TakenAt - warned < Options.BacklogDegradedAge))
+        {
+            return;
+        }
+
+        _warnedAt = sample.TakenAt;
+        _logger.LogWarning(
+            "{Count} due message(s) in {Context}'s outbox have a destination and type this build has no route for " +
+            "({Kinds}), so it won't send them; the oldest is {Late} late. Register a route for them, or delete them " +
+            "if no build sends that type anymore.",
+            sample.Unrouted, typeof(TContext).Name, string.Join(", ", sample.UnroutedKinds), late);
+    }
+
+    /// <summary>
+    /// Waits for the poll interval, or until woken, whichever comes first.
+    /// </summary>
+    private async Task WaitAsync(CancellationToken stoppingToken)
+    {
+        using var waiting = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
+        var poll = Task.Delay(Options.PollInterval, _time, waiting.Token);
+        var woken = _wake.WaitAsync(waiting.Token);
+
+        await Task.WhenAny(poll, woken);
+        await waiting.CancelAsync();
+
+        // Observe whichever lost, so its cancellation is not left unobserved.
+        await Task.WhenAll(poll, woken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        stoppingToken.ThrowIfCancellationRequested();
     }
 
     private static async Task SendAsync(OutboxRoute route, OutboxMessage row, CancellationToken cancellationToken)

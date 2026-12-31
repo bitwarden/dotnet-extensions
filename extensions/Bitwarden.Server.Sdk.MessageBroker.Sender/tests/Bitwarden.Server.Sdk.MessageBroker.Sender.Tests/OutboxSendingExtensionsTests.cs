@@ -35,7 +35,7 @@ public sealed class OutboxSendingExtensionsTests : IAsyncDisposable
     public async Task APublisherOutsideTheOutboxCannotSendLater()
     {
         const string Other = "other.events";
-        var host = await _outbox.BuildAsync(s => s.AddPublisher<OrderPlacedPayload, OrderPlaced>(Other));
+        var host = await _outbox.BuildAsync(services => services.AddPublisher<OrderPlacedPayload, OrderPlaced>(Other));
         var direct = Sender<OrderPlacedPayload, OrderPlaced>(host.Services, Other);
 
         var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => direct.Publish(new OrderPlaced(1))

@@ -33,7 +33,7 @@ public sealed class MessageOutboxTests : IAsyncDisposable
     [Fact]
     public async Task AddingFromAnInterceptorCommitsWithTheSave()
     {
-        var host = await _outbox.BuildAsync(services => services.ConfigureDbContext<ShopContext>(o => o.AddInterceptors(new ReserveOnSave())));
+        var host = await _outbox.BuildAsync(services => services.ConfigureDbContext<ShopContext>(options => options.AddInterceptors(new ReserveOnSave())));
 
         await using (var scope = host.Services.CreateAsyncScope())
         {
@@ -51,7 +51,7 @@ public sealed class MessageOutboxTests : IAsyncDisposable
         public override ValueTask<InterceptionResult<int>> SavingChangesAsync(
             DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
         {
-            foreach (var order in eventData.Context!.ChangeTracker.Entries<Order>().Where(e => e.State == EntityState.Added).ToList())
+            foreach (var order in eventData.Context!.ChangeTracker.Entries<Order>().Where(entry => entry.State == EntityState.Added).ToList())
             {
                 MessageOutbox.Add<ReserveStockPayload, ReserveStock>(eventData.Context, MessageOutbox.Local, new ReserveStock(order.Entity.Id));
             }

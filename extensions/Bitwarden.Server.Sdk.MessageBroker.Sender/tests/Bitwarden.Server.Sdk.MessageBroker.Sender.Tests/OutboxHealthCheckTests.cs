@@ -17,13 +17,13 @@ public sealed class OutboxHealthCheckTests : IAsyncLifetime
 
     internal static Task<IHost> BuildHealthHostAsync(OutboxTestHost outbox) => outbox.BuildAsync(services =>
     {
-        services.Configure<MessageOutboxOptions>(o => o.BacklogSampleInterval = TimeSpan.Zero);
+        services.Configure<MessageOutboxOptions>(options => options.BacklogSampleInterval = TimeSpan.Zero);
         services.AddHealthChecks();
     });
 
     internal static HealthCheckRegistration Registration(IHost host) =>
         host.Services.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value.Registrations
-            .Single(r => r.Name == "Message outbox (ShopContext)");
+            .Single(registration => registration.Name == "Message outbox (ShopContext)");
 
     private Task<HealthCheckResult> CheckAsync()
     {
@@ -114,7 +114,7 @@ public sealed class OutboxHealthCheckTests : IAsyncLifetime
         Assert.Equal(
             "2 due message(s) in ShopContext's outbox have a destination and type this build has no route for " +
             "(local retired.reported), so it won't send them; the oldest is 5.00:00:00 late. Register a route for " +
-            "them, or delete them if no build sends that type any more.",
+            "them, or delete them if no build sends that type anymore.",
             ToTheMinute(result.Description));
     }
 
@@ -130,7 +130,7 @@ public sealed class OutboxHealthCheckTests : IAsyncLifetime
         Assert.Equal(
             $"1 due message(s) in ShopContext's outbox have a destination and type this build has no route for " +
             $"({Queue} {OrderPlacedPayload.WireName}), so it won't send them; the oldest is 0.00:15:00 late. Register a " +
-            "route for them, or delete them if no build sends that type any more.",
+            "route for them, or delete them if no build sends that type anymore.",
             ToTheMinute(result.Description));
     }
 
@@ -160,7 +160,7 @@ public sealed class OutboxHealthCheckTests : IAsyncLifetime
         Assert.Equal(
             "1 due message(s) in ShopContext's outbox have a destination and type this build has no route for " +
             "(local retired.reported), so it won't send them; the oldest is 2.00:00:00 late. Register a route for " +
-            "them, or delete them if no build sends that type any more.",
+            "them, or delete them if no build sends that type anymore.",
             ToTheMinute(result.Description));
     }
 
@@ -176,7 +176,7 @@ public sealed class OutboxHealthCheckTests : IAsyncLifetime
         Assert.Equal(
             "1 due message(s) in ShopContext's outbox have a destination and type this build has no route for " +
             "(local retired.reported), so it won't send them; the oldest is 2.00:00:00 late. Register a route for " +
-            "them, or delete them if no build sends that type any more. " +
+            "them, or delete them if no build sends that type anymore. " +
             "1 message(s) are due in ShopContext's outbox; the oldest is 0.00:15:00 late.",
             ToTheMinute(result.Description));
     }
@@ -193,7 +193,7 @@ public sealed class OutboxHealthCheckTests : IAsyncLifetime
         Assert.Equal(
             "1 due message(s) in ShopContext's outbox have a destination and type this build has no route for " +
             "(local retired.reported), so it won't send them; the oldest is 0.00:15:00 late. Register a route for " +
-            "them, or delete them if no build sends that type any more.",
+            "them, or delete them if no build sends that type anymore.",
             ToTheMinute(result.Description));
     }
 

@@ -75,7 +75,7 @@ public sealed class OutboxMessage
     public string? LastError { get; set; }
 
     /// <summary>
-    /// When it was set aside: a failure that retrying can't fix happened too often. It stays for
+    /// When it was set aside, after a failure that sending it again can't fix. It stays for
     /// investigation and is no longer sent.
     /// </summary>
     public long? SetAsideAt { get; set; }

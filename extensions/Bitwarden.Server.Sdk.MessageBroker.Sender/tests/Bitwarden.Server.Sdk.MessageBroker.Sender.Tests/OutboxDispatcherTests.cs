@@ -30,7 +30,7 @@ public sealed class OutboxDispatcherTests : IAsyncDisposable
     [Fact(Timeout = 60 * 1000)]
     public async Task WithDispatchOffNothingIsSentAndTheMessageWaits()
     {
-        var host = await _outbox.BuildAsync(services => services.Configure<MessageOutboxOptions>(o => o.Dispatch = false), start: true);
+        var host = await _outbox.BuildAsync(services => services.Configure<MessageOutboxOptions>(options => options.Dispatch = false), start: true);
 
         await SendOrderAsync(host, 8, "message-8");
         await Task.Delay(TimeSpan.FromMilliseconds(500), Token);
@@ -115,7 +115,7 @@ public sealed class OutboxDispatcherTests : IAsyncDisposable
         var logs = new WarningLog();
         var host = await _outbox.BuildAsync(services =>
         {
-            services.Configure<MessageOutboxOptions>(o => o.BacklogSampleInterval = TimeSpan.Zero);
+            services.Configure<MessageOutboxOptions>(options => options.BacklogSampleInterval = TimeSpan.Zero);
             services.AddLogging(logging => logging.AddProvider(logs));
         });
         await InsertAsync(host, new OutboxMessage
@@ -133,7 +133,7 @@ public sealed class OutboxDispatcherTests : IAsyncDisposable
         Assert.Equal(
             "1 due message(s) in ShopContext's outbox have a destination and type this build has no route for " +
             "(local retired.reported), so it won't send them; the oldest is 5.00:00:00 late. Register a route for " +
-            "them, or delete them if no build sends that type any more.",
+            "them, or delete them if no build sends that type anymore.",
             OutboxHealthCheckTests.ToTheMinute(logs.Messages.First()));
         var row = Assert.Single(await RowsAsync(host));
         Assert.Equal((0, (long?)null), (row.Attempts, row.SetAsideAt));
@@ -186,15 +186,15 @@ public sealed class OutboxDispatcherTests : IAsyncDisposable
         var commands = new CommandCounter();
         var host = await _outbox.BuildAsync(services =>
         {
-            services.Configure<MessageOutboxOptions>(o => o.BatchSize = 5);
-            services.PostConfigure<MessageOutboxOptions>(o => o.PollInterval = TimeSpan.FromMinutes(1));
-            services.ConfigureDbContext<ShopContext>(o => o.AddInterceptors(commands));
+            services.Configure<MessageOutboxOptions>(options => options.BatchSize = 5);
+            services.PostConfigure<MessageOutboxOptions>(options => options.PollInterval = TimeSpan.FromMinutes(1));
+            services.ConfigureDbContext<ShopContext>(options => options.AddInterceptors(commands));
         });
-        for (var i = 0; i < 5; i++)
+        for (var rowNumber = 0; rowNumber < 5; rowNumber++)
         {
             await InsertAsync(host, new OutboxMessage
             {
-                MessageId = $"unpaired-{i}",
+                MessageId = $"unpaired-{rowNumber}",
                 Destination = Topic,
                 MessageType = SendReceiptPayload.WireName,
                 Body = "[]"u8.ToArray(),
@@ -235,8 +235,8 @@ public sealed class OutboxDispatcherTests : IAsyncDisposable
         await SendOrderAsync(host, 4);
         var other = Guid.NewGuid();
         await UpdateAsync(host, set => set
-            .SetProperty(r => r.LeaseToken, other)
-            .SetProperty(r => r.LeaseUntil, DateTimeOffset.UtcNow.AddMinutes(1).ToUnixTimeMilliseconds()));
+            .SetProperty(row => row.LeaseToken, other)
+            .SetProperty(row => row.LeaseUntil, DateTimeOffset.UtcNow.AddMinutes(1).ToUnixTimeMilliseconds()));
 
         Assert.Equal(0, await Dispatcher(host).DispatchAsync(Token));
         Assert.Equal(other, Assert.Single(await RowsAsync(host)).LeaseToken);
@@ -248,8 +248,8 @@ public sealed class OutboxDispatcherTests : IAsyncDisposable
         var host = await _outbox.BuildAsync();
         await SendOrderAsync(host, 5);
         await UpdateAsync(host, set => set
-            .SetProperty(r => r.LeaseToken, Guid.NewGuid())
-            .SetProperty(r => r.LeaseUntil, DateTimeOffset.UtcNow.AddMinutes(-1).ToUnixTimeMilliseconds()));
+            .SetProperty(row => row.LeaseToken, Guid.NewGuid())
+            .SetProperty(row => row.LeaseUntil, DateTimeOffset.UtcNow.AddMinutes(-1).ToUnixTimeMilliseconds()));
 
         Assert.Equal(1, await Dispatcher(host).DispatchAsync(Token));
         Assert.Empty(await RowsAsync(host));
@@ -287,15 +287,15 @@ public sealed class OutboxDispatcherTests : IAsyncDisposable
         {
             await using var scope = services.CreateAsyncScope();
             await scope.ServiceProvider.GetRequiredService<ShopContext>().Set<OutboxMessage>()
-                .Where(r => r.MessageId == message.MessageId)
-                .ExecuteUpdateAsync(set => set.SetProperty(r => r.LeaseToken, OtherInstance), cancellationToken);
+                .Where(row => row.MessageId == message.MessageId)
+                .ExecuteUpdateAsync(set => set.SetProperty(row => row.LeaseToken, OtherInstance), cancellationToken);
         }
     }
 
     [Fact]
     public async Task AStopDuringABatchStillDeletesWhatWasSentAndGivesBackTheRest()
     {
-        // The host stops (the dispatcher's token is cancelled) once the first row has gone. That row
+        // The host stops (the dispatcher's token is canceled) once the first row has gone. That row
         // must not be left to be sent again; the others go back unclaimed and untried.
         using var stopping = new CancellationTokenSource();
         var host = await _outbox.BuildAsync(services => services.AddSingleton(sp => new OutboxRegistration(typeof(ShopContext), new StoppingRoute(stopping))));
@@ -332,7 +332,7 @@ public sealed class OutboxDispatcherTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task TheSeamSeesEveryMessageForTheBrokerAndNoneHandledLocally()
+    public async Task TheSendObserverSeesEveryMessageForTheBrokerAndNoneHandledLocally()
     {
         var watched = new Watched();
         var host = await _outbox.BuildAsync(services => services.AddSingleton<IOutboxSendObserver>(watched));
@@ -348,7 +348,7 @@ public sealed class OutboxDispatcherTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task ASeamThatRefusesLeavesTheMessageToBeTriedAgain()
+    public async Task ASendObserverThatRefusesLeavesTheMessageToBeTriedAgain()
     {
         var watched = new Watched { Unavailable = new BrokerUnavailableException("Down, for the test.", new TimeoutException()) };
         var host = await _outbox.BuildAsync(services => services.AddSingleton<IOutboxSendObserver>(watched));

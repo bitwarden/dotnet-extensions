@@ -33,7 +33,7 @@ public sealed class OutboxPublisherTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task ACancelledSendAddsNothing()
+    public async Task ACanceledSendAddsNothing()
     {
         var host = await _outbox.BuildAsync();
         await using (var scope = host.Services.CreateAsyncScope())

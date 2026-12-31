@@ -20,14 +20,14 @@ public abstract class OutboxEngineTests(OutboxEngineFixture fixture) : IAsyncLif
         await database.Set<OutboxMessage>().ExecuteDeleteAsync(Token);
     }
 
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync()
     {
         foreach (var host in _hosts)
         {
             host.Dispose();
         }
 
-        await Task.CompletedTask;
+        return ValueTask.CompletedTask;
     }
 
     private IHost Instance(Action<MessageOutboxOptions>? options = null)
@@ -41,10 +41,10 @@ public abstract class OutboxEngineTests(OutboxEngineFixture fixture) : IAsyncLif
                 services.AddOutboxPublisher<OrderPlacedPayload, OrderPlaced, ShopContext>(Topic);
                 services.AddOutboxLocalHandler<ReserveStockPayload, ReserveStock, ShopContext, ReserveStockHandler>();
                 services.AddSingleton<StockReservations>();
-                services.Configure<MessageOutboxOptions>(o =>
+                services.Configure<MessageOutboxOptions>(outboxOptions =>
                 {
-                    o.BatchSize = 10;
-                    options?.Invoke(o);
+                    outboxOptions.BatchSize = 10;
+                    options?.Invoke(outboxOptions);
                 });
             })
             .Build();
@@ -65,9 +65,9 @@ public abstract class OutboxEngineTests(OutboxEngineFixture fixture) : IAsyncLif
     {
         await using var scope = host.Services.CreateAsyncScope();
         var outbox = scope.ServiceProvider.GetRequiredService<IOutboxSender>();
-        for (var i = 0; i < count; i++)
+        for (var orderId = 0; orderId < count; orderId++)
         {
-            await outbox.SendAsync<OrderPlacedPayload, OrderPlaced>(new OrderPlaced(i), $"{prefix}{i:D3}", notBefore, Token);
+            await outbox.SendAsync<OrderPlacedPayload, OrderPlaced>(new OrderPlaced(orderId), $"{prefix}{orderId:D3}", notBefore, Token);
         }
 
         await scope.ServiceProvider.GetRequiredService<ShopContext>().SaveChangesAsync(Token);
@@ -104,7 +104,7 @@ public abstract class OutboxEngineTests(OutboxEngineFixture fixture) : IAsyncLif
             }
         }, Token)));
 
-        Assert.Equal(Enumerable.Range(0, 40).Select(i => $"order-{i:D3}"), _sent.Order());
+        Assert.Equal(Enumerable.Range(0, 40).Select(orderId => $"order-{orderId:D3}"), _sent.Order());
         Assert.Empty(await RowsAsync());
     }
 
@@ -217,13 +217,13 @@ public abstract class OutboxEngineTests(OutboxEngineFixture fixture) : IAsyncLif
         var due = DateTimeOffset.UtcNow.AddHours(-3).ToUnixTimeMilliseconds();
         await using (var database = fixture.Database())
         {
-            for (var i = 0; i < 3; i++)
+            for (var rowNumber = 0; rowNumber < 3; rowNumber++)
             {
                 database.Set<OutboxMessage>().Add(new OutboxMessage
                 {
-                    MessageId = $"stranded-{i:D2}",
-                    Destination = i == 0 ? Topic : MessageOutbox.Local,
-                    MessageType = i == 0 ? ReserveStockPayload.WireName : "retired.reported",
+                    MessageId = $"stranded-{rowNumber:D2}",
+                    Destination = rowNumber == 0 ? Topic : MessageOutbox.Local,
+                    MessageType = rowNumber == 0 ? ReserveStockPayload.WireName : "retired.reported",
                     Body = "[]"u8.ToArray(),
                     DueAt = due,
                 });
@@ -257,13 +257,13 @@ public abstract class OutboxEngineTests(OutboxEngineFixture fixture) : IAsyncLif
         var host = Instance();
         await using (var database = fixture.Database())
         {
-            for (var i = 0; i < 10; i++)
+            for (var rowNumber = 0; rowNumber < 10; rowNumber++)
             {
                 database.Set<OutboxMessage>().Add(new OutboxMessage
                 {
-                    MessageId = $"unpaired-{i:D2}",
-                    Destination = i % 2 == 0 ? Topic : MessageOutbox.Local,
-                    MessageType = i % 2 == 0 ? ReserveStockPayload.WireName : OrderPlacedPayload.WireName,
+                    MessageId = $"unpaired-{rowNumber:D2}",
+                    Destination = rowNumber % 2 == 0 ? Topic : MessageOutbox.Local,
+                    MessageType = rowNumber % 2 == 0 ? ReserveStockPayload.WireName : OrderPlacedPayload.WireName,
                     Body = "[]"u8.ToArray(),
                 });
             }
@@ -284,7 +284,7 @@ public abstract class OutboxEngineTests(OutboxEngineFixture fixture) : IAsyncLif
     {
         // Eight 600 ms handlers outlast the four-second lease: the second instance claims what the first
         // left, and nothing it is still handling.
-        var instances = Enumerable.Range(0, 2).Select(_ => Instance(o => o.Lease = TimeSpan.FromSeconds(4))).ToList();
+        var instances = Enumerable.Range(0, 2).Select(_ => Instance(options => options.Lease = TimeSpan.FromSeconds(4))).ToList();
         foreach (var instance in instances)
         {
             instance.Services.GetRequiredService<StockReservations>().Next = _ => Task.Delay(600, Token);
@@ -293,9 +293,9 @@ public abstract class OutboxEngineTests(OutboxEngineFixture fixture) : IAsyncLif
         await using (var scope = instances[0].Services.CreateAsyncScope())
         {
             var outbox = scope.ServiceProvider.GetRequiredService<IOutboxSender>();
-            for (var i = 0; i < 8; i++)
+            for (var orderId = 0; orderId < 8; orderId++)
             {
-                await outbox.SendAsync<ReserveStockPayload, ReserveStock>(new ReserveStock(i), $"reserve-{i}", cancellationToken: Token);
+                await outbox.SendAsync<ReserveStockPayload, ReserveStock>(new ReserveStock(orderId), $"reserve-{orderId}", cancellationToken: Token);
             }
 
             await scope.ServiceProvider.GetRequiredService<ShopContext>().SaveChangesAsync(Token);
@@ -326,15 +326,3 @@ public abstract class OutboxEngineTests(OutboxEngineFixture fixture) : IAsyncLif
         public void Sent(OutboxMessage message) => sent.Enqueue(message.MessageId);
     }
 }
-
-public sealed class SqlServerOutboxTests(SqlServerOutboxFixture fixture)
-    : OutboxEngineTests(fixture), IClassFixture<SqlServerOutboxFixture>;
-
-public sealed class PostgreSqlOutboxTests(PostgreSqlOutboxFixture fixture)
-    : OutboxEngineTests(fixture), IClassFixture<PostgreSqlOutboxFixture>;
-
-public sealed class MySqlOutboxTests(MySqlOutboxFixture fixture)
-    : OutboxEngineTests(fixture), IClassFixture<MySqlOutboxFixture>;
-
-public sealed class MariaDbOutboxTests(MariaDbOutboxFixture fixture)
-    : OutboxEngineTests(fixture), IClassFixture<MariaDbOutboxFixture>;

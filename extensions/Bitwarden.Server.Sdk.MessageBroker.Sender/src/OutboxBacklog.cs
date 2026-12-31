@@ -17,7 +17,7 @@ namespace Bitwarden.Server.Sdk.MessageBroker.Sender;
 /// <para>
 /// Due messages whose destination and type this build has no route for, once
 /// <see cref="MessageOutboxOptions.BacklogDegradedAge"/> late, are counted apart: the dispatcher
-/// never claims them, so they wait until a build that routes them runs, or for ever once no build
+/// never claims them, so they wait until a build that routes them runs, or forever once no build
 /// does (a message type removed while messages of it were still waiting).
 /// </para>
 /// </remarks>

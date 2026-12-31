@@ -99,7 +99,7 @@ internal sealed class OutboxSendOnCommitInterceptor<TContext>(OutboxWake<TContex
         }
     }
 
-    // A save's own transaction has signalled on commit; one without a transaction is visible now.
+    // A save's own transaction has signaled on commit; one without a transaction is visible now.
     private void Saved(DbContext? context)
     {
         if (context is not null && context.Database.CurrentTransaction is null && _pending.Remove(context))

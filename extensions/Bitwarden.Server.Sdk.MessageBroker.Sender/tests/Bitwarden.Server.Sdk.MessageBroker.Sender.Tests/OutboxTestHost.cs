@@ -28,10 +28,10 @@ internal sealed class OutboxTestHost : IAsyncDisposable
         }
 
         var host = new HostBuilder()
-            .ConfigureAppConfiguration(c => c.AddInMemoryCollection(settings ?? []))
+            .ConfigureAppConfiguration(configuration => configuration.AddInMemoryCollection(settings ?? []))
             .ConfigureServices((context, services) =>
             {
-                services.AddDbContext<ShopContext>(o => o.UseSqlite(Connection));
+                services.AddDbContext<ShopContext>(options => options.UseSqlite(Connection));
                 services.AddSingleton<Received>();
                 services.AddSingleton<StockReservations>();
                 services.AddOutboxPublisher<OrderPlacedPayload, OrderPlaced, ShopContext>(Topic);
@@ -40,7 +40,7 @@ internal sealed class OutboxTestHost : IAsyncDisposable
                 services.AddMessageConsumer<OrderPlacedPayload, OrderPlaced, OrderPlacedConsumer>(Topic, "billing");
                 services.AddCommandConsumer<SendReceiptPayload, SendReceipt, SendReceiptConsumer>(Queue);
                 services.AddOptions<MessageOutboxOptions>().Bind(context.Configuration.GetSection("MessageOutbox"));
-                services.Configure<MessageOutboxOptions>(o => o.PollInterval = TimeSpan.FromMilliseconds(50));
+                services.Configure<MessageOutboxOptions>(options => options.PollInterval = TimeSpan.FromMilliseconds(50));
                 services.AddOptions<MessagingOptions>().BindConfiguration("");
                 configure?.Invoke(services);
             })
@@ -128,7 +128,7 @@ internal sealed class OutboxTestHost : IAsyncDisposable
         await scope.ServiceProvider.GetRequiredService<ShopContext>().Set<OutboxMessage>().ExecuteUpdateAsync(set, Token);
     }
 
-    public static Task MakeDueAsync(IHost host) => UpdateAsync(host, set => set.SetProperty(r => r.AvailableAt, 0L));
+    public static Task MakeDueAsync(IHost host) => UpdateAsync(host, set => set.SetProperty(row => row.AvailableAt, 0L));
 
     public static async Task WaitUntilAsync(Func<Task<bool>> condition)
     {

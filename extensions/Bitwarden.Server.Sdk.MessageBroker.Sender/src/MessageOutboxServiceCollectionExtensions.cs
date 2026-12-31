@@ -86,7 +86,7 @@ public static class MessageOutboxServiceCollectionExtensions
     {
         var key = MessageBrokerKeys.Publisher<TPayload>(destination);
         var registration = new OutboxRegistrationKey(destination, TPayload.WireName, typeof(TContext));
-        if (services.Any(d => d.ServiceType == typeof(OutboxRegistrationKey) && registration.Equals(d.ImplementationInstance)))
+        if (services.Any(descriptor => descriptor.ServiceType == typeof(OutboxRegistrationKey) && registration.Equals(descriptor.ImplementationInstance)))
         {
             return services;
         }
@@ -120,7 +120,7 @@ public static class MessageOutboxServiceCollectionExtensions
     private static void AddSendOnCommit<TContext>(IServiceCollection services)
         where TContext : DbContext, IMessageOutboxContext
     {
-        if (services.Any(d => d.ServiceType == typeof(OutboxWake<TContext>)))
+        if (services.Any(descriptor => descriptor.ServiceType == typeof(OutboxWake<TContext>)))
         {
             return;
         }
@@ -137,7 +137,7 @@ public static class MessageOutboxServiceCollectionExtensions
         where TCeiling : Payload<TPayload>.ICeiling
     {
         var key = MessageBrokerKeys.Publisher<TPayload>(destination);
-        if (services.Any(d => d.ServiceType == typeof(Publisher<TPayload, TCeiling>) && Equals(d.ServiceKey, key) && d.Lifetime == ServiceLifetime.Singleton))
+        if (services.Any(descriptor => descriptor.ServiceType == typeof(Publisher<TPayload, TCeiling>) && Equals(descriptor.ServiceKey, key) && descriptor.Lifetime == ServiceLifetime.Singleton))
         {
             throw new InvalidOperationException(
                 $"'{TPayload.WireName}' to '{destination}' is already registered to send straight to the broker. " +

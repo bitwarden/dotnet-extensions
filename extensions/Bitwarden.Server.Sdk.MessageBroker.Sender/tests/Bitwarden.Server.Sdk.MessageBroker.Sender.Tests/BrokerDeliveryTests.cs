@@ -35,16 +35,16 @@ public sealed class BrokerDeliveryTests(AmqpBrokerFixture broker) : IClassFixtur
     {
         await DeclareTopologyAsync();
         _host = new HostBuilder()
-            .ConfigureAppConfiguration(c => c.AddInMemoryCollection(new Dictionary<string, string?> { ["RabbitUri"] = broker.Uri }))
+            .ConfigureAppConfiguration(configuration => configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["RabbitUri"] = broker.Uri }))
             .ConfigureServices(services =>
             {
-                services.AddDbContext<ShopContext>(o => o.UseSqlite(_connection));
+                services.AddDbContext<ShopContext>(options => options.UseSqlite(_connection));
                 services.AddSingleton<Received>();
                 services.AddOutboxPublisher<OrderPlacedPayload, OrderPlaced, ShopContext>(_topic);
                 services.AddOutboxCommandSender<SendReceiptPayload, SendReceipt, ShopContext>(_queue);
                 services.AddMessageConsumer<OrderPlacedPayload, OrderPlaced, OrderPlacedConsumer>(_topic, "billing");
                 services.AddCommandConsumer<SendReceiptPayload, SendReceipt, SendReceiptConsumer>(_queue);
-                services.Configure<MessageOutboxOptions>(o => o.PollInterval = TimeSpan.FromMilliseconds(100));
+                services.Configure<MessageOutboxOptions>(options => options.PollInterval = TimeSpan.FromMilliseconds(100));
                 services.AddOptions<MessagingOptions>().BindConfiguration("");
             })
             .Build();

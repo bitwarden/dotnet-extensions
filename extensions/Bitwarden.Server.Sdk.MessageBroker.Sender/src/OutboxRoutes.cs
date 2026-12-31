@@ -12,10 +12,10 @@ internal static class OutboxRoutes
     /// </summary>
     public static Dictionary<(string Destination, string MessageType), OutboxRoute> Of<TContext>(IEnumerable<OutboxRegistration> registrations) =>
         registrations
-            .Where(r => r.Context == typeof(TContext))
-            .Select(r => r.Route)
-            .DistinctBy(r => (r.Destination, r.MessageType))
-            .ToDictionary(r => (r.Destination, r.MessageType));
+            .Where(registration => registration.Context == typeof(TContext))
+            .Select(registration => registration.Route)
+            .DistinctBy(route => (route.Destination, route.MessageType))
+            .ToDictionary(route => (route.Destination, route.MessageType));
 
     /// <summary>
     /// <c>row =&gt; (row.Destination == d1 &amp;&amp; row.MessageType == t1) || ...</c>, one term per
@@ -32,12 +32,12 @@ internal static class OutboxRoutes
         var destination = destinationOf.Body;
         var messageType = Expression.MakeMemberAccess(row, ((MemberExpression)messageTypeOf.Body).Member);
         Expression? body = null;
-        foreach (var (d, t) in routes)
+        foreach (var (routeDestination, routeMessageType) in routes)
         {
-            var route = Expression.AndAlso(
-                Expression.Equal(destination, Expression.Constant(d)),
-                Expression.Equal(messageType, Expression.Constant(t)));
-            body = body is null ? route : Expression.OrElse(body, route);
+            var matchesRoute = Expression.AndAlso(
+                Expression.Equal(destination, Expression.Constant(routeDestination)),
+                Expression.Equal(messageType, Expression.Constant(routeMessageType)));
+            body = body is null ? matchesRoute : Expression.OrElse(body, matchesRoute);
         }
         body ??= Expression.Constant(false);
         return Expression.Lambda<Func<OutboxMessage, bool>>(negate ? Expression.Not(body) : body, row);

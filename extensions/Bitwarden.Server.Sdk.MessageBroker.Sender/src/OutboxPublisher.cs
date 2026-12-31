@@ -19,18 +19,12 @@ internal sealed class OutboxPublisher<TPayload, TCeiling, TContext> : Publisher<
 
     public OutboxPublisher(string destination, TContext database, IMessageSerializer serializer, TimeProvider time, int maxMessageSize)
     {
-        _maxMessageSize = maxMessageSize;
         _destination = destination;
         _database = database;
         _serializer = serializer;
         _time = time;
+        _maxMessageSize = maxMessageSize;
     }
-
-    protected internal override Task SendAsync(
-        IReadOnlyList<Payload<TPayload>.IVariant> variants,
-        string messageId,
-        CancellationToken cancellationToken) =>
-        SendLaterAsync(variants, messageId, notBefore: null, cancellationToken);
 
     public Task SendLaterAsync(
         IReadOnlyList<Payload<TPayload>.IVariant> variants,
@@ -43,4 +37,10 @@ internal sealed class OutboxPublisher<TPayload, TCeiling, TContext> : Publisher<
             OutboxRows.Create<TPayload>(_serializer, _destination, variants, messageId, notBefore, _time, _maxMessageSize));
         return Task.CompletedTask;
     }
+
+    protected internal override Task SendAsync(
+        IReadOnlyList<Payload<TPayload>.IVariant> variants,
+        string messageId,
+        CancellationToken cancellationToken) =>
+        SendLaterAsync(variants, messageId, notBefore: null, cancellationToken);
 }

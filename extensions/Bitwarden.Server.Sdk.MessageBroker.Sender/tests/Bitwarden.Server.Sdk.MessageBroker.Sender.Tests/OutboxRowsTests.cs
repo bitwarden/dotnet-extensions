@@ -12,7 +12,7 @@ public sealed class OutboxRowsTests : IAsyncDisposable
     [Fact]
     public async Task AnOversizedMessageIsRefusedWhenWritten()
     {
-        var host = await _outbox.BuildAsync(services => services.Configure<MessageOutboxOptions>(o => o.MaxMessageSize = 10));
+        var host = await _outbox.BuildAsync(services => services.Configure<MessageOutboxOptions>(options => options.MaxMessageSize = 10));
         await using var scope = host.Services.CreateAsyncScope();
 
         var refused = await Assert.ThrowsAsync<InvalidOperationException>(() =>
@@ -27,7 +27,7 @@ public sealed class OutboxRowsTests : IAsyncDisposable
     [Fact]
     public async Task ALocalMessageLargerThanABrokerTakesIsStillWrittenAndHandled()
     {
-        var host = await _outbox.BuildAsync(services => services.Configure<MessageOutboxOptions>(o => o.MaxMessageSize = 10));
+        var host = await _outbox.BuildAsync(services => services.Configure<MessageOutboxOptions>(options => options.MaxMessageSize = 10));
         await ReserveStockAsync(host, 4, "reserve-4");
 
         await Dispatcher(host).DispatchAsync(Token);

@@ -44,16 +44,16 @@ internal sealed class OutboxHealthCheck<TContext>(OutboxBacklog<TContext> backlo
             problems.Add($"{sample.SetAside} message(s) in {name}'s outbox were set aside and won't be sent.");
         }
 
-        if (sample.UnroutedOldestLateness is { } stranded && Of(stranded) is { } strandedStatus)
+        if (sample.UnroutedOldestLateness is { } stranded && StatusOf(stranded) is { } strandedStatus)
         {
             status = Worse(status, strandedStatus);
             problems.Add(
                 $"{sample.Unrouted} due message(s) in {name}'s outbox have a destination and type this build has no " +
                 $"route for ({string.Join(", ", sample.UnroutedKinds)}), so it won't send them; the oldest is " +
-                $"{stranded:d\\.hh\\:mm\\:ss} late. Register a route for them, or delete them if no build sends that type any more.");
+                $"{stranded:d\\.hh\\:mm\\:ss} late. Register a route for them, or delete them if no build sends that type anymore.");
         }
 
-        if (sample.RoutedOldestLateness is { } late && Of(late) is { } lateStatus)
+        if (sample.RoutedOldestLateness is { } late && StatusOf(late) is { } lateStatus)
         {
             status = Worse(status, lateStatus);
             problems.Add($"{sample.Due - sample.Unrouted} message(s) are due in {name}'s outbox; the oldest is {late:d\\.hh\\:mm\\:ss} late.");
@@ -62,12 +62,12 @@ internal sealed class OutboxHealthCheck<TContext>(OutboxBacklog<TContext> backlo
         return new HealthCheckResult(status, problems.Count == 0 ? null : string.Join(" ", problems), data: data);
     }
 
-    private HealthStatus? Of(TimeSpan late) =>
+    private HealthStatus? StatusOf(TimeSpan late) =>
         late >= options.Value.BacklogUnhealthyAge
             ? HealthStatus.Unhealthy
             : late >= options.Value.BacklogDegradedAge
                 ? HealthStatus.Degraded
                 : null;
 
-    private static HealthStatus Worse(HealthStatus a, HealthStatus b) => a < b ? a : b;
+    private static HealthStatus Worse(HealthStatus first, HealthStatus second) => first < second ? first : second;
 }

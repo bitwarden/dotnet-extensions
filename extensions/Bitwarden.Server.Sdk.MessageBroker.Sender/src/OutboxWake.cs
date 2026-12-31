@@ -26,12 +26,12 @@ internal sealed class OutboxWake<TContext>
         }
         catch (SemaphoreFullException)
         {
-            // Already signalled and not yet seen: the dispatcher will look once for both.
+            // Already signaled and not yet seen: the dispatcher will look once for both.
         }
     }
 
     /// <summary>
-    /// Completes when signalled, consuming the signal.
+    /// Completes when signaled, consuming the signal.
     /// </summary>
     public Task WaitAsync(CancellationToken cancellationToken) => _signal.WaitAsync(cancellationToken);
 }

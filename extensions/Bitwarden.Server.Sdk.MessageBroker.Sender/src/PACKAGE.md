@@ -15,25 +15,6 @@ the change it belongs to commits, and a broker that is down can't lose it. It de
 dotnet add package Bitwarden.Server.Sdk.MessageBroker.Sender
 ```
 
-## Key concepts
-
-- **The outbox** is a table, `MessageOutbox`, in the service's own database. Sending adds a row to
-  it; the caller's `SaveChangesAsync` commits the row with the change, in one transaction. A
-  background dispatcher in each instance sends the row afterwards and deletes it once the broker has
-  accepted it.
-- **Nothing is sent without a save.** `SendAsync` neither sends nor saves. A change that rolls back
-  takes its messages with it.
-- **At least once.** A message can be sent more than once, always under the same identifier. A
-  receiver must treat a repeat as harmless.
-- **A destination** is a topic, another service's command queue, or `MessageOutbox.Local`, a
-  handler in the sending service itself.
-- **Set aside.** A failure that sending again can never fix leaves the row in the table with
-  `SetAsideAt` set, for someone to look at. Every other failure is retried until it clears.
-- **What a row holds** is the message, serialized: Data at Rest in the sending service's database.
-  A message carries identifiers and the minimum facts its receiver needs, never Vault Data,
-  Authentication Tokens, key material or other secrets, and the table must be readable only by the
-  service that owns it.
-
 ## Configuration
 
 `MessageOutboxOptions`, bound by the service however it binds options (for example from the
@@ -57,6 +38,25 @@ more. A message handled in the service itself never reaches a broker and has no 
 
 `SendOnCommit` suits a service whose readers expect a message's effect within moments of the change.
 It wakes only the instance that saved; the poll still runs as the backstop.
+
+## Key concepts
+
+- **The outbox** is a table, `MessageOutbox`, in the service's own database. Sending adds a row to
+  it; the caller's `SaveChangesAsync` commits the row with the change, in one transaction. A
+  background dispatcher in each instance sends the row afterwards and deletes it once the broker has
+  accepted it.
+- **Nothing is sent without a save.** `SendAsync` neither sends nor saves. A change that rolls back
+  takes its messages with it.
+- **At least once.** A message can be sent more than once, always under the same identifier. A
+  receiver must treat a repeat as harmless.
+- **A destination** is a topic, another service's command queue, or `MessageOutbox.Local`, a
+  handler in the sending service itself.
+- **Set aside.** A failure that sending again can never fix leaves the row in the table with
+  `SetAsideAt` set, for someone to look at. Every other failure is retried until it clears.
+- **What a row holds** is the message, serialized: Data at Rest in the sending service's database.
+  A message carries identifiers and the minimum facts its receiver needs, never Vault Data,
+  Authentication Tokens, key material or other secrets, and the table must be readable only by the
+  service that owns it.
 
 ## Usage
 
@@ -97,7 +97,9 @@ builder.Services.AddOutboxPublisher<OrganizationDeletedPayload, OrganizationDele
 builder.Services.AddOutboxCommandSender<SendMailPayload, SendMail, OrganizationDbContext>("mail.commands");
 ```
 
-A command sent before its queue exists waits in the outbox until it does.
+A command sent before its queue exists waits in the outbox until it does. On RabbitMQ, a service that
+checks its topology at startup (`VerifyTopologyAtStartup`, on by default) stops if the exchange of a
+queue it sends to is missing, so create the queue and its exchange before deploying its first sender.
 
 ### Send a message with a change
 
@@ -285,7 +287,7 @@ A late message whose destination and type this build has no route for is reporte
 destination and type, in the check and in a warning from the dispatcher: no instance of this build
 will ever claim it. This happens when a message type is removed, or moved to another outbox, while
 messages of it are still waiting. Register a route for them, or delete them if no build sends that
-type any more:
+type anymore:
 
 ```sql
 DELETE FROM MessageOutbox WHERE Destination = '…' AND MessageType = '…';
