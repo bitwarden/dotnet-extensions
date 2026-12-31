@@ -73,7 +73,7 @@ public static class MessageBrokerServiceCollectionExtensions
         ChainValidator<TPayload, TCeiling>.ThrowIfInvalid();
         ClaimTopicFamily<TPayload>(services, name);
         ClaimTopicSubscription<TPayload>(services, name, subscriptionName);
-        var subscriptionKey = $"{name}/{subscriptionName}";
+        var subscriptionKey = MessageBrokerKeys.Subscription(name, subscriptionName);
         var publisherKey = MessageBrokerKeys.Publisher<TPayload>(name);
 
         AddBrokerInfrastructure(services);
@@ -108,13 +108,13 @@ public static class MessageBrokerServiceCollectionExtensions
             {
                 return new BrokerSubscriber<TPayload, TCeiling>(
                     new AzureServiceBusReceiver(sp.GetRequiredService<AzureServiceBusConnection>(), name, subscriptionName, options.MaxLockRenewalDuration),
-                    name, serializer, metrics);
+                    name, serializer, metrics, subscriptionKey, sp.GetRequiredService<TopologyGate>());
             }
             if (!string.IsNullOrEmpty(options.RabbitUri))
             {
                 return new BrokerSubscriber<TPayload, TCeiling>(
                     new RabbitQueueReceiver(sp.GetRequiredService<RabbitConnection>(), RabbitQueueReceiver.SubscriptionQueueName(name, subscriptionName), name),
-                    name, serializer, metrics);
+                    name, serializer, metrics, subscriptionKey, sp.GetRequiredService<TopologyGate>());
             }
             return new ChannelSubscriber<TPayload, TCeiling>(sp.GetRequiredKeyedService<ChannelTopic<TPayload, TCeiling>>(publisherKey).GetOrAddSubscription(subscriptionName).Reader, name, metrics);
         });
@@ -168,7 +168,7 @@ public static class MessageBrokerServiceCollectionExtensions
         where TCeiling : Payload<TPayload>.ICeiling
         where TConsumer : class, IMessageConsumer<TPayload, TCeiling>
     {
-        var subscriptionKey = $"{name}/{subscriptionName}";
+        var subscriptionKey = MessageBrokerKeys.Subscription(name, subscriptionName);
         var publisherKey = MessageBrokerKeys.Publisher<TPayload>(name);
 
         services.AddSubscriber<TPayload, TCeiling>(name, subscriptionName);
@@ -212,7 +212,8 @@ public static class MessageBrokerServiceCollectionExtensions
                 sp.GetRequiredService<ILogger<ConsumerBackgroundService<TPayload, TCeiling, TConsumer>>>(),
                 subscriptionKey,
                 sp.GetRequiredService<IOptionsMonitor<ConsumerRetryOptions>>(),
-                sp.GetRequiredService<SubscriptionReadiness>()));
+                sp.GetRequiredService<SubscriptionReadiness>(),
+                sp.GetRequiredService<TopologyGate>()));
         AddSubscriptionHealthCheck(services);
         if (consumerIsNew)
         {
@@ -340,7 +341,8 @@ public static class MessageBrokerServiceCollectionExtensions
                 }
 
                 return new CommandQueueService(queueName, receiver, sp.GetServices<ICommandFamilyHandler>(),
-                    sp.GetRequiredService<ILogger<CommandQueueService>>(), sp.GetRequiredService<SubscriptionReadiness>());
+                    sp.GetRequiredService<ILogger<CommandQueueService>>(), sp.GetRequiredService<SubscriptionReadiness>(),
+                    sp.GetRequiredService<TopologyGate>());
             });
             services.AddSingleton<IHostedService>(sp => sp.GetRequiredKeyedService<CommandQueueService>(queueName));
             AddSubscriptionHealthCheck(services);
@@ -411,7 +413,9 @@ public static class MessageBrokerServiceCollectionExtensions
         services.AddOptions<MessagingOptions>().ValidateOnStart();
         AddRabbitInfrastructure(services);
         AddAzureServiceBusInfrastructure(services);
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, TopologyCheckService>());
+        services.AddBitwardenEnvironment();
+        services.TryAddSingleton<TopologyGate>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, TopologyStartupService>());
     }
 
     // One serializer per destination and family; MessageBrokerSerializerOptions stays scoped by

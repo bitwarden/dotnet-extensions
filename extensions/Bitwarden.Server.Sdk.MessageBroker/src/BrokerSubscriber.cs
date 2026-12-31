@@ -14,13 +14,18 @@ internal sealed class BrokerSubscriber<TPayload, TCeiling> : ISubscriber<TPayloa
     private readonly string _topicName;
     private readonly IMessageSerializer _serializer;
     private readonly MessageBrokerMetrics _metrics;
+    private readonly string _subscriptionKey;
+    private readonly TopologyGate _topology;
 
-    public BrokerSubscriber(IMessageReceiver receiver, string topicName, IMessageSerializer serializer, MessageBrokerMetrics metrics)
+    public BrokerSubscriber(
+        IMessageReceiver receiver, string topicName, IMessageSerializer serializer, MessageBrokerMetrics metrics, string subscriptionKey, TopologyGate topology)
     {
         _receiver = receiver;
         _topicName = topicName;
         _serializer = serializer;
         _metrics = metrics;
+        _subscriptionKey = subscriptionKey;
+        _topology = topology;
     }
 
     public IAsyncEnumerable<Envelope<TPayload, TCeiling>> SubscribeAsync(CancellationToken cancellationToken) =>
@@ -29,6 +34,8 @@ internal sealed class BrokerSubscriber<TPayload, TCeiling> : ISubscriber<TPayloa
     public async IAsyncEnumerable<Envelope<TPayload, TCeiling>> SubscribeAsync(
         Action onSubscribed, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
+        await _topology.WaitAsync(_subscriptionKey, cancellationToken);
+
         await foreach (var message in _receiver.ReceiveAsync(onSubscribed, cancellationToken))
         {
             // The broker's binding or filter should deliver only this family. If it is wrong, say so

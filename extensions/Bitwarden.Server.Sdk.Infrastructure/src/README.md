@@ -28,7 +28,7 @@ flowchart LR
 
     delegates --> resolve
     group -- "collecting" --> manifest["InfrastructureManifest<br/>(Bitwarden.Server.Sdk.Infrastructure.Testing)"]
-    group -- "running service" --> startup["Startup topology check<br/>(Bitwarden.Server.Sdk.MessageBroker)"]
+    group -- "running service" --> startup["Startup topology check or creation<br/>(Bitwarden.Server.Sdk.MessageBroker)"]
 ```
 
 ### Decisions
@@ -48,7 +48,7 @@ flowchart LR
 - Each `AddInfrastructureRequirement` call is a single `Configure<InfrastructureOptions>`
   registration. The configure delegates run only when something resolves `InfrastructureOptions`:
   a collector, or a library in a running service, as `Bitwarden.Server.Sdk.MessageBroker` does at
-  startup to check its broker's topology.
+  startup to check or create its broker's topology.
 - `InfrastructureOptions` is public so libraries can use the options pattern directly, for example
   `Configure<TDep>` to decide when the options are resolved whether a requirement exists.
 - This package defines no kinds. The library that needs the infrastructure owns its kinds and the
