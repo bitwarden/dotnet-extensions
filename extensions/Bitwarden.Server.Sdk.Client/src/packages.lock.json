@@ -20,6 +20,17 @@
         "resolved": "0.1.0",
         "contentHash": "AXddz0SIBU/9MOC121D0Dt9XTek/xk7auW0Vr6o/8H+gQ/NgkBG6MfYqBQ5NKVEuyN5TUPDEoLSmIZ+n9Ryosg=="
       },
+      "Bitwarden.Server.Sdk.Idempotency.Abstractions": {
+        "type": "Direct",
+        "requested": "[0.2.0, )",
+        "resolved": "0.2.0",
+        "contentHash": "A1eNa4u0rxisRIyjnjHSyeIzGE9OAbliaCrkMJWlbt3OEoWe+cAhcTMCFoQ7IFym8xCvBkzaz8EDuGrPN5hmhw==",
+        "dependencies": {
+          "Bitwarden.Server.Sdk.CryptoPrimitives": "0.3.0",
+          "Bitwarden.Server.Sdk.Resources.Caching.Abstractions": "0.1.0",
+          "Microsoft.Extensions.Hosting.Abstractions": "10.0.14"
+        }
+      },
       "Bitwarden.Server.Sdk.Sagas": {
         "type": "Direct",
         "requested": "[0.1.0, )",
@@ -73,6 +84,15 @@
         "requested": "[10.0.15, )",
         "resolved": "10.0.15",
         "contentHash": "u0WnRcZgBZYHlVFpbe/3Adpmb9rmNJ8/fmEwqc/xjB7fFppq+gfaLJd3Sdaw+J02zV0eP/T9dneQ3Dv5jWw6bw=="
+      },
+      "Bitwarden.Server.Sdk.Resources.Caching.Abstractions": {
+        "type": "Transitive",
+        "resolved": "0.1.0",
+        "contentHash": "NT8HCbEpIIashuIoLuSW4xngShuQu6O4aGIhR53nuXc7c9yQtI7PcKhHShSkCJRqGGMCWBmpYI5Jkbd4zN9UiQ==",
+        "dependencies": {
+          "Bitwarden.Server.Sdk.CryptoPrimitives": "0.1.0",
+          "Microsoft.Extensions.Configuration.Abstractions": "10.0.14"
+        }
       },
       "Microsoft.Extensions.Caching.Abstractions": {
         "type": "Transitive",
@@ -138,6 +158,26 @@
         "dependencies": {
           "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.14",
           "Microsoft.Extensions.Options": "10.0.14"
+        }
+      },
+      "Microsoft.Extensions.FileProviders.Abstractions": {
+        "type": "Transitive",
+        "resolved": "10.0.14",
+        "contentHash": "rAqf2Em2ZjLqNbcLJlboQnXNyJP604F960TsCKNiP00Ur6ExIc1mcwmNb8L2eTRT8RC8UKx/GjecoWcW2Sj7bw==",
+        "dependencies": {
+          "Microsoft.Extensions.Primitives": "10.0.14"
+        }
+      },
+      "Microsoft.Extensions.Hosting.Abstractions": {
+        "type": "Transitive",
+        "resolved": "10.0.14",
+        "contentHash": "p6NUEkmlaB+FujQZTtyNBKFULQO+Fj8SKuYdYHASQso+RkeYdFDPNsMM4mtOHqx1GZNQnZm/inmsqGkja/Dw2w==",
+        "dependencies": {
+          "Microsoft.Extensions.Configuration.Abstractions": "10.0.14",
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.14",
+          "Microsoft.Extensions.Diagnostics.Abstractions": "10.0.14",
+          "Microsoft.Extensions.FileProviders.Abstractions": "10.0.14",
+          "Microsoft.Extensions.Logging.Abstractions": "10.0.14"
         }
       },
       "Microsoft.Extensions.Logging": {
