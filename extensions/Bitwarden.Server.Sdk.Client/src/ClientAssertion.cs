@@ -40,35 +40,19 @@ public sealed class ClientAssertion : IDisposable
 
     private static readonly JsonWebTokenHandler Handler = new();
 
-    private readonly RSA? _rsa;
-    private readonly ECDsa? _ecdsa;
-    private readonly SigningCredentials _credentials;
+    private readonly JwtSigningKey _key;
 
-    private ClientAssertion(RSA? rsa, ECDsa? ecdsa)
-    {
-        _rsa = rsa;
-        _ecdsa = ecdsa;
-
-        SecurityKey key = ecdsa is not null ? new ECDsaSecurityKey(ecdsa) : new RsaSecurityKey(rsa!);
-        key.KeyId = Thumbprint(rsa, ecdsa);
-
-        // Each instance signs with its own factory, and caches nothing: the default factory caches a signer per key
-        // thumbprint, which would outlive this instance's key once it is disposed.
-        _credentials = new SigningCredentials(key, ecdsa is not null ? SecurityAlgorithms.EcdsaSha256 : SecurityAlgorithms.RsaSha256)
-        {
-            CryptoProviderFactory = new CryptoProviderFactory { CacheSignatureProviders = false },
-        };
-    }
+    private ClientAssertion(JwtSigningKey key) => _key = key;
 
     /// <summary>
     /// The JWS algorithm this key signs with: <c>ES256</c> or <c>RS256</c>.
     /// </summary>
-    public string Algorithm => _credentials.Algorithm;
+    public string Algorithm => _key.Algorithm;
 
     /// <summary>
     /// The key's RFC 7638 thumbprint, base64url: its <c>kid</c>.
     /// </summary>
-    public string KeyId => _credentials.Key.KeyId;
+    public string KeyId => _key.KeyId;
 
     /// <summary>
     /// Reads a private key.
@@ -91,61 +75,12 @@ public sealed class ClientAssertion : IDisposable
 
         try
         {
-            return FromPkcs8(bytes);
+            return new ClientAssertion(JwtSigningKey.FromPkcs8(bytes));
         }
         finally
         {
             CryptographicOperations.ZeroMemory(bytes);
         }
-    }
-
-    private static ClientAssertion FromPkcs8(byte[] bytes)
-    {
-        try
-        {
-            var ecdsa = ECDsa.Create();
-
-            try
-            {
-                ecdsa.ImportPkcs8PrivateKey(bytes, out _);
-
-                if (ecdsa.ExportParameters(includePrivateParameters: false).Curve.Oid.Value != ECCurve.NamedCurves.nistP256.Oid.Value)
-                {
-                    throw new FormatException("The client key is an elliptic curve key on a curve other than P-256.");
-                }
-
-                return new ClientAssertion(null, ecdsa);
-            }
-            catch
-            {
-                ecdsa.Dispose();
-                throw;
-            }
-        }
-        catch (CryptographicException)
-        {
-            // Not an elliptic curve key: RSA, or nothing.
-        }
-
-        var rsa = RSA.Create();
-
-        try
-        {
-            rsa.ImportPkcs8PrivateKey(bytes, out _);
-        }
-        catch (CryptographicException)
-        {
-            rsa.Dispose();
-            throw new FormatException("The client key is not a PKCS#8 P-256 or RSA private key.");
-        }
-
-        if (rsa.KeySize < 2048)
-        {
-            rsa.Dispose();
-            throw new FormatException("The client key is an RSA key of fewer than 2048 bits.");
-        }
-
-        return new ClientAssertion(rsa, null);
     }
 
     /// <summary>
@@ -174,8 +109,7 @@ public sealed class ClientAssertion : IDisposable
     /// <summary>
     /// The public half, base64 SubjectPublicKeyInfo: what the authorization server registers for the client.
     /// </summary>
-    public string PublicKey() =>
-        Convert.ToBase64String(_ecdsa?.ExportSubjectPublicKeyInfo() ?? _rsa!.ExportSubjectPublicKeyInfo());
+    public string PublicKey() => Convert.ToBase64String(_key.ExportPublicKey());
 
     /// <summary>
     /// Signs a new assertion.
@@ -204,31 +138,10 @@ public sealed class ClientAssertion : IDisposable
                 [JwtRegisteredClaimNames.Sub] = clientId,
                 [JwtRegisteredClaimNames.Jti] = Base64UrlEncoder.Encode(RandomNumberGenerator.GetBytes(32)),
             },
-            SigningCredentials = _credentials,
+            SigningCredentials = _key.Credentials,
         });
     }
 
     /// <inheritdoc />
-    public void Dispose()
-    {
-        _rsa?.Dispose();
-        _ecdsa?.Dispose();
-    }
-
-    /// <summary>
-    /// The key's RFC 7638 JWK thumbprint, base64url, computed from its public half only.
-    /// </summary>
-    private static string Thumbprint(RSA? rsa, ECDsa? ecdsa)
-    {
-        if (ecdsa is not null)
-        {
-            using var publicKey = ECDsa.Create(ecdsa.ExportParameters(includePrivateParameters: false));
-            return Thumbprint(new ECDsaSecurityKey(publicKey));
-        }
-
-        return Thumbprint(new RsaSecurityKey(rsa!.ExportParameters(includePrivateParameters: false)));
-    }
-
-    private static string Thumbprint(SecurityKey publicKey) =>
-        Base64UrlEncoder.Encode(JsonWebKeyConverter.ConvertFromSecurityKey(publicKey).ComputeJwkThumbprint());
+    public void Dispose() => _key.Dispose();
 }

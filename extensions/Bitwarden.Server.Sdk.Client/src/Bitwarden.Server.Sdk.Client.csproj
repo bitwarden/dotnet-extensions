@@ -22,6 +22,8 @@
     <PackageReference Include="Microsoft.Extensions.Http" Version="10.0.14" />
     <!-- Creates and signs client assertions. -->
     <PackageReference Include="Microsoft.IdentityModel.JsonWebTokens" Version="8.23.0" />
+    <!-- Reads which kind of key a PKCS#8 private key is. -->
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.13" />
   </ItemGroup>
 
   <ItemGroup>

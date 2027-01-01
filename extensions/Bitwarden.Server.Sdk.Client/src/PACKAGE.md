@@ -13,8 +13,9 @@ breaker per callee, and every failure turned into the exception it means.
 It depends on Bitwarden.Server.Sdk.Context, Bitwarden.Server.Sdk.Errors, Bitwarden.Server.Sdk.Http,
 Bitwarden.Server.Sdk.Idempotency.Abstractions, Bitwarden.Server.Sdk.Resources.Caching.Abstractions,
 Bitwarden.Server.Sdk.Sagas, Microsoft.Extensions.Http, Microsoft.IdentityModel.JsonWebTokens (signing client
-assertions) and StackExchange.Redis (cached reads). It needs an authorization server that issues client-credentials
-tokens with an `audience`, and RFC 8693 token exchange for context tokens.
+assertions), StackExchange.Redis (cached reads) and System.Security.Cryptography.Pkcs (reading the kind of a private
+key). It needs an authorization server that issues client-credentials tokens with an `audience`, and RFC 8693 token
+exchange for context tokens.
 
 ## Installing
 
