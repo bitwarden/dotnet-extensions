@@ -20,6 +20,21 @@ public static class MessageBrokerServiceCollectionExtensions
     public static IServiceCollection AddPublisher<TPayload, TCeiling>(this IServiceCollection services, string name)
         where TPayload : PayloadCeiling<TPayload, TCeiling>, IPayloadVariants<TPayload>, IPayloadWireName<TPayload>
         where TCeiling : Payload<TPayload>.ICeiling
+        => AddPublisherCore<TPayload, TCeiling>(services, name, MessageBrokerKeys.Publisher<TPayload>(name));
+
+    /// <summary>
+    /// As <see cref="AddPublisher{TPayload, TCeiling}"/>, under
+    /// <see cref="MessageBrokerKeys.DirectPublisher{TPayload}"/>'s key. For an outbox, which registers its
+    /// own publisher under the usual key.
+    /// </summary>
+    public static IServiceCollection AddDirectPublisher<TPayload, TCeiling>(this IServiceCollection services, string name)
+        where TPayload : PayloadCeiling<TPayload, TCeiling>, IPayloadVariants<TPayload>, IPayloadWireName<TPayload>
+        where TCeiling : Payload<TPayload>.ICeiling
+        => AddPublisherCore<TPayload, TCeiling>(services, name, MessageBrokerKeys.DirectPublisher<TPayload>(name));
+
+    private static IServiceCollection AddPublisherCore<TPayload, TCeiling>(IServiceCollection services, string name, string serviceKey)
+        where TPayload : PayloadCeiling<TPayload, TCeiling>, IPayloadVariants<TPayload>, IPayloadWireName<TPayload>
+        where TCeiling : Payload<TPayload>.ICeiling
     {
         // DI time enforcement of valid payload variant chain.
         ChainValidator<TPayload, TCeiling>.ThrowIfInvalid();
@@ -34,7 +49,7 @@ public static class MessageBrokerServiceCollectionExtensions
                 sp.GetServices<ChannelEscrowRegistration<TPayload, TCeiling>>(),
                 sp.GetRequiredService<MessageBrokerMetrics>(),
                 name));
-        services.TryAddKeyedSingleton<Publisher<TPayload, TCeiling>>(publisherKey, (sp, _) =>
+        services.TryAddKeyedSingleton<Publisher<TPayload, TCeiling>>(serviceKey, (sp, _) =>
         {
             var options = sp.GetRequiredService<IOptions<MessagingOptions>>().Value;
             var serializer = sp.GetRequiredKeyedService<IMessageSerializer>(publisherKey);
@@ -49,7 +64,7 @@ public static class MessageBrokerServiceCollectionExtensions
                     exchangeName: name, routingKey: TPayload.WireName, mandatory: false, serializer, metrics);
             }
             return new ChannelPublisher<TPayload, TCeiling>(sp.GetRequiredKeyedService<ChannelTopic<TPayload, TCeiling>>(publisherKey), name, metrics,
-                options.MaxDeliveryCount, sp.GetRequiredService<ILogger<ChannelPublisher<TPayload, TCeiling>>>());
+                options.MaxDeliveryCount, sp.GetRequiredService<ILogger<ChannelPublisher<TPayload, TCeiling>>>(), serializer);
         });
 
         MessagingRequirements.DeclarePublisher(services, name, TPayload.WireName);
@@ -244,6 +259,21 @@ public static class MessageBrokerServiceCollectionExtensions
     public static IServiceCollection AddCommandSender<TPayload, TCeiling>(this IServiceCollection services, string queueName)
         where TPayload : PayloadCeiling<TPayload, TCeiling>, IPayloadVariants<TPayload>, IPayloadWireName<TPayload>
         where TCeiling : Payload<TPayload>.ICeiling
+        => AddCommandSenderCore<TPayload, TCeiling>(services, queueName, MessageBrokerKeys.Publisher<TPayload>(queueName));
+
+    /// <summary>
+    /// As <see cref="AddCommandSender{TPayload, TCeiling}"/>, under
+    /// <see cref="MessageBrokerKeys.DirectPublisher{TPayload}"/>'s key. For an outbox, which registers its
+    /// own publisher under the usual key.
+    /// </summary>
+    public static IServiceCollection AddDirectCommandSender<TPayload, TCeiling>(this IServiceCollection services, string queueName)
+        where TPayload : PayloadCeiling<TPayload, TCeiling>, IPayloadVariants<TPayload>, IPayloadWireName<TPayload>
+        where TCeiling : Payload<TPayload>.ICeiling
+        => AddCommandSenderCore<TPayload, TCeiling>(services, queueName, MessageBrokerKeys.DirectPublisher<TPayload>(queueName));
+
+    private static IServiceCollection AddCommandSenderCore<TPayload, TCeiling>(IServiceCollection services, string queueName, string serviceKey)
+        where TPayload : PayloadCeiling<TPayload, TCeiling>, IPayloadVariants<TPayload>, IPayloadWireName<TPayload>
+        where TCeiling : Payload<TPayload>.ICeiling
     {
         ChainValidator<TPayload, TCeiling>.ThrowIfInvalid();
         ClaimTopicFamily<TPayload>(services, queueName);
@@ -252,7 +282,7 @@ public static class MessageBrokerServiceCollectionExtensions
         AddChannelCommandQueue(services, queueName);
 
         var key = MessageBrokerKeys.Publisher<TPayload>(queueName);
-        services.TryAddKeyedSingleton<Publisher<TPayload, TCeiling>>(key, (sp, _) =>
+        services.TryAddKeyedSingleton<Publisher<TPayload, TCeiling>>(serviceKey, (sp, _) =>
         {
             var options = sp.GetRequiredService<IOptions<MessagingOptions>>().Value;
             var serializer = sp.GetRequiredKeyedService<IMessageSerializer>(key);
@@ -436,6 +466,23 @@ public static class MessageBrokerServiceCollectionExtensions
         return string.IsNullOrEmpty(options.Value.RabbitUri)
             ? null
             : new RabbitTopology(services.GetRequiredService<RabbitConnection>(), options);
+    }
+
+    /// <summary>
+    /// Registers the <see cref="IMessageSerializer"/> for messages of type
+    /// <typeparamref name="TPayload"/> to <paramref name="destinationName"/>, under
+    /// <see cref="MessageBrokerKeys.Publisher{TPayload}"/>'s key. Publishers and command senders register
+    /// their own; this is for a destination without one, such as a message an outbox handles in process.
+    /// </summary>
+    /// <exception cref="AggregateException"><typeparamref name="TPayload"/>'s variants don't form a valid chain.</exception>
+    public static IServiceCollection AddMessageSerializer<TPayload, TCeiling>(this IServiceCollection services, string destinationName)
+        where TPayload : PayloadCeiling<TPayload, TCeiling>, IPayloadVariants<TPayload>, IPayloadWireName<TPayload>
+        where TCeiling : Payload<TPayload>.ICeiling
+    {
+        ChainValidator<TPayload, TCeiling>.ThrowIfInvalid();
+        services.AddOptions();
+        AddFamilySerializer<TPayload>(services, destinationName);
+        return services;
     }
 
     // One serializer per destination and family; MessageBrokerSerializerOptions stays scoped by

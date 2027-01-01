@@ -30,6 +30,39 @@ public abstract class Publisher<TPayload, TCeiling>
         CancellationToken cancellationToken);
 
     /// <summary>
+    /// Sends <paramref name="body"/>, a message this family's <see cref="IMessageSerializer"/> already
+    /// serialized, to the broker exactly as given. For an outbox: publish everything else with
+    /// <see cref="Publish"/>. An in-memory topic carries objects, not bytes: it decodes the body, so it
+    /// drops a version this build doesn't know and throws on a body it can't read.
+    /// </summary>
+    /// <param name="body">The serialized message.</param>
+    /// <param name="messageId">The message's identifier, the same each time the message is sent.</param>
+    /// <param name="cancellationToken">Cancels the send.</param>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="messageId"/> isn't a valid message identifier.
+    /// </exception>
+    /// <exception cref="BrokerUnavailableException">
+    /// The broker can't be reached, or refused the message for a reason a retry could fix. For any other
+    /// failure, <see cref="SendFailures.IsPermanent"/> says whether sending again is known to be useless.
+    /// </exception>
+    /// <exception cref="NotSupportedException">This publisher can't send a serialized message.</exception>
+    public Task SendRawAsync(ReadOnlyMemory<byte> body, string messageId, CancellationToken cancellationToken = default)
+    {
+        PublisherExtensions.ThrowIfInvalidMessageId(messageId);
+        return SendRawCoreAsync(body, messageId, cancellationToken);
+    }
+
+    /// <summary>
+    /// Sends <paramref name="body"/> for <see cref="SendRawAsync"/>, which has validated
+    /// <paramref name="messageId"/>. A derivation that doesn't override it refuses the message.
+    /// </summary>
+    /// <param name="body">The serialized message.</param>
+    /// <param name="messageId">The message's identifier.</param>
+    /// <param name="cancellationToken">Cancels the send.</param>
+    protected internal virtual Task SendRawCoreAsync(ReadOnlyMemory<byte> body, string messageId, CancellationToken cancellationToken) =>
+        throw new NotSupportedException($"{GetType().Name} can't send a serialized message.");
+
+    /// <summary>
     /// Begins a publish from <paramref name="ceiling"/>. Chain
     /// <see cref="PublisherExtensions.With"/> once per assisted downcast and finish with one of
     /// the <see cref="PublisherExtensions"/> <c>SendAsync</c> overloads.
@@ -47,7 +80,11 @@ public abstract class Publisher<TPayload, TCeiling>
     {
         internal List<Payload<TPayload>.IVariant> Accumulated { get; }
         internal TCurrent Current { get; }
-        internal Publisher<TPayload, TCeiling> Publisher { get; }
+
+        /// <summary>
+        /// The publisher the message will be sent through.
+        /// </summary>
+        public Publisher<TPayload, TCeiling> Publisher { get; }
 
         internal PublishBuilder(
             List<Payload<TPayload>.IVariant> accumulated,
@@ -86,10 +123,11 @@ public static class PublisherExtensions
         where TTo : Payload<TPayload>.IVariant
         where TAssist : Payload<TPayload>.IAssist<TFrom, TTo, TAssist>
     {
-        var blocked = builder.Current.DescendToBlocked(builder.Accumulated);
+        List<Payload<TPayload>.IVariant> accumulated = [.. builder.Accumulated];
+        var blocked = builder.Current.DescendToBlocked(accumulated);
         var next = assist.Descend(blocked);
-        builder.Accumulated.Add(next);
-        return new(builder.Accumulated, next, builder.Publisher);
+        accumulated.Add(next);
+        return new(accumulated, next, builder.Publisher);
     }
 
     /// <summary>
@@ -127,6 +165,34 @@ public static class PublisherExtensions
         where TCeiling : Payload<TPayload>.ICeiling
         where TCurrent : Payload<TPayload>.IReachesFloor
     {
+        ThrowIfInvalidMessageId(messageId);
+        return builder.Publisher.SendAsync(builder.ToVariants(), messageId, cancellationToken);
+    }
+
+    /// <summary>
+    /// Finalizes the chain and returns every version of the message, ceiling first, without sending
+    /// it. Only compiles once every assisted downcast has been crossed.
+    /// </summary>
+    public static IReadOnlyList<Payload<TPayload>.IVariant> ToVariants<TPayload, TCeiling, TCurrent>(
+        this Publisher<TPayload, TCeiling>.PublishBuilder<TCurrent> builder)
+        where TPayload : PayloadCeiling<TPayload, TCeiling>, IPayloadVariants<TPayload>
+        where TCeiling : Payload<TPayload>.ICeiling
+        where TCurrent : Payload<TPayload>.IReachesFloor
+    {
+        List<Payload<TPayload>.IVariant> variants = [.. builder.Accumulated];
+        builder.Current.DescendToFloor(variants);
+        return variants;
+    }
+
+    /// <summary>
+    /// Throws if <paramref name="messageId"/> isn't an identifier every transport accepts.
+    /// </summary>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="messageId"/> is empty, whitespace, longer than <see cref="MaxMessageIdLength"/>,
+    /// or not ASCII.
+    /// </exception>
+    public static void ThrowIfInvalidMessageId(string messageId)
+    {
         ArgumentException.ThrowIfNullOrWhiteSpace(messageId);
         if (messageId.Length > MaxMessageIdLength)
         {
@@ -138,8 +204,5 @@ public static class PublisherExtensions
         {
             throw new ArgumentException("A message identifier must be ASCII.", nameof(messageId));
         }
-
-        builder.Current.DescendToFloor(builder.Accumulated);
-        return builder.Publisher.SendAsync(builder.Accumulated, messageId, cancellationToken);
     }
 }

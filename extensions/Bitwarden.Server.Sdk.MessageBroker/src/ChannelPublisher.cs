@@ -14,19 +14,22 @@ internal sealed class ChannelPublisher<TPayload, TCeiling> : Publisher<TPayload,
     private readonly MessageBrokerMetrics _metrics;
     private readonly int _maxDeliveryCount;
     private readonly ILogger<ChannelPublisher<TPayload, TCeiling>> _logger;
+    private readonly IMessageSerializer _serializer;
 
     public ChannelPublisher(
         ChannelTopic<TPayload, TCeiling> topic,
         string topicName,
         MessageBrokerMetrics metrics,
         int maxDeliveryCount,
-        ILogger<ChannelPublisher<TPayload, TCeiling>> logger)
+        ILogger<ChannelPublisher<TPayload, TCeiling>> logger,
+        IMessageSerializer serializer)
     {
         _topic = topic;
         _topicName = topicName;
         _metrics = metrics;
         _maxDeliveryCount = maxDeliveryCount;
         _logger = logger;
+        _serializer = serializer;
     }
 
     protected internal override async Task SendAsync(
@@ -48,4 +51,8 @@ internal sealed class ChannelPublisher<TPayload, TCeiling> : Publisher<TPayload,
         // Producer span closes here. Each subscriber group received its own consumer span
         // (started above in the factory) that lives until the envelope is settled.
     }
+
+    // The in-memory topic delivers objects, not bytes, so the body is decoded here.
+    protected internal override Task SendRawCoreAsync(ReadOnlyMemory<byte> body, string messageId, CancellationToken cancellationToken) =>
+        SendAsync(_serializer.DeserializeVariants<TPayload>(body.Span), messageId, cancellationToken);
 }

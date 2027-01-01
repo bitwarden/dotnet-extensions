@@ -76,6 +76,22 @@ based on `MessagingOptions`:
 
 Setting both raises `OptionsValidationException` at startup via `MessagingOptionsValidator`.
 
+### What an outbox uses
+
+These members are public for a package that stores messages and sends them later, which is what
+`Bitwarden.Server.Sdk.MessageBroker.Sender` does. The two packages are released separately and share no
+internals, so removing or changing one of these is a breaking change.
+
+- `AddDirectCommandSender`, `AddDirectPublisher` and `MessageBrokerKeys.DirectPublisher`: the publisher that
+  sends straight to the broker, leaving the usual key to the outbox's own.
+- `AddMessageSerializer`: a serializer for a destination that has no publisher.
+- `PublishBuilder.Publisher` and `ToVariants`: what a finished `Publish` chain would send, and through what.
+- `PublisherExtensions.ThrowIfInvalidMessageId`: the check every send makes.
+- `SendFailures.IsPermanent`: whether sending again is known not to help. It recognizes only Azure Service
+  Bus's refusal of a message that is too large.
+- `SendRawAsync`: sends a stored message as written. Decoding it first would drop any version the
+  sending build doesn't know. An in-memory topic carries objects, so it does decode the message.
+
 ## RabbitMQ topology
 
 A service creates its RabbitMQ topology as it starts when `AutoProvisionTopology` is on (unset, when it is

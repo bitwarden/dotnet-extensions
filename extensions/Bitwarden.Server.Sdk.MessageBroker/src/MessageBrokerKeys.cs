@@ -34,4 +34,13 @@ public static class MessageBrokerKeys
     /// The key of a topic subscription's subscriber, consumer and readiness.
     /// </summary>
     internal static string Subscription(string topic, string subscription) => $"{topic}/{subscription}";
+
+    /// <summary>
+    /// Returns the service key under which <c>AddDirectPublisher</c> and <c>AddDirectCommandSender</c>
+    /// register the publisher that sends straight to the broker. Only an outbox resolves it: a message
+    /// sent through it doesn't wait for the caller's change to commit.
+    /// </summary>
+    public static string DirectPublisher<TPayload>(string destination)
+        where TPayload : IPayloadWireName<TPayload>
+        => $"direct:{Publisher<TPayload>(destination)}";
 }
