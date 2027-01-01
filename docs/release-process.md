@@ -37,6 +37,19 @@ transitions will happen. It's likely enough even for a very important package to
 beta versions before a full release. A lot of packages can likely skip the prerelease process
 altogether.
 
+## Choosing the version
+
+Pick the bump from what the change does to the package's public API and behavior:
+
+- **Breaking change** (a removed or changed public member, or a commit marked `feat!` or
+  `BREAKING CHANGE`): a major version at 1.0 or above, which needs a manual `VersionPrefix` bump
+  first (see [Manual version bumps](#manual-version-bumps)). Below 1.0, a breaking change is a minor
+  version.
+- **New feature or other additive change:** a minor version, started from `main`.
+- **Fix, or dependency and build changes only:** a patch version. Backport the change to the
+  package's `release/[Package]/X.Y` branch (see [Backporting](#backporting)) and run `release.yml`
+  there.
+
 ## Backporting
 
 One giant benefit of this release process is the easy ability to support multiple versions of your
@@ -64,3 +77,13 @@ package ID to the workflow input in `start-release.yml`.
 
 Last, add a `src/PACKAGE.md` for engineers using the package, which is packed as its NuGet
 readme, and a `src/README.md` for engineers changing it.
+
+## Troubleshooting
+
+- `start-release.yml` can't create the release branch while the latest commit on `main` is still
+  running "Run tests". The cut-release-branch run fails with `GH013 ... Required status check`. Wait
+  for the tests to pass, then run it again.
+- Merge the previous release's version bump PR before starting the next release; until it merges, a
+  release cuts the old version again.
+- If the bump-version job fails at "Trigger protected branch update", rerun the failed job once.
+- nuget.org can take 25 minutes or more to index a new version.
