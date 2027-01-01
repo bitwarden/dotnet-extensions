@@ -217,7 +217,26 @@ internal static class RequestParameters
             return Make(ParameterKind.Ignored, name);
         }
 
+        // The framework binds such a type from the route or query, never from the body.
+        if (ParsesFromText(type))
+        {
+            return null;
+        }
+
         return Make(ParameterKind.Body, name, required: !IsNullable(parameter));
+    }
+
+    /// <summary>
+    /// Whether the framework binds the type by parsing a route or query value's text.
+    /// </summary>
+    private static bool ParsesFromText(Type type)
+    {
+        var underlying = Nullable.GetUnderlyingType(type) ?? type;
+        var parsed = underlying.MakeByRefType();
+
+        return underlying == typeof(Uri)
+            || underlying.GetMethod("TryParse", BindingFlags.Public | BindingFlags.Static, [typeof(string), parsed]) is not null
+            || underlying.GetMethod("TryParse", BindingFlags.Public | BindingFlags.Static, [typeof(string), typeof(IFormatProvider), parsed]) is not null;
     }
 
     /// <summary>
