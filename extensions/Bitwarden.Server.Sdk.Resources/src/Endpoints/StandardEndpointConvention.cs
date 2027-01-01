@@ -3,6 +3,7 @@ using System.Reflection;
 using Bitwarden.Server.Sdk.Authorization;
 using Bitwarden.Server.Sdk.Context;
 using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Metadata;
@@ -72,6 +73,14 @@ internal static class StandardEndpointConvention
             var inherited = declaring.GetCustomAttributes(inherit: true)
                 .Where(attribute => attribute.GetType().Namespace != "System.Runtime.CompilerServices")
                 .ToArray();
+
+            // The authorization middleware would skip the requirement settled below for every operation in the class.
+            if (inherited.OfType<IAllowAnonymous>().Any())
+            {
+                throw new InvalidOperationException(
+                    $"'{name}' is in a class marked [AllowAnonymous], which would open every operation in it. "
+                    + "Declare [Authorization(Anonymous = true)] on each operation that is open to anybody.");
+            }
 
             for (var attributeIndex = inherited.Length - 1; attributeIndex >= 0; attributeIndex--)
             {
