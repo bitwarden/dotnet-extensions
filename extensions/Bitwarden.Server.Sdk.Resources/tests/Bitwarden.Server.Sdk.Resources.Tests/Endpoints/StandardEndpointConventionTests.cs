@@ -2,6 +2,7 @@ using System.Reflection;
 using Bitwarden.Server.Sdk.Authorization;
 using Bitwarden.Server.Sdk.Resources.Endpoints;
 using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Metadata;
@@ -281,6 +282,32 @@ public sealed class StandardEndpointConventionTests
         Assert.Null(StandardEndpointConvention.ResponseType(returnType));
     }
 
+    [Fact]
+    public void Apply_ClassMarkedAllowAnonymous_Refused()
+    {
+        var endpoint = EndpointFor(typeof(OpenToAnybody).GetMethod(nameof(OpenToAnybody.Read))!);
+
+        var actual = Assert.Throws<InvalidOperationException>(() => StandardEndpointConvention.Apply(endpoint));
+
+        Assert.Equal(
+            "'OpenToAnybody.Read' is in a class marked [AllowAnonymous], which would open every operation in it. "
+            + "Declare [Authorization(Anonymous = true)] on each operation that is open to anybody.",
+            actual.Message);
+    }
+
+    [Fact]
+    public void Apply_OperationDeclaredAnonymous_OpensOnlyThatOperation()
+    {
+        var open = EndpointFor(typeof(OneOpenOperation).GetMethod(nameof(OneOpenOperation.Open))!);
+        var scoped = EndpointFor(typeof(OneOpenOperation).GetMethod(nameof(OneOpenOperation.Scoped))!);
+
+        StandardEndpointConvention.Apply(open);
+        StandardEndpointConvention.Apply(scoped);
+
+        Assert.Contains(open.Metadata, item => item is IAllowAnonymous);
+        Assert.DoesNotContain(scoped.Metadata, item => item is IAllowAnonymous);
+    }
+
     private static MethodInfo Method(string name) => typeof(Handlers).GetMethod(name)!;
 
     private static Delegate Runtime(Delegate handler) => handler;
@@ -329,6 +356,17 @@ public sealed class StandardEndpointConventionTests
         return endpoint;
     }
 
+    private static RouteEndpointBuilder EndpointFor(MethodInfo method)
+    {
+        var endpoint = new RouteEndpointBuilder(_ => Task.CompletedTask, RoutePatternFactory.Parse("api/v1/widgets"), 0)
+        {
+            ApplicationServices = new ServiceCollection().AddOptions().BuildServiceProvider(),
+        };
+        endpoint.Metadata.Add(method);
+
+        return endpoint;
+    }
+
     private static ServiceProvider Services(AuthorizationDefaults? defaults = null, StandardEndpointProblems? problems = null)
     {
         var services = new ServiceCollection().AddOptions();
@@ -372,5 +410,21 @@ public sealed class StandardEndpointConventionTests
 
         [StandardCreate]
         public static string Upload([FromForm] GadgetForm form) => form.Label ?? string.Empty;
+    }
+
+    [AllowAnonymous]
+    [Authorization(Scope = "widgets.read")]
+    private static class OpenToAnybody
+    {
+        public static string Read() => "widgets";
+    }
+
+    [Authorization(Scope = "widgets.read")]
+    private static class OneOpenOperation
+    {
+        [Authorization(Anonymous = true)]
+        public static string Open() => "widgets";
+
+        public static string Scoped() => "widgets";
     }
 }
