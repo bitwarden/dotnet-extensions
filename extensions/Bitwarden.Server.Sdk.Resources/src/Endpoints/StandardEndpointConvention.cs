@@ -15,11 +15,21 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Bitwarden.Server.Sdk.Resources.Endpoints;
 
 /// <summary>
-/// Configures an endpoint mapped with <c>StandardEndpointExtensions.WithStandards{TBuilder}</c>: its OpenAPI metadata,
-/// success status, authorization and body check.
+/// Configures an endpoint mapped with <see cref="StandardEndpointExtensions.WithStandards{TBuilder}"/>: its OpenAPI
+/// metadata, success status, authorization, body check and standard filter.
 /// </summary>
 internal static class StandardEndpointConvention
 {
+    private static readonly MethodInfo PlatformFilter = typeof(StandardEndpointFilter).GetMethod(nameof(StandardEndpointFilter.Create))!;
+
+    // The framework keeps this type internal. If it is renamed, this is null and the filter counts as one of the endpoint's own.
+    private static readonly MethodInfo? ValidationFilter = typeof(RouteHandlerBuilder).Assembly
+        .GetType("Microsoft.AspNetCore.Http.Validation.ValidationEndpointFilterFactory")
+        ?.GetMethod(
+            "Create",
+            BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static,
+            [typeof(EndpointFilterFactoryContext), typeof(EndpointFilterDelegate)]);
+
     /// <summary>
     /// Configures the endpoint, reporting a declaration it refuses to <see cref="StandardEndpointProblems"/>.
     /// </summary>
@@ -28,14 +38,29 @@ internal static class StandardEndpointConvention
     /// </exception>
     public static void Apply(EndpointBuilder endpoint)
     {
+        var services = endpoint.ApplicationServices;
+        var problems = services.GetService<StandardEndpointProblems>();
+
         if (endpoint.Metadata.OfType<MethodInfo>().LastOrDefault() is not { } method)
         {
+            var refusal = WithoutHandler((endpoint as RouteEndpointBuilder)?.RoutePattern.RawText);
+
+            if (problems is null)
+            {
+                throw new InvalidOperationException(refusal);
+            }
+
+            endpoint.Metadata.Add(StandardEndpointMetadata.Instance);
+            endpoint.RequestDelegate = _ => throw new InvalidOperationException(refusal);
+
             return;
         }
 
-        var services = endpoint.ApplicationServices;
-        var problems = services.GetService<StandardEndpointProblems>();
         var name = NameOf(method);
+
+        // WithStandards adds this convention with Finally, so every filter of the endpoint and its groups is here.
+        var filterCount = endpoint.FilterFactories.Count(factory => !IsPlatforms(factory.Method, endpoint));
+        endpoint.Metadata.Add(new EndpointFilters(filterCount));
 
         try
         {
@@ -44,6 +69,9 @@ internal static class StandardEndpointConvention
         catch (InvalidOperationException refused) when (problems is not null)
         {
             problems.Add(method, refused.Message);
+
+            // Its authorization may not have been applied, so it must not run in a host that never calls RequireStandards.
+            endpoint.RequestDelegate = _ => throw new InvalidOperationException(refused.Message);
         }
     }
 
@@ -51,6 +79,20 @@ internal static class StandardEndpointConvention
     /// The name error messages give an operation: its class and method.
     /// </summary>
     public static string NameOf(MethodInfo method) => $"{method.DeclaringType?.Name}.{method.Name}";
+
+    /// <summary>
+    /// The problem with a standard endpoint whose handler is unknown.
+    /// </summary>
+    public static string WithoutHandler(string? route) =>
+        $"'/{route?.Trim('/')}' is mapped with a RequestDelegate, so the authorization and other attributes on its handler cannot be "
+        + "read. C# makes one of a handler that takes only an HttpContext: cast that handler to Delegate where it is mapped. Map an "
+        + "endpoint the framework provides, such as a health check, outside the group mapped WithStandards().";
+
+    /// <summary>
+    /// The handler's standard operation attribute, or null when it has none.
+    /// </summary>
+    internal static IStandardOperation? OperationOf(MethodInfo method) =>
+        method.GetCustomAttributes(inherit: true).OfType<IStandardOperation>().FirstOrDefault();
 
     /// <summary>
     /// The type sent to the caller, or null when none is known.
@@ -88,7 +130,7 @@ internal static class StandardEndpointConvention
             }
         }
 
-        var standard = method.GetCustomAttributes(inherit: true).OfType<IStandardOperation>().FirstOrDefault();
+        var standard = OperationOf(method);
         var route = (endpoint as RouteEndpointBuilder)?.RoutePattern.RawText;
 
         if (standard is not null)
@@ -222,4 +264,11 @@ internal static class StandardEndpointConvention
             defaults,
             reads));
     }
+
+    /// <summary>
+    /// Whether a filter is the standard one, or the framework's validation filter on an endpoint that turns it off.
+    /// </summary>
+    private static bool IsPlatforms(MethodInfo factory, EndpointBuilder endpoint) =>
+        factory == PlatformFilter
+        || (factory == ValidationFilter && endpoint.Metadata.OfType<IDisableValidationMetadata>().Any());
 }

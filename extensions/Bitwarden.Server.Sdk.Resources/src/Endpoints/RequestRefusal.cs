@@ -201,6 +201,30 @@ internal static class RequestRefusal
     }
 
     /// <summary>
+    /// A form model with none of its fields set.
+    /// </summary>
+    public static object EmptyModel(Type model)
+    {
+        // A positional record has no parameterless constructor.
+        var parameters = model.GetConstructors()
+            .Select(constructor => constructor.GetParameters())
+            .MinBy(parameters => parameters.Length) ?? [];
+
+        return Activator.CreateInstance(model, [.. parameters.Select(parameter =>
+            parameter.HasDefaultValue ? DefaultOf(parameter)
+            : parameter.ParameterType.IsValueType ? Activator.CreateInstance(parameter.ParameterType)
+            : null)])!;
+    }
+
+    /// <summary>
+    /// The parameter's default value. Reflection gives a nullable enumeration's as its underlying number.
+    /// </summary>
+    private static object? DefaultOf(ParameterInfo parameter) =>
+        parameter.DefaultValue is { } value && Nullable.GetUnderlyingType(parameter.ParameterType) is { IsEnum: true } enumeration
+            ? Enum.ToObject(enumeration, value)
+            : parameter.DefaultValue;
+
+    /// <summary>
     /// Sets a form model's members from the fields their <c>[FromForm(Name = …)]</c> names, which the framework
     /// ignores.
     /// </summary>
