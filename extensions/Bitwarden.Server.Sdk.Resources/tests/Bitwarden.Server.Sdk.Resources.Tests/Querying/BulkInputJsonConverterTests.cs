@@ -47,6 +47,25 @@ public sealed class BulkInputJsonConverterTests
         Assert.Equal(3, JsonSerializer.Deserialize<BulkInput<int>>("3", JsonSerializerOptions.Web)!.Every);
     }
 
+    [Theory]
+    [InlineData("""{ "folder": 5 }""", "$.data.folder")]
+    [InlineData("""[{ "folder": "f" }, { "folder": 5 }]""", "$.data[1].folder")]
+    public void Read_UnreadableValue_PathStartsAtTheRequest(string json, string path)
+    {
+        var actual = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<BulkInput<Move>>(json, JsonSerializerOptions.Web));
+
+        Assert.Equal(path, actual.Path);
+    }
+
+    [Fact]
+    public void Read_FailureWhoseMessageNamesNoPath_MessageKept()
+    {
+        var actual = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<BulkInput<Strict>>("{}", JsonSerializerOptions.Web));
+
+        Assert.Equal(
+            $"JSON deserialization for type '{typeof(Strict)}' was missing required properties including: 'folder'.", actual.Message);
+    }
+
     [Fact]
     public void Write_Every_IsTheObject()
     {
@@ -64,4 +83,9 @@ public sealed class BulkInputJsonConverterTests
     }
 
     public sealed record Move(string Folder);
+
+    public sealed class Strict
+    {
+        public required string Folder { get; init; }
+    }
 }

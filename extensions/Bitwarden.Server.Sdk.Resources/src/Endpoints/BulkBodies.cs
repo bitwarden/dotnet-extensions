@@ -19,4 +19,11 @@ internal static class BulkBodies
     /// <param name="type">The type.</param>
     public static bool Contains(Type type) =>
         type.IsGenericType && Definitions.Contains(type.GetGenericTypeDefinition());
+
+    /// <summary>
+    /// Returns true when the type is a bulk action whose <c>data</c> is plain input rather than a resource.
+    /// </summary>
+    /// <param name="type">The type.</param>
+    public static bool HasPlainData(Type type) =>
+        type.IsGenericType && type.GetGenericTypeDefinition() == typeof(BulkAction<,>);
 }

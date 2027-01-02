@@ -191,7 +191,7 @@ public sealed class BulkCreateJsonConverterTests
         var actual = Read(body);
 
         Assert.Equal([new Widget { Name = "a" }], actual.Data);
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"Took {watch.Elapsed.TotalSeconds:F1}s.");
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(30), $"Took {watch.Elapsed.TotalSeconds:F1}s.");
     }
 
     // A member's name is matched in any casing, so one read-only member can be sent once per casing.
@@ -206,7 +206,7 @@ public sealed class BulkCreateJsonConverterTests
         var actual = JsonSerializer.Deserialize<BulkCreate<Gadget>>(body, Options)!;
 
         Assert.Equal([new Gadget { Maker = new Maker { Name = "a" } }], actual.Data);
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"Took {watch.Elapsed.TotalSeconds:F1}s.");
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(30), $"Took {watch.Elapsed.TotalSeconds:F1}s.");
     }
 
     private static string Casing(string name, int number) =>

@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using System.Reflection;
 using Bitwarden.Server.Sdk.Resources.Endpoints;
 
@@ -25,6 +26,14 @@ public sealed class RequestParameterTests
         Assert.Equal("value", Of(Method.ReturnParameter, "value").DisplayName);
     }
 
+    [Fact]
+    public void Validators_RequiredDeclaredAfterAnotherRule_First()
+    {
+        var actual = Of(Method.GetParameters()[4], "code").Validators;
+
+        Assert.Equal([typeof(RequiredAttribute), typeof(MinLengthAttribute)], actual.Select(validator => validator.GetType()));
+    }
+
     private static RequestParameter Of(ParameterInfo info, string modelName) =>
         new(0, info, ParameterKind.Simple, modelName, ValuePlace.Query, Required: false);
 
@@ -32,6 +41,7 @@ public sealed class RequestParameterTests
         int count,
         int? limit,
         string? name,
-        [System.ComponentModel.DataAnnotations.Range(1, 10)][System.ComponentModel.DataAnnotations.Display(Name = "Page size")] int size) =>
-        count + (limit ?? 0) + (name?.Length ?? 0) + size;
+        [Range(1, 10)][Display(Name = "Page size")] int size,
+        [MinLength(3)][Required] string code) =>
+        count + (limit ?? 0) + (name?.Length ?? 0) + size + code.Length;
 }

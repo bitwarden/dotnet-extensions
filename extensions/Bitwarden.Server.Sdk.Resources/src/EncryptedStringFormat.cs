@@ -1,16 +1,15 @@
 using System.Buffers.Text;
 
-namespace Bitwarden.Server.Sdk.Common;
+namespace Bitwarden.Server.Sdk.Resources;
 
 /// <summary>
-/// Whether a string is shaped like an encrypted string: a known encryption type, the pieces that type
-/// calls for, and padded base64 in each.
+/// Checks that a string has a symmetric encryption type, the pieces that type calls for, and padded base64 in each.
 /// </summary>
 /// <remarks>
-/// <c>{type}.{piece}|{piece}…</c>, with the pieces the type calls for: an AES IV decodes to 16 bytes
-/// and an HMAC-SHA256 MAC to 32. Only the shape is checked. Nothing is decoded or decrypted.
+/// A port of the server's <c>Bit.Core.Utilities.EncryptedStringAttribute</c>, which must accept exactly what the
+/// server accepts. Nothing is decrypted.
 /// </remarks>
-public static class EncryptedStringFormat
+internal sealed class EncryptedStringFormat : IEncryptedStringFormat
 {
     private const int IvBytes = 16;
     private const int MacBytes = 32;
@@ -18,14 +17,14 @@ public static class EncryptedStringFormat
 
     private const string Base64Chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
-    /// <summary>
-    /// The encryption types an encrypted string may name, by name and number.
-    /// </summary>
+    // An encrypted string may name its type by name or by number.
     private enum EncryptionType : byte
     {
         AesCbc256_B64 = 0,
         AesCbc256_HmacSha256_B64 = 2,
         CoseEncrypt0B64 = 7,
+
+        // Refused, but named because names joined by a comma combine their numbers: 3 | 4 is 7.
         Rsa2048_OaepSha256_B64 = 3,
         Rsa2048_OaepSha1_B64 = 4,
         Rsa2048_OaepSha256_HmacSha256_B64 = 5,
@@ -37,27 +36,19 @@ public static class EncryptedStringFormat
     /// </summary>
     private static readonly Dictionary<EncryptionType, int[]> Pieces = new()
     {
-        [EncryptionType.AesCbc256_B64] = [IvBytes, AnyLength], // iv|ct
-        [EncryptionType.AesCbc256_HmacSha256_B64] = [IvBytes, AnyLength, MacBytes], // iv|ct|mac
-        [EncryptionType.CoseEncrypt0B64] = [AnyLength], // COSE bytes
-        [EncryptionType.Rsa2048_OaepSha256_B64] = [AnyLength], // rsaCt
-        [EncryptionType.Rsa2048_OaepSha1_B64] = [AnyLength], // rsaCt
-        [EncryptionType.Rsa2048_OaepSha256_HmacSha256_B64] = [AnyLength, AnyLength], // rsaCt|mac
-        [EncryptionType.Rsa2048_OaepSha1_HmacSha256_B64] = [AnyLength, AnyLength], // rsaCt|mac
+        [EncryptionType.AesCbc256_B64] = [IvBytes, AnyLength],
+        [EncryptionType.AesCbc256_HmacSha256_B64] = [IvBytes, AnyLength, MacBytes],
+        [EncryptionType.CoseEncrypt0B64] = [AnyLength],
     };
 
-    /// <summary>
-    /// Whether <paramref name="value"/> is shaped like an encrypted string.
-    /// </summary>
-    /// <param name="value">The value.</param>
-    /// <returns>Whether it is; false for anything that is not, never an exception.</returns>
-    public static bool IsWellFormed(string value) => IsWellFormedCore(value);
+    /// <inheritdoc />
+    public bool IsWellFormed(string value) => IsWellFormedCore(value);
 
     private static bool IsWellFormedCore(ReadOnlySpan<char> value)
     {
         if (!TrySplitBy(value, '.', out var header, out var rest))
         {
-            // No header: the legacy forms without a type, told apart by how many pieces there are.
+            // With no type, a value is a legacy form, told apart by its number of pieces.
             return ValidatePieces(rest, rest.Count('|') == 2
                 ? Pieces[EncryptionType.AesCbc256_HmacSha256_B64]
                 : Pieces[EncryptionType.AesCbc256_B64]);
@@ -96,9 +87,6 @@ public static class EncryptedStringFormat
     private static bool IsValidPiece(ReadOnlySpan<char> piece, int length) =>
         !piece.IsEmpty && IsValidBase64Permissive(piece) && (length == AnyLength || DecodedLength(piece) == length);
 
-    /// <summary>
-    /// How many bytes a valid base64 piece decodes to.
-    /// </summary>
     private static int DecodedLength(ReadOnlySpan<char> piece)
     {
         var padding = piece[^1] == '=' ? (piece[^2] == '=' ? 2 : 1) : 0;
