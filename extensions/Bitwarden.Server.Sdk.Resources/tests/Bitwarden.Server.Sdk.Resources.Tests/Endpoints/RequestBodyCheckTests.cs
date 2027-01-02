@@ -94,7 +94,8 @@ public sealed class RequestBodyCheckTests
 
         Assert.False(ran.Value);
         Assert.Equal(422, http.Response.StatusCode);
-        Assert.Single(Errors(http));
+        var error = Assert.Single(Errors(http));
+        Assert.Equal("/1", error.GetProperty("source").GetProperty("pointer").GetString());
     }
 
     [Theory]

@@ -149,13 +149,13 @@ public sealed class RequestRefusalTests
     }
 
     [Theory]
-    [InlineData("?title=x&title=", false)]
-    [InlineData("?title=&title=x", true)]
-    public void CheckSimple_SentTwiceOnceBlank_TheFirstChecked(string query, bool refused)
+    [InlineData("?title=x&title=", null)]
+    [InlineData("?title=&title=x", "The title field is required.")]
+    public void CheckSimple_SentTwiceOnceBlank_TheFirstChecked(string query, string? refusal)
     {
         var (errors, _) = CheckSimple("title", ValuePlace.Query, required: true, Http(query));
 
-        Assert.Equal(refused, errors.Count > 0);
+        Assert.Equal(refusal is null ? [] : [("title", refusal)], errors.Select(error => (error.Key, error.Message)));
     }
 
     [Fact]
@@ -167,16 +167,16 @@ public sealed class RequestRefusalTests
     }
 
     [Theory]
-    [InlineData("a, ,b,c", true)]
-    [InlineData("a,b", false)]
-    public void CheckSimple_HeaderArray_SplitAtCommas(string value, bool kept)
+    [InlineData("a, ,b,c", null)]
+    [InlineData("a,b", "The field codes must be a string or array type with a minimum length of '3'.")]
+    public void CheckSimple_HeaderArray_SplitAtCommas(string value, string? refusal)
     {
         var http = Http();
         http.Request.Headers["X-Codes"] = value;
 
         var (errors, _) = CheckSimple("codes", ValuePlace.Header, required: false, http, modelName: "X-Codes");
 
-        Assert.Equal(kept, errors.Count == 0);
+        Assert.Equal(refusal is null ? [] : [new ModelError("X-Codes", refusal)], errors);
     }
 
     [Fact]
