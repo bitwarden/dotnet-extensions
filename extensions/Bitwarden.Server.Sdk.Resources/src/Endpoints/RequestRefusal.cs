@@ -1,3 +1,4 @@
+using System.Collections;
 using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
 using System.Globalization;
@@ -309,13 +310,13 @@ internal static class RequestRefusal
     }
 
     /// <summary>
-    /// Adds a failure for each value of an array member that does not convert. MVC's messages for these do not name the
+    /// Adds a failure for each value of an array or list member that does not convert. MVC's messages for these do not name the
     /// member.
     /// </summary>
     private static void CheckList(HttpContext http, RequestParameter parameter, PropertyInfo property, List<ModelError> errors)
     {
         var name = ModelValidation.BoundName(property);
-        var declared = property.PropertyType.GetElementType()!;
+        var declared = ListElement(property.PropertyType)!;
         var element = Nullable.GetUnderlyingType(declared) ?? declared;
 
         foreach (var value in Sent(http, parameter, property, name))
@@ -339,7 +340,7 @@ internal static class RequestRefusal
     }
 
     /// <summary>
-    /// Sets an array member of a form model from the values sent for it, unless <see cref="CheckList"/> refuses one.
+    /// Sets an array or list member of a form model from the values sent for it, unless <see cref="CheckList"/> refuses one.
     /// </summary>
     private static void FillList(HttpContext http, PropertyInfo property, object model)
     {
@@ -350,20 +351,21 @@ internal static class RequestRefusal
             return;
         }
 
-        var declared = property.PropertyType.GetElementType()!;
+        var declared = ListElement(property.PropertyType)!;
         var element = Nullable.GetUnderlyingType(declared) ?? declared;
-        var array = Array.CreateInstance(declared, values.Count);
+        var list = (IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(declared))!;
 
-        for (var valueIndex = 0; valueIndex < values.Count; valueIndex++)
+        foreach (var raw in values)
         {
             // MVC binds a blank value as null.
-            if (values[valueIndex] is not { } raw || string.IsNullOrWhiteSpace(raw))
+            if (string.IsNullOrWhiteSpace(raw))
             {
                 if (declared.IsValueType && element == declared)
                 {
                     return;
                 }
 
+                list.Add(null);
                 continue;
             }
 
@@ -372,9 +374,17 @@ internal static class RequestRefusal
                 return;
             }
 
-            array.SetValue(Convert(element, raw), valueIndex);
+            list.Add(Convert(element, raw));
         }
 
+        if (!property.PropertyType.IsArray)
+        {
+            property.SetValue(model, list);
+            return;
+        }
+
+        var array = Array.CreateInstance(declared, list.Count);
+        list.CopyTo(array, 0);
         property.SetValue(model, array);
     }
 
@@ -422,7 +432,24 @@ internal static class RequestRefusal
     /// </summary>
     private static IEnumerable<PropertyInfo> ListMembers(Type model) =>
         SettableMembers(model).Where(property =>
-            property.PropertyType.IsArray && RequestParameters.IsSimple(property.PropertyType.GetElementType()!));
+            ListElement(property.PropertyType) is { } element && RequestParameters.IsSimple(element));
+
+    /// <summary>
+    /// The element type of an array, a list or an interface a list implements, or null for any other type.
+    /// </summary>
+    private static Type? ListElement(Type type)
+    {
+        if (type.IsArray)
+        {
+            return type.GetElementType();
+        }
+
+        return type.IsGenericType
+            && type.GetGenericArguments() is [var element]
+            && type.IsAssignableFrom(typeof(List<>).MakeGenericType(element))
+                ? element
+                : null;
+    }
 
     private static IEnumerable<PropertyInfo> SettableMembers(Type model) =>
         model.GetProperties(BindingFlags.Public | BindingFlags.Instance)

@@ -338,6 +338,35 @@ public sealed class RequestRefusalTests
         Assert.Equal<IEnumerable<string?>>(["a", null], model.Names);
     }
 
+    [Fact]
+    public void FillFromForm_ListTypesByTheirFormNames_ConvertedWithBlanksAsNone()
+    {
+        var model = new RenamedLists();
+
+        RequestRefusal.FillFromForm(
+            Form(new()
+            {
+                ["item-codes"] = new StringValues(["1", "2"]),
+                ["item-notes"] = new StringValues(["a", " "]),
+            }),
+            Parameter(nameof(Handlers.Renamed), "form"),
+            model);
+
+        Assert.Equal([1, 2], model.Codes!);
+        Assert.Equal<IEnumerable<string?>>(["a", null], model.Notes);
+    }
+
+    [Fact]
+    public void CheckMembers_ListHoldingAValueThatDoesNotConvert_RefusedByItsFormName()
+    {
+        var errors = new List<ModelError>();
+
+        RequestRefusal.CheckMembers(
+            Form(new() { ["item-codes"] = new StringValues(["1", "x"]) }), Parameter(nameof(Handlers.Renamed), "form"), errors);
+
+        Assert.Equal([new ModelError("item-codes", "The value 'x' is not valid.")], errors);
+    }
+
     [Theory]
     [InlineData("x")]
     [InlineData("")]
@@ -515,6 +544,12 @@ public sealed class RequestRefusalTests
 
         [FromForm(Name = "item-names")]
         public string?[]? Names { get; set; }
+
+        [FromForm(Name = "item-codes")]
+        public List<int>? Codes { get; set; }
+
+        [FromForm(Name = "item-notes")]
+        public IReadOnlyList<string?>? Notes { get; set; }
     }
 
     public sealed class Guarded
