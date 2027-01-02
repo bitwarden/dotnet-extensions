@@ -29,20 +29,32 @@ public sealed class EncryptedAttribute : ValidationAttribute
 
     /// <summary>
     /// Whether the value must also be shaped like an encrypted string, as <see cref="IEncryptedStringFormat"/> decides.
+    /// Ignored when <see cref="UnsignedSharedKey"/> is set.
     /// </summary>
     public bool WellFormed { get; set; }
+
+    /// <summary>
+    /// Whether the value must be shaped like an unsigned shared key, as <see cref="IUnsignedSharedKeyFormat"/> decides,
+    /// instead of an encrypted string. The default check refuses a key of over 10,000 characters, whatever
+    /// <see cref="MaxLength"/> is.
+    /// </summary>
+    public bool UnsignedSharedKey { get; set; }
+
+    private string ShapeName => UnsignedSharedKey ? nameof(UnsignedSharedKey) : nameof(WellFormed);
 
     /// <inheritdoc />
     /// <remarks>
     /// Checks only the length. A null value is valid.
     /// </remarks>
-    /// <exception cref="InvalidOperationException"><see cref="WellFormed"/> is set.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// <see cref="WellFormed"/> or <see cref="UnsignedSharedKey"/> is set.
+    /// </exception>
     public override bool IsValid(object? value)
     {
-        if (WellFormed)
+        if (WellFormed || UnsignedSharedKey)
         {
             throw new InvalidOperationException(
-                "[Encrypted(WellFormed = true)] checks the shape with the request's services. Validate with a ValidationContext.");
+                $"[Encrypted({ShapeName} = true)] checks the shape with the request's services. Validate with a ValidationContext.");
         }
 
         return value switch
@@ -55,7 +67,7 @@ public sealed class EncryptedAttribute : ValidationAttribute
 
     /// <inheritdoc />
     public override string FormatErrorMessage(string name) =>
-        $"The field {name} must be an encrypted string of at most {MaxLength} characters.";
+        $"The field {name} must be {(UnsignedSharedKey ? "an unsigned shared key" : "an encrypted string")} of at most {MaxLength} characters.";
 
     /// <summary>
     /// The message refusing a value that is not shaped like an encrypted string.
@@ -65,11 +77,12 @@ public sealed class EncryptedAttribute : ValidationAttribute
 
     /// <inheritdoc />
     /// <remarks>
-    /// A null value is valid. With <see cref="WellFormed"/>, the shape is checked before the length.
+    /// A null value is valid. With <see cref="WellFormed"/> or <see cref="UnsignedSharedKey"/>, the shape is checked
+    /// before the length.
     /// </remarks>
     /// <exception cref="InvalidOperationException">
-    /// <see cref="WellFormed"/> is set and <paramref name="validationContext"/>'s services hold no
-    /// <see cref="IEncryptedStringFormat"/>.
+    /// The shape is checked and <paramref name="validationContext"/>'s services hold no
+    /// <see cref="IEncryptedStringFormat"/> or <see cref="IUnsignedSharedKeyFormat"/> to check it with.
     /// </exception>
     protected override ValidationResult? IsValid(object? value, ValidationContext validationContext)
     {
@@ -83,7 +96,14 @@ public sealed class EncryptedAttribute : ValidationAttribute
         var text = value as string;
         string[]? members = validationContext.MemberName is { } member ? [member] : null;
 
-        if (WellFormed && (text is null || !FormatOf(validationContext).IsWellFormed(text)))
+        if (UnsignedSharedKey)
+        {
+            if (text is null || !FormatOf<IUnsignedSharedKeyFormat>(validationContext).IsWellFormed(text))
+            {
+                return new ValidationResult(FormatMalformedKeyMessage(validationContext.DisplayName), members);
+            }
+        }
+        else if (WellFormed && (text is null || !FormatOf<IEncryptedStringFormat>(validationContext).IsWellFormed(text)))
         {
             return new ValidationResult(FormatMalformedMessage(validationContext.DisplayName), members);
         }
@@ -93,9 +113,12 @@ public sealed class EncryptedAttribute : ValidationAttribute
             : new ValidationResult(FormatErrorMessage(validationContext.DisplayName), members);
     }
 
-    private static IEncryptedStringFormat FormatOf(ValidationContext validationContext) =>
-        validationContext.GetService(typeof(IEncryptedStringFormat)) as IEncryptedStringFormat
+    private static string FormatMalformedKeyMessage(string name) => $"{name} is not a valid unsigned shared key.";
+
+    private T FormatOf<T>(ValidationContext validationContext)
+        where T : class =>
+        validationContext.GetService(typeof(T)) as T
         ?? throw new InvalidOperationException(
-            $"[Encrypted(WellFormed = true)] needs an {nameof(IEncryptedStringFormat)} in the service's services. "
+            $"[Encrypted({ShapeName} = true)] needs an {typeof(T).Name} in the service's services. "
             + "Bitwarden.Server.Sdk.Service registers one; a host built without it calls AddEncryptedStringFormat().");
 }

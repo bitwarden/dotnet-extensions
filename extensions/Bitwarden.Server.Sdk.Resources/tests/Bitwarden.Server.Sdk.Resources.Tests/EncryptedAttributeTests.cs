@@ -5,6 +5,7 @@ namespace Bitwarden.Server.Sdk.Resources.Tests;
 public sealed class EncryptedAttributeTests
 {
     private const string WellFormedValue = "2.AAAAAAAAAAAAAAAAAAAAAA==|AAAA|AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+    private const string UnsignedSharedKeyValue = "4.AAAA";
 
     public static TheoryData<object?, int> ValueKinds => new()
     {
@@ -211,15 +212,115 @@ public sealed class EncryptedAttributeTests
         Assert.Equal(attribute.IsValid(value), result == ValidationResult.Success);
     }
 
-    private static ValidationContext Context() =>
-        new(new object(), new Services(new EncryptedStringFormat()), items: null) { DisplayName = "Value", MemberName = "Value" };
-
-    private sealed class Services(IEncryptedStringFormat? format) : IServiceProvider
+    [Fact]
+    public void IsValid_UnsignedSharedKeyWithoutServices_ThrowsSayingToValidateWithAContext()
     {
-        public object? GetService(Type serviceType) => serviceType == typeof(IEncryptedStringFormat) ? format : null;
+        var attribute = new EncryptedAttribute(1000) { UnsignedSharedKey = true };
+
+        var actual = Assert.Throws<InvalidOperationException>(() => attribute.IsValid(UnsignedSharedKeyValue));
+
+        Assert.Equal(
+            "[Encrypted(UnsignedSharedKey = true)] checks the shape with the request's services. Validate with a ValidationContext.",
+            actual.Message);
     }
 
-    private sealed class AcceptsOnly(string accepted) : IEncryptedStringFormat
+    [Fact]
+    public void GetValidationResult_UnsignedSharedKey_AcceptsOne()
+    {
+        var attribute = new EncryptedAttribute(1000) { UnsignedSharedKey = true };
+
+        Assert.Equal(ValidationResult.Success, attribute.GetValidationResult(UnsignedSharedKeyValue, Context()));
+    }
+
+    [Theory]
+    [InlineData(WellFormedValue)]
+    [InlineData(42)]
+    public void GetValidationResult_UnsignedSharedKeyAndAnotherValue_IsRefusedAsNotAValidUnsignedSharedKey(object value)
+    {
+        var attribute = new EncryptedAttribute(1000) { UnsignedSharedKey = true };
+
+        var result = attribute.GetValidationResult(value, Context());
+
+        Assert.Equal("Value is not a valid unsigned shared key.", result?.ErrorMessage);
+        Assert.Equal(["Value"], result?.MemberNames);
+    }
+
+    [Fact]
+    public void GetValidationResult_UnsignedSharedKey_AsksTheRegisteredFormat()
+    {
+        var attribute = new EncryptedAttribute(1000) { UnsignedSharedKey = true };
+        var context = new ValidationContext(new object(), new Services(format: null, new AcceptsOnly("any shape at all")), items: null)
+        {
+            DisplayName = "Value",
+        };
+
+        Assert.Equal(ValidationResult.Success, attribute.GetValidationResult("any shape at all", context));
+        Assert.Equal(
+            "Value is not a valid unsigned shared key.",
+            attribute.GetValidationResult(UnsignedSharedKeyValue, context)?.ErrorMessage);
+    }
+
+    [Fact]
+    public void GetValidationResult_UnsignedSharedKeyAndWellFormed_ChecksForAnUnsignedSharedKey()
+    {
+        var attribute = new EncryptedAttribute(1000) { UnsignedSharedKey = true, WellFormed = true };
+
+        Assert.Equal(ValidationResult.Success, attribute.GetValidationResult(UnsignedSharedKeyValue, Context()));
+    }
+
+    [Fact]
+    public void GetValidationResult_UnsignedSharedKeyTooLong_IsRefusedForItsLength()
+    {
+        var attribute = new EncryptedAttribute(5) { UnsignedSharedKey = true };
+
+        var result = attribute.GetValidationResult(UnsignedSharedKeyValue, Context());
+
+        Assert.Equal("The field Value must be an unsigned shared key of at most 5 characters.", result?.ErrorMessage);
+    }
+
+    [Fact]
+    public void GetValidationResult_NullUnsignedSharedKey_IsSuccess()
+    {
+        var attribute = new EncryptedAttribute(5) { UnsignedSharedKey = true };
+
+        Assert.Equal(ValidationResult.Success, attribute.GetValidationResult(null, Context()));
+    }
+
+    [Fact]
+    public void GetValidationResult_UnsignedSharedKeyWithNoFormatRegistered_ThrowsNamingTheRegistration()
+    {
+        var attribute = new EncryptedAttribute(1000) { UnsignedSharedKey = true };
+        var context = new ValidationContext(new object(), new Services(new EncryptedStringFormat()), items: null)
+        {
+            DisplayName = "Value",
+        };
+
+        var actual = Assert.Throws<InvalidOperationException>(
+            () => attribute.GetValidationResult(UnsignedSharedKeyValue, context));
+
+        Assert.Equal(
+            "[Encrypted(UnsignedSharedKey = true)] needs an IUnsignedSharedKeyFormat in the service's services. "
+            + "Bitwarden.Server.Sdk.Service registers one; a host built without it calls AddEncryptedStringFormat().",
+            actual.Message);
+    }
+
+    private static ValidationContext Context() =>
+        new(new object(), new Services(new EncryptedStringFormat(), new UnsignedSharedKeyFormat()), items: null) { DisplayName = "Value", MemberName = "Value" };
+
+    private sealed class Services(IEncryptedStringFormat? format, IUnsignedSharedKeyFormat? keyFormat = null) : IServiceProvider
+    {
+        public object? GetService(Type serviceType)
+        {
+            if (serviceType == typeof(IEncryptedStringFormat))
+            {
+                return format;
+            }
+
+            return serviceType == typeof(IUnsignedSharedKeyFormat) ? keyFormat : null;
+        }
+    }
+
+    private sealed class AcceptsOnly(string accepted) : IEncryptedStringFormat, IUnsignedSharedKeyFormat
     {
         public bool IsWellFormed(string value) => value == accepted;
     }
