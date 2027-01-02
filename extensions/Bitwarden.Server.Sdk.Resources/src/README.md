@@ -35,6 +35,13 @@ Bitwarden.Server.Sdk.Errors.
 - A list paged by cursor stops at a row whose sort field holds a null character: `ToCursorPage` issues a cursor that
   `Page` refuses (`Querying/CursorQueryable.cs`). A resource document cannot store one, but a row written another way
   can hold one.
+- The charset a resource document declares is ignored (`ResourceDocumentReading.cs`): the body is read as UTF-8 unless it
+  starts with another encoding's byte order mark, so text in any other encoding is read wrongly.
+- A form model's renamed collection is filled only when its type is an array, a `List<T>` or an interface that `List<T>`
+  implements, it has a public setter, and its values are sent under the bare name (`Endpoints/RequestRefusal.cs`).
+  Another, such as a `HashSet<T>` or one sent as `ids[0]=5`, is left unset with no error, where MVC fills it.
+- A `byte[]` member of a form model is read as a list of numbers, where MVC reads it as base64
+  (`Endpoints/RequestRefusal.cs`).
 
 ## Testing
 
