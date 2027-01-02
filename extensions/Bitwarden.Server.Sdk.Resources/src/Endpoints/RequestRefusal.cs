@@ -193,12 +193,9 @@ internal static class RequestRefusal
             }
         }
 
-        foreach (var property in SettableMembers(parameter.Underlying))
+        foreach (var property in ListMembers(parameter.Underlying))
         {
-            if (property.PropertyType.IsArray && RequestParameters.IsSimple(property.PropertyType.GetElementType()!))
-            {
-                CheckList(http, parameter, property, errors);
-            }
+            CheckList(http, parameter, property, errors);
         }
     }
 
@@ -240,6 +237,11 @@ internal static class RequestRefusal
             {
                 property.SetValue(model, Convert(target, raw));
             }
+        }
+
+        foreach (var property in ListMembers(model.GetType()))
+        {
+            FillList(http, property, model);
         }
     }
 
@@ -337,6 +339,46 @@ internal static class RequestRefusal
     }
 
     /// <summary>
+    /// Sets an array member of a form model from the values sent for it, unless <see cref="CheckList"/> refuses one.
+    /// </summary>
+    private static void FillList(HttpContext http, PropertyInfo property, object model)
+    {
+        var values = http.Request.Form[ModelValidation.BoundName(property)];
+
+        if (values.Count == 0)
+        {
+            return;
+        }
+
+        var declared = property.PropertyType.GetElementType()!;
+        var element = Nullable.GetUnderlyingType(declared) ?? declared;
+        var array = Array.CreateInstance(declared, values.Count);
+
+        for (var valueIndex = 0; valueIndex < values.Count; valueIndex++)
+        {
+            // MVC binds a blank value as null.
+            if (values[valueIndex] is not { } raw || string.IsNullOrWhiteSpace(raw))
+            {
+                if (declared.IsValueType && element == declared)
+                {
+                    return;
+                }
+
+                continue;
+            }
+
+            if (!RequestParameters.Converts(element, raw))
+            {
+                return;
+            }
+
+            array.SetValue(Convert(element, raw), valueIndex);
+        }
+
+        property.SetValue(model, array);
+    }
+
+    /// <summary>
     /// The values sent for a member of a form or query model.
     /// </summary>
     private static IReadOnlyList<string?> Sent(HttpContext http, RequestParameter parameter, PropertyInfo property, string name)
@@ -374,6 +416,13 @@ internal static class RequestRefusal
     /// </summary>
     private static IEnumerable<PropertyInfo> SimpleMembers(Type model) =>
         SettableMembers(model).Where(property => RequestParameters.IsSimple(property.PropertyType));
+
+    /// <summary>
+    /// The members of a model that a request may set from several values.
+    /// </summary>
+    private static IEnumerable<PropertyInfo> ListMembers(Type model) =>
+        SettableMembers(model).Where(property =>
+            property.PropertyType.IsArray && RequestParameters.IsSimple(property.PropertyType.GetElementType()!));
 
     private static IEnumerable<PropertyInfo> SettableMembers(Type model) =>
         model.GetProperties(BindingFlags.Public | BindingFlags.Instance)

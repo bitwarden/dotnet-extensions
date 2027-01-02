@@ -319,6 +319,49 @@ public sealed class RequestRefusalTests
     }
 
     [Fact]
+    public void FillFromForm_ListsByTheirFormNames_ConvertedWithBlanksAsNone()
+    {
+        var model = new RenamedLists();
+
+        RequestRefusal.FillFromForm(
+            Form(new()
+            {
+                ["item-ids"] = new StringValues(["1", "2"]),
+                ["item-limits"] = new StringValues(["3", ""]),
+                ["item-names"] = new StringValues(["a", " "]),
+            }),
+            Parameter(nameof(Handlers.Renamed), "form"),
+            model);
+
+        Assert.Equal([1, 2], model.Ids!);
+        Assert.Equal([3, null], model.Limits!);
+        Assert.Equal<IEnumerable<string?>>(["a", null], model.Names);
+    }
+
+    [Theory]
+    [InlineData("x")]
+    [InlineData("")]
+    public void FillFromForm_ListWithAValueItCannotHold_LeftAsItWas(string value)
+    {
+        var model = new RenamedLists { Ids = [7] };
+
+        RequestRefusal.FillFromForm(
+            Form(new() { ["item-ids"] = new StringValues(["1", value]) }), Parameter(nameof(Handlers.Renamed), "form"), model);
+
+        Assert.Equal([7], model.Ids!);
+    }
+
+    [Fact]
+    public void FillFromForm_ListNotSent_LeftAsItWas()
+    {
+        var model = new RenamedLists { Ids = [7] };
+
+        RequestRefusal.FillFromForm(Form([]), Parameter(nameof(Handlers.Renamed), "form"), model);
+
+        Assert.Equal([7], model.Ids!);
+    }
+
+    [Fact]
     public void FillFromForm_NotAFormModel_Untouched()
     {
         var model = new Model { Count = 1 };
@@ -462,6 +505,18 @@ public sealed class RequestRefusalTests
         public Model[]? Children { get; set; }
     }
 
+    public sealed class RenamedLists
+    {
+        [FromForm(Name = "item-ids")]
+        public int[]? Ids { get; set; }
+
+        [FromForm(Name = "item-limits")]
+        public int?[]? Limits { get; set; }
+
+        [FromForm(Name = "item-names")]
+        public string?[]? Names { get; set; }
+    }
+
     public sealed class Guarded
     {
         public string? Name { get; set; }
@@ -493,6 +548,10 @@ public sealed class RequestRefusalTests
         }
 
         public static void Lists([AsParameters] Listed query, [FromForm] Listed form)
+        {
+        }
+
+        public static void Renamed([FromForm] RenamedLists form)
         {
         }
 
