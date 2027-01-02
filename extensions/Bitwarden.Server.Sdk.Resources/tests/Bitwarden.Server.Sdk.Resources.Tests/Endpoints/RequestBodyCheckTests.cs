@@ -187,6 +187,30 @@ public sealed class RequestBodyCheckTests
         Assert.Equal(pointer, error.GetProperty("source").GetProperty("pointer").GetString());
     }
 
+    public static TheoryData<string, string> UnreadableBulkInput() =>
+    [
+        new TheoryDataRow<string, string>(
+            """{"ids":["a"],"data":[{"text":"t"},{"text":5}]}""",
+            "The JSON value could not be converted to System.String. Path: $.data[1].text.")
+        { TestDisplayName = "A value of the wrong type" },
+        new TheoryDataRow<string, string>(
+            """
+            {"ids":["a"],
+            "data":[{"text":nope}]}
+            """,
+            "'nope}]}' is an invalid JSON literal. Expected the literal 'null'. Path: $.data | LineNumber: 1 | BytePositionInLine: 17.")
+        { TestDisplayName = "Malformed JSON" },
+    ];
+
+    [Theory]
+    [MemberData(nameof(UnreadableBulkInput))]
+    public async Task Body_UnreadableBulkInput_MessageAgreesWithThePointer(string body, string message)
+    {
+        var (http, _) = await Send(nameof(Handlers.BulkActs), body, "application/json");
+
+        Assert.Equal([message], Details(http));
+    }
+
     [Fact]
     public async Task Body_UnreadableUnderAKeyOfFiftyThousandDots_Unprocessable()
     {
