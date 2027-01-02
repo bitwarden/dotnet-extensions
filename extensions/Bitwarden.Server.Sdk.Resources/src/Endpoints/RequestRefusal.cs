@@ -1,3 +1,4 @@
+using System.Collections;
 using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
 using System.Globalization;
@@ -193,12 +194,9 @@ internal static class RequestRefusal
             }
         }
 
-        foreach (var property in SettableMembers(parameter.Underlying))
+        foreach (var property in ListMembers(parameter.Underlying))
         {
-            if (property.PropertyType.IsArray && RequestParameters.IsSimple(property.PropertyType.GetElementType()!))
-            {
-                CheckList(http, parameter, property, errors);
-            }
+            CheckList(http, parameter, property, errors);
         }
     }
 
@@ -264,6 +262,11 @@ internal static class RequestRefusal
             {
                 property.SetValue(model, Convert(target, raw));
             }
+        }
+
+        foreach (var property in ListMembers(model.GetType()))
+        {
+            FillList(http, property, model);
         }
     }
 
@@ -331,13 +334,13 @@ internal static class RequestRefusal
     }
 
     /// <summary>
-    /// Adds a failure for each value of an array member that does not convert. MVC's messages for these do not name the
+    /// Adds a failure for each value of an array or list member that does not convert. MVC's messages for these do not name the
     /// member.
     /// </summary>
     private static void CheckList(HttpContext http, RequestParameter parameter, PropertyInfo property, List<ModelError> errors)
     {
         var name = ModelValidation.BoundName(property);
-        var declared = property.PropertyType.GetElementType()!;
+        var declared = ListElement(property.PropertyType)!;
         var element = Nullable.GetUnderlyingType(declared) ?? declared;
 
         foreach (var value in Sent(http, parameter, property, name))
@@ -358,6 +361,55 @@ internal static class RequestRefusal
                 errors.Add(new ModelError(name, $"The value '{value}' is invalid."));
             }
         }
+    }
+
+    /// <summary>
+    /// Sets an array or list member of a form model from the values sent for it, unless <see cref="CheckList"/> refuses one.
+    /// </summary>
+    private static void FillList(HttpContext http, PropertyInfo property, object model)
+    {
+        var values = http.Request.Form[ModelValidation.BoundName(property)];
+
+        if (values.Count == 0)
+        {
+            return;
+        }
+
+        var declared = ListElement(property.PropertyType)!;
+        var element = Nullable.GetUnderlyingType(declared) ?? declared;
+        var list = (IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(declared))!;
+
+        foreach (var raw in values)
+        {
+            // MVC binds a blank value as null.
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                if (declared.IsValueType && element == declared)
+                {
+                    return;
+                }
+
+                list.Add(null);
+                continue;
+            }
+
+            if (!RequestParameters.Converts(element, raw))
+            {
+                return;
+            }
+
+            list.Add(Convert(element, raw));
+        }
+
+        if (!property.PropertyType.IsArray)
+        {
+            property.SetValue(model, list);
+            return;
+        }
+
+        var array = Array.CreateInstance(declared, list.Count);
+        list.CopyTo(array, 0);
+        property.SetValue(model, array);
     }
 
     /// <summary>
@@ -398,6 +450,30 @@ internal static class RequestRefusal
     /// </summary>
     private static IEnumerable<PropertyInfo> SimpleMembers(Type model) =>
         SettableMembers(model).Where(property => RequestParameters.IsSimple(property.PropertyType));
+
+    /// <summary>
+    /// The members of a model that a request may set from several values.
+    /// </summary>
+    private static IEnumerable<PropertyInfo> ListMembers(Type model) =>
+        SettableMembers(model).Where(property =>
+            ListElement(property.PropertyType) is { } element && RequestParameters.IsSimple(element));
+
+    /// <summary>
+    /// The element type of an array, a list or an interface a list implements, or null for any other type.
+    /// </summary>
+    private static Type? ListElement(Type type)
+    {
+        if (type.IsArray)
+        {
+            return type.GetElementType();
+        }
+
+        return type.IsGenericType
+            && type.GetGenericArguments() is [var element]
+            && type.IsAssignableFrom(typeof(List<>).MakeGenericType(element))
+                ? element
+                : null;
+    }
 
     private static IEnumerable<PropertyInfo> SettableMembers(Type model) =>
         model.GetProperties(BindingFlags.Public | BindingFlags.Instance)

@@ -168,6 +168,7 @@ app.Run();
 - **`[Encrypted(WellFormed = true)]` needs an `IEncryptedStringFormat`.** Validation resolves it from
   the request's services, and throws `InvalidOperationException` when none is registered. Service
   registers one; a host built without it calls `AddEncryptedStringFormat()`.
+- **A JSON body must be UTF-8.** One that declares any other charset is refused `415`.
 - **The shape check isn't proof of ciphertext.** It can't tell real ciphertext from random bytes of
   the right shape: it keeps out plaintext a client sent by mistake, not a client that means to send
   something else.

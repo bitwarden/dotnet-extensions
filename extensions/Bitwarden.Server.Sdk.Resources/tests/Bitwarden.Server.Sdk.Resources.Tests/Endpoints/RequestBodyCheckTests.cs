@@ -94,7 +94,8 @@ public sealed class RequestBodyCheckTests
 
         Assert.False(ran.Value);
         Assert.Equal(422, http.Response.StatusCode);
-        Assert.Single(Errors(http));
+        var error = Assert.Single(Errors(http));
+        Assert.Equal("/1", error.GetProperty("source").GetProperty("pointer").GetString());
     }
 
     [Theory]
@@ -135,6 +136,27 @@ public sealed class RequestBodyCheckTests
 
         Assert.False(ran.Value);
         Assert.Equal(415, http.Response.StatusCode);
+    }
+
+    // The status-code writer fills in the document, which asks for JSON.
+    [Fact]
+    public async Task Body_NotJson_RefusedWithoutADocument()
+    {
+        var (http, _) = await Send(nameof(Handlers.Takes), "text", "text/plain");
+
+        Assert.Equal(415, http.Response.StatusCode);
+        Assert.Equal(0, http.Response.Body.Length);
+    }
+
+    [Fact]
+    public async Task Body_JsonInAnotherCharset_RefusedAskingForUtf8()
+    {
+        var (http, _) = await Send(nameof(Handlers.Takes), """{"text":"t"}""", "application/json; charset=utf-16");
+
+        var error = Assert.Single(Errors(http));
+        Assert.Equal("415", error.GetProperty("status").GetString());
+        Assert.Equal("unsupported-media-type", error.GetProperty("code").GetString());
+        Assert.Equal("The request body must be encoded as UTF-8.", error.GetProperty("detail").GetString());
     }
 
     [Theory]
@@ -185,6 +207,30 @@ public sealed class RequestBodyCheckTests
         Assert.Equal(422, http.Response.StatusCode);
         var error = Assert.Single(Errors(http));
         Assert.Equal(pointer, error.GetProperty("source").GetProperty("pointer").GetString());
+    }
+
+    public static TheoryData<string, string> UnreadableBulkInput() =>
+    [
+        new TheoryDataRow<string, string>(
+            """{"ids":["a"],"data":[{"text":"t"},{"text":5}]}""",
+            "The JSON value could not be converted to System.String. Path: $.data[1].text.")
+        { TestDisplayName = "A value of the wrong type" },
+        new TheoryDataRow<string, string>(
+            """
+            {"ids":["a"],
+            "data":[{"text":nope}]}
+            """,
+            "'nope}]}' is an invalid JSON literal. Expected the literal 'null'. Path: $.data | LineNumber: 1 | BytePositionInLine: 17.")
+        { TestDisplayName = "Malformed JSON" },
+    ];
+
+    [Theory]
+    [MemberData(nameof(UnreadableBulkInput))]
+    public async Task Body_UnreadableBulkInput_MessageAgreesWithThePointer(string body, string message)
+    {
+        var (http, _) = await Send(nameof(Handlers.BulkActs), body, "application/json");
+
+        Assert.Equal([message], Details(http));
     }
 
     [Fact]
