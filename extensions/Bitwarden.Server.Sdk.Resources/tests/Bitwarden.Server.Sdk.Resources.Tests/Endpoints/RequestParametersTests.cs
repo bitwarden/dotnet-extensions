@@ -138,6 +138,20 @@ public sealed class RequestParametersTests
     }
 
     [Fact]
+    public void For_TypesTheFrameworkParsesFromText_EachReportedAndLeftOut()
+    {
+        var actual = Classify(nameof(Handlers.Parsed), out var problems);
+
+        Assert.Equal(["fine"], actual.Select(parameter => parameter.Info.Name));
+        Assert.Equal(
+            new[] { ("link", "Uri"), ("id", "ThingId"), ("code", "ThingCode"), ("optionalId", "Nullable`1") }.Select(taken =>
+                $"'Handlers.Parsed' takes '{taken.Item1}' as a {taken.Item2}, which the platform cannot bind and validate. "
+                + "A handler takes route, query and header values of simple types, a resource document, a JSON body, the "
+                + "platform's query types, and its dependencies."),
+            problems);
+    }
+
+    [Fact]
     public void For_FormTypesWithoutAnAttribute_EachReportedAndLeftOut()
     {
         var actual = Classify(nameof(Handlers.Forms), out var problems);
@@ -328,6 +342,28 @@ public sealed class RequestParametersTests
 
     public sealed class Registered;
 
+    public readonly record struct ThingId(int Value)
+    {
+        public static bool TryParse(string? text, IFormatProvider? provider, out ThingId result)
+        {
+            var parsed = int.TryParse(text, provider, out var value);
+            result = new ThingId(value);
+
+            return parsed;
+        }
+    }
+
+    public readonly record struct ThingCode(int Value)
+    {
+        public static bool TryParse(string? text, out ThingCode result)
+        {
+            var parsed = int.TryParse(text, out var value);
+            result = new ThingCode(value);
+
+            return parsed;
+        }
+    }
+
     public static class Handlers
     {
 #pragma warning disable IDE0060
@@ -374,6 +410,10 @@ public sealed class RequestParametersTests
         }
 
         public static void Forms(IFormFile file, IFormFileCollection files, IFormCollection form, int fine)
+        {
+        }
+
+        public static void Parsed(Uri link, ThingId id, ThingCode code, ThingId? optionalId, int fine)
         {
         }
 

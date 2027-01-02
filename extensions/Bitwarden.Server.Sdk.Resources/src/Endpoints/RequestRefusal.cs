@@ -1,3 +1,4 @@
+using System.Collections;
 using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
 using System.Globalization;
@@ -174,13 +175,7 @@ internal static class RequestRefusal
         foreach (var property in SimpleMembers(parameter.Underlying))
         {
             var name = ModelValidation.BoundName(property);
-            var raw = parameter.Info.IsDefined(typeof(FromFormAttribute), inherit: true)
-                ? (http.Request.HasFormContentType ? http.Request.Form[name].FirstOrDefault() : null)
-                : http.Request.RouteValues.TryGetValue(name, out var routed)
-                ? routed?.ToString()
-                : ModelValidation.AttributesOf(property).OfType<IFromHeaderMetadata>().Any()
-                    ? http.Request.Headers[name].FirstOrDefault()
-                    : http.Request.Query[name].FirstOrDefault();
+            var raw = Sent(http, parameter, property, name).FirstOrDefault();
 
             if (string.IsNullOrEmpty(raw))
             {
@@ -197,6 +192,11 @@ internal static class RequestRefusal
             {
                 errors.Add(new ModelError(name, $"The value '{raw}' is invalid."));
             }
+        }
+
+        foreach (var property in ListMembers(parameter.Underlying))
+        {
+            CheckList(http, parameter, property, errors);
         }
     }
 
@@ -234,10 +234,17 @@ internal static class RequestRefusal
 
             var target = Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType;
 
-            if (RequestParameters.Converts(target, raw))
+            if (RequestParameters.Converts(target, raw)
+                && Convert(target, raw) is var converted
+                && !RequestParameters.IsUndefinedEnum(converted))
             {
-                property.SetValue(model, Convert(target, raw));
+                property.SetValue(model, converted);
             }
+        }
+
+        foreach (var property in ListMembers(model.GetType()))
+        {
+            FillList(http, property, model);
         }
     }
 
@@ -305,6 +312,107 @@ internal static class RequestRefusal
     }
 
     /// <summary>
+    /// Adds a failure for each value of an array or list member that does not convert. MVC's messages for these do not name the
+    /// member.
+    /// </summary>
+    private static void CheckList(HttpContext http, RequestParameter parameter, PropertyInfo property, List<ModelError> errors)
+    {
+        var name = ModelValidation.BoundName(property);
+        var declared = ListElement(property.PropertyType)!;
+        var element = Nullable.GetUnderlyingType(declared) ?? declared;
+
+        foreach (var value in Sent(http, parameter, property, name))
+        {
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                if (declared.IsValueType && element == declared)
+                {
+                    errors.Add(new ModelError(name, $"The value '{value}' is invalid."));
+                }
+            }
+            else if (!RequestParameters.Converts(element, value))
+            {
+                errors.Add(new ModelError(name, $"The value '{value}' is not valid."));
+            }
+            else if (RequestParameters.IsUndefinedEnum(Convert(element, value)))
+            {
+                errors.Add(new ModelError(name, $"The value '{value}' is invalid."));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Sets an array or list member of a form model from the values sent for it, without those <see cref="CheckList"/>
+    /// refuses.
+    /// </summary>
+    private static void FillList(HttpContext http, PropertyInfo property, object model)
+    {
+        var values = http.Request.Form[ModelValidation.BoundName(property)];
+
+        if (values.Count == 0)
+        {
+            return;
+        }
+
+        var declared = ListElement(property.PropertyType)!;
+        var element = Nullable.GetUnderlyingType(declared) ?? declared;
+        var list = (IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(declared))!;
+
+        foreach (var raw in values)
+        {
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                // MVC binds a blank value as null.
+                if (!declared.IsValueType || element != declared)
+                {
+                    list.Add(null);
+                }
+            }
+            else if (RequestParameters.Converts(element, raw)
+                && Convert(element, raw) is var converted
+                && !RequestParameters.IsUndefinedEnum(converted))
+            {
+                list.Add(converted);
+            }
+        }
+
+        if (!property.PropertyType.IsArray)
+        {
+            property.SetValue(model, list);
+            return;
+        }
+
+        var array = Array.CreateInstance(declared, list.Count);
+        list.CopyTo(array, 0);
+        property.SetValue(model, array);
+    }
+
+    /// <summary>
+    /// The values sent for a member of a form or query model.
+    /// </summary>
+    private static IReadOnlyList<string?> Sent(HttpContext http, RequestParameter parameter, PropertyInfo property, string name)
+    {
+        if (parameter.Info.IsDefined(typeof(FromFormAttribute), inherit: true))
+        {
+            return http.Request.HasFormContentType ? http.Request.Form[name] : StringValues.Empty;
+        }
+
+        if (http.Request.RouteValues.TryGetValue(name, out var routed))
+        {
+            return [routed?.ToString()];
+        }
+
+        if (!ModelValidation.AttributesOf(property).OfType<IFromHeaderMetadata>().Any())
+        {
+            return http.Request.Query[name];
+        }
+
+        return property.PropertyType.IsArray
+            ? http.Request.Headers.GetCommaSeparatedValues(name)
+            : http.Request.Headers[name];
+    }
+
+    /// <summary>
     /// Converts a value that is not blank by its type's converter, in the invariant culture.
     /// </summary>
     private static object? Convert(Type type, string value) =>
@@ -313,11 +421,38 @@ internal static class RequestRefusal
             : TypeDescriptor.GetConverter(type).ConvertFromString(null, CultureInfo.InvariantCulture, value);
 
     /// <summary>
-    /// The members of a model that are bound from a single value.
+    /// The members of a model that a request may set from a single value.
     /// </summary>
     private static IEnumerable<PropertyInfo> SimpleMembers(Type model) =>
+        SettableMembers(model).Where(property => RequestParameters.IsSimple(property.PropertyType));
+
+    /// <summary>
+    /// The members of a model that a request may set from several values.
+    /// </summary>
+    private static IEnumerable<PropertyInfo> ListMembers(Type model) =>
+        SettableMembers(model).Where(property =>
+            ListElement(property.PropertyType) is { } element && RequestParameters.IsSimple(element));
+
+    /// <summary>
+    /// The element type of an array, a list or an interface a list implements, or null for any other type.
+    /// </summary>
+    private static Type? ListElement(Type type)
+    {
+        if (type.IsArray)
+        {
+            return type.GetElementType();
+        }
+
+        return type.IsGenericType
+            && type.GetGenericArguments() is [var element]
+            && type.IsAssignableFrom(typeof(List<>).MakeGenericType(element))
+                ? element
+                : null;
+    }
+
+    private static IEnumerable<PropertyInfo> SettableMembers(Type model) =>
         model.GetProperties(BindingFlags.Public | BindingFlags.Instance)
-            .Where(property => property.SetMethod is not null && RequestParameters.IsSimple(property.PropertyType));
+            .Where(property => property.SetMethod is { IsPublic: true });
 
     /// <summary>
     /// The standard error document, written with the application's JSON options.

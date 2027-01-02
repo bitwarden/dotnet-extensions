@@ -28,6 +28,11 @@ internal static class RequestBodyCheck
     internal const string EmptyBody = "A non-empty request body is required.";
 
     /// <summary>
+    /// The message refusing a JSON body in a charset other than UTF-8.
+    /// </summary>
+    internal const string UnsupportedCharset = "The request body must be encoded as UTF-8.";
+
+    /// <summary>
     /// The media types a JSON body may be sent as, in the order the API's document lists them.
     /// </summary>
     internal static readonly string[] JsonMediaTypes = ["application/json", "text/json", "application/*+json"];
@@ -179,6 +184,12 @@ internal static class RequestBodyCheck
                 return new BodyFailure(StatusCodes.Status415UnsupportedMediaType, string.Empty, string.Empty);
             }
 
+            // The body is read as UTF-8 here, and the framework would read it in the charset declared.
+            if (!IsUtf8(request.ContentType))
+            {
+                return new BodyFailure(StatusCodes.Status415UnsupportedMediaType, string.Empty, UnsupportedCharset);
+            }
+
             if (buffer.Length == 0)
             {
                 return NoBody(body);
@@ -240,25 +251,37 @@ internal static class RequestBodyCheck
             }
         }
 
-        // A result without a body gets the standard error document from the status-code writer.
-        return failure.StatusCode == StatusCodes.Status415UnsupportedMediaType
+        if (failure.StatusCode != StatusCodes.Status415UnsupportedMediaType)
+        {
+            return RequestRefusal.Unprocessable(errors, sources, parameters);
+        }
+
+        // A result without a body gets the standard error document from the status-code writer, which asks for JSON.
+        return failure.Message.Length == 0
             ? Results.StatusCode(StatusCodes.Status415UnsupportedMediaType)
-            : RequestRefusal.Unprocessable(errors, sources, parameters);
+            : RequestRefusal.Errors(StatusCodes.Status415UnsupportedMediaType,
+            [
+                new Error
+                {
+                    Status = StatusCodes.Status415UnsupportedMediaType.ToString(),
+                    Code = ErrorCodes.UnsupportedMediaType,
+                    Title = ErrorTitles.UnsupportedMediaType,
+                    Detail = failure.Message,
+                },
+            ]);
     }
 
     private static bool HasQuotedCharset(string? contentType) =>
         MediaTypeHeaderValue.TryParse(contentType, out var parsed) && parsed.Charset.StartsWith("\"", StringComparison.Ordinal);
 
+    private static bool IsUtf8(string? contentType) =>
+        !MediaTypeHeaderValue.TryParse(contentType, out var parsed)
+        || !parsed.Charset.HasValue
+        || HeaderUtilities.RemoveQuotes(parsed.Charset).Equals("utf-8", StringComparison.OrdinalIgnoreCase);
+
     private static bool IsJson(string? contentType)
     {
         if (!MediaTypeHeaderValue.TryParse(contentType, out var parsed))
-        {
-            return false;
-        }
-
-        // The body is read as UTF-8 here, and the framework would read it in the charset declared.
-        if (parsed.Charset.HasValue
-            && !HeaderUtilities.RemoveQuotes(parsed.Charset).Equals("utf-8", StringComparison.OrdinalIgnoreCase))
         {
             return false;
         }

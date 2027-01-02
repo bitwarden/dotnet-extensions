@@ -389,8 +389,14 @@ internal static class ModelValidation
             }
         }
 
-        return [.. declared];
+        return RequiredFirst(declared);
     }
+
+    /// <summary>
+    /// Orders validators as MVC runs them: <c>[Required]</c> first, wherever it is declared.
+    /// </summary>
+    public static ValidationAttribute[] RequiredFirst(IEnumerable<ValidationAttribute> validators) =>
+        [.. validators.OrderBy(validator => validator is RequiredAttribute ? 0 : 1)];
 
     /// <summary>
     /// A property's attributes, with those of the property it overrides and the constructor parameter that sets it.
@@ -489,8 +495,37 @@ internal static class ModelValidation
         }
     }
 
-    // A dictionary's key is the caller's, so the number of dots in it has no limit of its own.
-    private static string[] Segments(string key) => key.Length == 0 ? [] : key.Split('.', MaxDepth);
+    /// <summary>
+    /// Splits a key as MVC's model state does: after each dot and before each opening bracket, skipping empty segments.
+    /// </summary>
+    private static List<string> Segments(string key)
+    {
+        var segments = new List<string>();
+        var start = 0;
+
+        // A dictionary's key is the caller's, so the number of dots and brackets in it has no limit of its own.
+        for (var index = 0; index < key.Length && segments.Count < MaxDepth - 1; index++)
+        {
+            if (key[index] is not ('.' or '['))
+            {
+                continue;
+            }
+
+            if (index > start)
+            {
+                segments.Add(key[start..index]);
+            }
+
+            start = key[index] == '.' ? index + 1 : index;
+        }
+
+        if (start < key.Length)
+        {
+            segments.Add(key[start..]);
+        }
+
+        return segments;
+    }
 
     private static InvalidOperationException TooDeep(string key) =>
         new($"Validation exceeded the maximum depth of {MaxDepth} at '{key}'. The model is nested too deeply.");
@@ -522,20 +557,16 @@ internal static class ModelValidation
 
         public void Collect(List<ModelError> into)
         {
-            into.AddRange(Errors);
-            CollectChildren(into);
-        }
+            var pending = new Queue<Node>([this]);
 
-        private void CollectChildren(List<ModelError> into)
-        {
-            foreach (var (_, node) in _children)
+            while (pending.TryDequeue(out var node))
             {
                 into.AddRange(node.Errors);
-            }
 
-            foreach (var (_, node) in _children)
-            {
-                node.CollectChildren(into);
+                foreach (var (_, child) in node._children)
+                {
+                    pending.Enqueue(child);
+                }
             }
         }
 

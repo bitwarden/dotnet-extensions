@@ -149,13 +149,13 @@ public sealed class RequestRefusalTests
     }
 
     [Theory]
-    [InlineData("?title=x&title=", false)]
-    [InlineData("?title=&title=x", true)]
-    public void CheckSimple_SentTwiceOnceBlank_TheFirstChecked(string query, bool refused)
+    [InlineData("?title=x&title=", null)]
+    [InlineData("?title=&title=x", "The title field is required.")]
+    public void CheckSimple_SentTwiceOnceBlank_TheFirstChecked(string query, string? refusal)
     {
         var (errors, _) = CheckSimple("title", ValuePlace.Query, required: true, Http(query));
 
-        Assert.Equal(refused, errors.Count > 0);
+        Assert.Equal(refusal is null ? [] : [("title", refusal)], errors.Select(error => (error.Key, error.Message)));
     }
 
     [Fact]
@@ -167,16 +167,16 @@ public sealed class RequestRefusalTests
     }
 
     [Theory]
-    [InlineData("a, ,b,c", true)]
-    [InlineData("a,b", false)]
-    public void CheckSimple_HeaderArray_SplitAtCommas(string value, bool kept)
+    [InlineData("a, ,b,c", null)]
+    [InlineData("a,b", "The field codes must be a string or array type with a minimum length of '3'.")]
+    public void CheckSimple_HeaderArray_SplitAtCommas(string value, string? refusal)
     {
         var http = Http();
         http.Request.Headers["X-Codes"] = value;
 
         var (errors, _) = CheckSimple("codes", ValuePlace.Header, required: false, http, modelName: "X-Codes");
 
-        Assert.Equal(kept, errors.Count == 0);
+        Assert.Equal(refusal is null ? [] : [new ModelError("X-Codes", refusal)], errors);
     }
 
     [Fact]
@@ -251,6 +251,37 @@ public sealed class RequestRefusalTests
     }
 
     [Fact]
+    public void CheckMembers_ListMembers_EachBadValueReported()
+    {
+        var http = Http("?Ids=1&Ids=x&Ids=&Colors=99&Limits=&Limits=y&Names=&Assigned=x&Children=x");
+        http.Request.Headers["X-Codes"] = "1, z";
+        var errors = new List<ModelError>();
+
+        RequestRefusal.CheckMembers(http, Parameter(nameof(Handlers.Lists), "query"), errors);
+
+        Assert.Equal(
+            [
+                new ModelError("Ids", "The value 'x' is not valid."),
+                new ModelError("Ids", "The value '' is invalid."),
+                new ModelError("Colors", "The value '99' is invalid."),
+                new ModelError("Limits", "The value 'y' is not valid."),
+                new ModelError("X-Codes", "The value 'z' is not valid."),
+            ],
+            errors);
+    }
+
+    [Fact]
+    public void CheckMembers_ListMemberOfAFormModel_ReadFromTheForm()
+    {
+        var http = Form(new() { ["Ids"] = new StringValues(["1", "x"]) });
+        var errors = new List<ModelError>();
+
+        RequestRefusal.CheckMembers(http, Parameter(nameof(Handlers.Lists), "form"), errors);
+
+        Assert.Equal([new ModelError("Ids", "The value 'x' is not valid.")], errors);
+    }
+
+    [Fact]
     public void FillFromForm_FieldsByTheirFormNames_Converted()
     {
         var model = new Model { Count = 1, Label = "old", Flag = true, Size = 3 };
@@ -288,6 +319,100 @@ public sealed class RequestRefusalTests
     }
 
     [Fact]
+    public void FillFromForm_ListsByTheirFormNames_ConvertedWithBlanksAsNone()
+    {
+        var model = new RenamedMembers();
+
+        RequestRefusal.FillFromForm(
+            Form(new()
+            {
+                ["item-ids"] = new StringValues(["1", "2"]),
+                ["item-limits"] = new StringValues(["3", ""]),
+                ["item-names"] = new StringValues(["a", " "]),
+            }),
+            Parameter(nameof(Handlers.Renamed), "form"),
+            model);
+
+        Assert.Equal([1, 2], model.Ids!);
+        Assert.Equal([3, null], model.Limits!);
+        Assert.Equal<IEnumerable<string?>>(["a", null], model.Names);
+    }
+
+    [Fact]
+    public void FillFromForm_ListTypesByTheirFormNames_ConvertedWithBlanksAsNone()
+    {
+        var model = new RenamedMembers();
+
+        RequestRefusal.FillFromForm(
+            Form(new()
+            {
+                ["item-codes"] = new StringValues(["1", "2"]),
+                ["item-notes"] = new StringValues(["a", " "]),
+            }),
+            Parameter(nameof(Handlers.Renamed), "form"),
+            model);
+
+        Assert.Equal([1, 2], model.Codes!);
+        Assert.Equal<IEnumerable<string?>>(["a", null], model.Notes);
+    }
+
+    [Fact]
+    public void CheckMembers_ListHoldingAValueThatDoesNotConvert_RefusedByItsFormName()
+    {
+        var errors = new List<ModelError>();
+
+        RequestRefusal.CheckMembers(
+            Form(new() { ["item-codes"] = new StringValues(["1", "x"]) }), Parameter(nameof(Handlers.Renamed), "form"), errors);
+
+        Assert.Equal([new ModelError("item-codes", "The value 'x' is not valid.")], errors);
+    }
+
+    [Theory]
+    [InlineData("x")]
+    [InlineData("")]
+    public void FillFromForm_ListWithAValueItCannotHold_FilledWithTheOthers(string value)
+    {
+        var model = new RenamedMembers { Ids = [7] };
+
+        RequestRefusal.FillFromForm(
+            Form(new() { ["item-ids"] = new StringValues(["1", value, "2"]) }), Parameter(nameof(Handlers.Renamed), "form"), model);
+
+        Assert.Equal([1, 2], model.Ids!);
+    }
+
+    [Fact]
+    public void FillFromForm_ListWithAnUndefinedEnumValue_FilledWithTheOthers()
+    {
+        var model = new RenamedMembers();
+
+        RequestRefusal.FillFromForm(
+            Form(new() { ["item-days"] = new StringValues(["1", "99"]) }), Parameter(nameof(Handlers.Renamed), "form"), model);
+
+        Assert.Equal([DayOfWeek.Monday], model.Days!);
+    }
+
+    [Fact]
+    public void FillFromForm_UndefinedEnumValue_LeftAsItWas()
+    {
+        var model = new RenamedMembers { Day = DayOfWeek.Friday };
+
+        RequestRefusal.FillFromForm(
+            Form(new() { ["item-day"] = "99" }), Parameter(nameof(Handlers.Renamed), "form"), model);
+
+        Assert.Equal(DayOfWeek.Friday, model.Day);
+    }
+
+    [Fact]
+    public void FillFromForm_ListNotSent_LeftAsItWas()
+    {
+        var model = new RenamedMembers { Ids = [7] };
+
+        RequestRefusal.FillFromForm(Form([]), Parameter(nameof(Handlers.Renamed), "form"), model);
+
+        Assert.Equal([7], model.Ids!);
+    }
+
+    [Fact]
     public void FillFromForm_NotAFormModel_Untouched()
     {
         var model = new Model { Count = 1 };
@@ -305,6 +430,31 @@ public sealed class RequestRefusalTests
         RequestRefusal.FillFromForm(Http("?n=7"), Parameter(nameof(Handlers.Members), "form"), model);
 
         Assert.Equal(1, model.Count);
+    }
+
+    [Fact]
+    public void FillFromForm_MembersWithoutAPublicSetter_LeftAsTheyWere()
+    {
+        var model = new Guarded();
+
+        RequestRefusal.FillFromForm(
+            Form(new() { ["Name"] = "sent", ["IsVerified"] = "true", ["Owner"] = "sent" }),
+            Parameter(nameof(Handlers.Guards), "form"),
+            model);
+
+        Assert.Equal("sent", model.Name);
+        Assert.False(model.IsVerified);
+        Assert.Null(model.Owner);
+    }
+
+    [Fact]
+    public void CheckMembers_MemberWithoutAPublicSetter_NotChecked()
+    {
+        var errors = new List<ModelError>();
+
+        RequestRefusal.CheckMembers(Form(new() { ["IsVerified"] = "x" }), Parameter(nameof(Handlers.Guards), "form"), errors);
+
+        Assert.Empty(errors);
     }
 
     private static (List<ModelError> Errors, Dictionary<string, ErrorSource> Sources) CheckSimple(
@@ -388,6 +538,57 @@ public sealed class RequestRefusalTests
         public int Computed => Count * 2;
     }
 
+    public sealed class Listed
+    {
+        public int[]? Ids { get; set; }
+
+        public ConsoleColor[]? Colors { get; set; }
+
+        public int?[]? Limits { get; set; }
+
+        public string[]? Names { get; set; }
+
+        [FromHeader(Name = "X-Codes")]
+        public int[]? Codes { get; set; }
+
+        public int[]? Assigned { get; private set; }
+
+        public Model[]? Children { get; set; }
+    }
+
+    public sealed class RenamedMembers
+    {
+        [FromForm(Name = "item-ids")]
+        public int[]? Ids { get; set; }
+
+        [FromForm(Name = "item-limits")]
+        public int?[]? Limits { get; set; }
+
+        [FromForm(Name = "item-names")]
+        public string?[]? Names { get; set; }
+
+        [FromForm(Name = "item-codes")]
+        public List<int>? Codes { get; set; }
+
+        [FromForm(Name = "item-notes")]
+        public IReadOnlyList<string?>? Notes { get; set; }
+
+        [FromForm(Name = "item-days")]
+        public List<DayOfWeek>? Days { get; set; }
+
+        [FromForm(Name = "item-day")]
+        public DayOfWeek Day { get; set; }
+    }
+
+    public sealed class Guarded
+    {
+        public string? Name { get; set; }
+
+        public bool IsVerified { get; private set; }
+
+        public string? Owner { get; internal set; }
+    }
+
     public sealed record Counted([FromHeader(Name = "X-Count")] int Count);
 
     public static class Handlers
@@ -406,6 +607,18 @@ public sealed class RequestRefusalTests
         }
 
         public static void Members([AsParameters] Model query, [FromForm] Model form)
+        {
+        }
+
+        public static void Lists([AsParameters] Listed query, [FromForm] Listed form)
+        {
+        }
+
+        public static void Renamed([FromForm] RenamedMembers form)
+        {
+        }
+
+        public static void Guards([FromForm] Guarded form)
         {
         }
 
