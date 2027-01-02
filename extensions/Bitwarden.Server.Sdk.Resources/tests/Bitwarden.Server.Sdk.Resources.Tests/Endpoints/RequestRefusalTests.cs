@@ -321,7 +321,7 @@ public sealed class RequestRefusalTests
     [Fact]
     public void FillFromForm_ListsByTheirFormNames_ConvertedWithBlanksAsNone()
     {
-        var model = new RenamedLists();
+        var model = new RenamedMembers();
 
         RequestRefusal.FillFromForm(
             Form(new()
@@ -341,7 +341,7 @@ public sealed class RequestRefusalTests
     [Fact]
     public void FillFromForm_ListTypesByTheirFormNames_ConvertedWithBlanksAsNone()
     {
-        var model = new RenamedLists();
+        var model = new RenamedMembers();
 
         RequestRefusal.FillFromForm(
             Form(new()
@@ -370,20 +370,42 @@ public sealed class RequestRefusalTests
     [Theory]
     [InlineData("x")]
     [InlineData("")]
-    public void FillFromForm_ListWithAValueItCannotHold_LeftAsItWas(string value)
+    public void FillFromForm_ListWithAValueItCannotHold_FilledWithTheOthers(string value)
     {
-        var model = new RenamedLists { Ids = [7] };
+        var model = new RenamedMembers { Ids = [7] };
 
         RequestRefusal.FillFromForm(
-            Form(new() { ["item-ids"] = new StringValues(["1", value]) }), Parameter(nameof(Handlers.Renamed), "form"), model);
+            Form(new() { ["item-ids"] = new StringValues(["1", value, "2"]) }), Parameter(nameof(Handlers.Renamed), "form"), model);
 
-        Assert.Equal([7], model.Ids!);
+        Assert.Equal([1, 2], model.Ids!);
+    }
+
+    [Fact]
+    public void FillFromForm_ListWithAnUndefinedEnumValue_FilledWithTheOthers()
+    {
+        var model = new RenamedMembers();
+
+        RequestRefusal.FillFromForm(
+            Form(new() { ["item-days"] = new StringValues(["1", "99"]) }), Parameter(nameof(Handlers.Renamed), "form"), model);
+
+        Assert.Equal([DayOfWeek.Monday], model.Days!);
+    }
+
+    [Fact]
+    public void FillFromForm_UndefinedEnumValue_LeftAsItWas()
+    {
+        var model = new RenamedMembers { Day = DayOfWeek.Friday };
+
+        RequestRefusal.FillFromForm(
+            Form(new() { ["item-day"] = "99" }), Parameter(nameof(Handlers.Renamed), "form"), model);
+
+        Assert.Equal(DayOfWeek.Friday, model.Day);
     }
 
     [Fact]
     public void FillFromForm_ListNotSent_LeftAsItWas()
     {
-        var model = new RenamedLists { Ids = [7] };
+        var model = new RenamedMembers { Ids = [7] };
 
         RequestRefusal.FillFromForm(Form([]), Parameter(nameof(Handlers.Renamed), "form"), model);
 
@@ -534,7 +556,7 @@ public sealed class RequestRefusalTests
         public Model[]? Children { get; set; }
     }
 
-    public sealed class RenamedLists
+    public sealed class RenamedMembers
     {
         [FromForm(Name = "item-ids")]
         public int[]? Ids { get; set; }
@@ -550,6 +572,12 @@ public sealed class RequestRefusalTests
 
         [FromForm(Name = "item-notes")]
         public IReadOnlyList<string?>? Notes { get; set; }
+
+        [FromForm(Name = "item-days")]
+        public List<DayOfWeek>? Days { get; set; }
+
+        [FromForm(Name = "item-day")]
+        public DayOfWeek Day { get; set; }
     }
 
     public sealed class Guarded
@@ -586,7 +614,7 @@ public sealed class RequestRefusalTests
         {
         }
 
-        public static void Renamed([FromForm] RenamedLists form)
+        public static void Renamed([FromForm] RenamedMembers form)
         {
         }
 

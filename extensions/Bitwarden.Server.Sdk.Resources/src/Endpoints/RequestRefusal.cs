@@ -234,9 +234,11 @@ internal static class RequestRefusal
 
             var target = Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType;
 
-            if (RequestParameters.Converts(target, raw))
+            if (RequestParameters.Converts(target, raw)
+                && Convert(target, raw) is var converted
+                && !RequestParameters.IsUndefinedEnum(converted))
             {
-                property.SetValue(model, Convert(target, raw));
+                property.SetValue(model, converted);
             }
         }
 
@@ -340,7 +342,8 @@ internal static class RequestRefusal
     }
 
     /// <summary>
-    /// Sets an array or list member of a form model from the values sent for it, unless <see cref="CheckList"/> refuses one.
+    /// Sets an array or list member of a form model from the values sent for it, without those <see cref="CheckList"/>
+    /// refuses.
     /// </summary>
     private static void FillList(HttpContext http, PropertyInfo property, object model)
     {
@@ -357,24 +360,20 @@ internal static class RequestRefusal
 
         foreach (var raw in values)
         {
-            // MVC binds a blank value as null.
             if (string.IsNullOrWhiteSpace(raw))
             {
-                if (declared.IsValueType && element == declared)
+                // MVC binds a blank value as null.
+                if (!declared.IsValueType || element != declared)
                 {
-                    return;
+                    list.Add(null);
                 }
-
-                list.Add(null);
-                continue;
             }
-
-            if (!RequestParameters.Converts(element, raw))
+            else if (RequestParameters.Converts(element, raw)
+                && Convert(element, raw) is var converted
+                && !RequestParameters.IsUndefinedEnum(converted))
             {
-                return;
+                list.Add(converted);
             }
-
-            list.Add(Convert(element, raw));
         }
 
         if (!property.PropertyType.IsArray)
