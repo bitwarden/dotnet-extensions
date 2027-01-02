@@ -137,6 +137,27 @@ public sealed class RequestBodyCheckTests
         Assert.Equal(415, http.Response.StatusCode);
     }
 
+    // The status-code writer fills in the document, which asks for JSON.
+    [Fact]
+    public async Task Body_NotJson_RefusedWithoutADocument()
+    {
+        var (http, _) = await Send(nameof(Handlers.Takes), "text", "text/plain");
+
+        Assert.Equal(415, http.Response.StatusCode);
+        Assert.Equal(0, http.Response.Body.Length);
+    }
+
+    [Fact]
+    public async Task Body_JsonInAnotherCharset_RefusedAskingForUtf8()
+    {
+        var (http, _) = await Send(nameof(Handlers.Takes), """{"text":"t"}""", "application/json; charset=utf-16");
+
+        var error = Assert.Single(Errors(http));
+        Assert.Equal("415", error.GetProperty("status").GetString());
+        Assert.Equal("unsupported-media-type", error.GetProperty("code").GetString());
+        Assert.Equal("The request body must be encoded as UTF-8.", error.GetProperty("detail").GetString());
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("null")]
