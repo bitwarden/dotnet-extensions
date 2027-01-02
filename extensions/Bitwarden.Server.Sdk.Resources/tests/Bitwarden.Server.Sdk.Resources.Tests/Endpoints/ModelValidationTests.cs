@@ -1,7 +1,10 @@
+using System.Collections;
 using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Reflection.Emit;
+using System.Text.Json.Nodes;
 using Bitwarden.Server.Sdk.Resources.Endpoints;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
@@ -40,6 +43,31 @@ public sealed class ModelValidationTests
         var errors = Validate(new Order { Tags = { ["color"] = "red" } });
 
         Assert.Empty(errors);
+    }
+
+    public static TheoryData<object> ValuesNotLookedInside() =>
+    [
+        new TheoryDataRow<object>(new Opaque { Address = new Uri("relative", UriKind.Relative) }) { TestDisplayName = "A relative Uri" },
+        new TheoryDataRow<object>(new Opaque { Kind = typeof(Line) }) { TestDisplayName = "A Type" },
+        new TheoryDataRow<object>(new Opaque { Content = Stream.Null }) { TestDisplayName = "A Stream" },
+        new TheoryDataRow<object>(new Opaque { Callback = () => { } }) { TestDisplayName = "A Delegate" },
+        new TheoryDataRow<object>(new Opaque { Json = NestedJson(40) }) { TestDisplayName = "A JsonNode deeper than a model may be" },
+    ];
+
+    [Theory]
+    [MemberData(nameof(ValuesNotLookedInside))]
+    public void Validate_MemberOfATypeWithNothingToValidate_NotLookedInside(object model)
+    {
+        Assert.Empty(Validate(model));
+    }
+
+    [Fact]
+    public void Validate_ReadOnlyDictionaryValueMissingARequiredMember_RefusedUnderItsKey()
+    {
+        var error = Assert.Single(Validate(new ReadOnlyLines(new() { ["Home"] = new Line() })));
+
+        Assert.Equal("[Home].Number", error.Key);
+        Assert.Equal("The Number field is required.", error.Message);
     }
 
     [Fact]
@@ -446,6 +474,18 @@ public sealed class ModelValidationTests
         return outer;
     }
 
+    private static JsonObject NestedJson(int depth)
+    {
+        var outer = new JsonObject();
+
+        for (var level = 0; level < depth; level++)
+        {
+            outer = new JsonObject { ["k"] = outer };
+        }
+
+        return outer;
+    }
+
     private static Link Last(Link chain)
     {
         while (chain.Next is not null)
@@ -520,6 +560,38 @@ public sealed class ModelValidationTests
         public Dictionary<string, Line> Lines { get; } = [];
 
         public Dictionary<string, string> Tags { get; } = [];
+    }
+
+    private sealed class Opaque
+    {
+        public Uri? Address { get; init; }
+
+        public Type? Kind { get; init; }
+
+        public Stream? Content { get; init; }
+
+        public Action? Callback { get; init; }
+
+        public JsonNode? Json { get; init; }
+    }
+
+    private sealed class ReadOnlyLines(Dictionary<string, Line> lines) : IReadOnlyDictionary<string, Line>
+    {
+        public int Count => lines.Count;
+
+        public IEnumerable<string> Keys => lines.Keys;
+
+        public IEnumerable<Line> Values => lines.Values;
+
+        public Line this[string key] => lines[key];
+
+        public bool ContainsKey(string key) => lines.ContainsKey(key);
+
+        public bool TryGetValue(string key, [MaybeNullWhen(false)] out Line value) => lines.TryGetValue(key, out value);
+
+        public IEnumerator<KeyValuePair<string, Line>> GetEnumerator() => lines.GetEnumerator();
+
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
     private sealed class Titled
